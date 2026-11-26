@@ -262,8 +262,15 @@ impl World {
                 libraries: Vec::new(),
                 unchanged_objects: 0,
                 unchanged_libraries: 0,
+                libraries_in_lto: Vec::new(),
             },
             warnings: Vec::new(),
+            symbol_comparison: Default::default(),
+            lto_base: None,
+            lto_target: None,
+            function_movement: Default::default(),
+            regions_base: None,
+            regions_target: None,
         });
     }
 

@@ -15,7 +15,7 @@
 //! The shape emitted by `analyze` is marked `p0-internal`. It is deliberately *not* published as
 //! `release-manifest v1` or any other versioned public contract, because P0 has not earned that
 //! promise yet. The P2 diff export is a different case: it is declared, versioned and contract-
-//! tested under `urn:firmwaresight:schema:diff:1` (`schemas/diff.schema.json`), and a Desktop IPC
+//! tested under `urn:firmwaresight:schema:diff:2` (`schemas/diff.schema.json`), and a Desktop IPC
 //! DTO is never a public schema.
 
 #![forbid(unsafe_code)]

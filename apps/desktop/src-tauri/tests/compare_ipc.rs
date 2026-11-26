@@ -759,8 +759,8 @@ fn the_json_an_export_writes_is_the_portable_diff_document() {
     assert_eq!(leftovers, 0, "a finished export leaves no scratch file");
 
     let document: Value = serde_json::from_str(&text).expect("one JSON document");
-    assert_eq!(document["schema"], "urn:firmwaresight:schema:diff:1");
-    assert_eq!(document["schemaVersion"], 1);
+    assert_eq!(document["schema"], "urn:firmwaresight:schema:diff:2");
+    assert_eq!(document["schemaVersion"], 2);
     assert_eq!(document["base"]["snapshotId"], base);
     assert_eq!(document["memory"]["nonvolatile"]["delta"], 120);
     for marker in ["C:\\", "D:\\", "/home/", "/Users/", "fixtures/elf"] {

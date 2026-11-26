@@ -1,6 +1,6 @@
 //! The portable projection of a Core `DiffResult`.
 //!
-//! This is the shape behind `urn:firmwaresight:schema:diff:1`, so the same rules that govern the
+//! This is the shape behind `urn:firmwaresight:schema:diff:2` (ADR-0043 D6), so the same rules that govern the
 //! analyze DTO apply here: field declaration order *is* emitted key order, nothing is a `HashMap`,
 //! nothing carries a wall-clock timestamp, and nothing carries a host path.
 //!
@@ -17,15 +17,21 @@ use serde::Serialize;
 use firmwaresight_core::domain::identity::Fact;
 
 use firmwaresight_core::domain::diff::{
-    BudgetState, ByteChange, ChangeCounts, DiffArtifact, DiffBudget, DiffResult, DiffSection,
-    DiffSideMemory, DiffSymbol, SectionChange, SymbolChange,
+    BindingChange, BookkeepingCounts, BudgetState, ByteChange, ChangeCounts, DiffArtifact,
+    DiffBudget, DiffRegion, DiffResult, DiffSection, DiffSideMemory, DiffSymbol,
+    REGIONS_NOT_STORED_REASON, SectionChange, SymbolChange, SymbolPairing,
 };
+use firmwaresight_core::domain::lto::LtoEvidence;
 
 /// The emitted document's own identity, so a reader can find the schema without side channel.
-pub const DIFF_SCHEMA_ID: &str = "urn:firmwaresight:schema:diff:1";
+pub const DIFF_SCHEMA_ID: &str = "urn:firmwaresight:schema:diff:2";
 
-/// The schema major of this document. A semantics change must bump it (`04_TECH/26`).
-pub const DIFF_SCHEMA_VERSION: u32 = 1;
+/// The schema major of this document. A semantics change must bump it (`04_TECH/26`). Major 2 (ADR-0043 D6)
+/// compares symbols without bookkeeping entries and pairs them in three rounds.
+pub const DIFF_SCHEMA_VERSION: u32 = 2;
+
+/// The identity of the frozen major 1, which release bundles written before ADR-0043 carry.
+pub const DIFF_SCHEMA_V1_ID: &str = "urn:firmwaresight:schema:diff:1";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +45,10 @@ pub struct DiffResultDto {
     pub memory: MemoryDiffDto,
     pub counts: ChangeCountsDto,
     pub unchanged: UnchangedCountsDto,
+    /// What the symbol comparison covered and how its pairs were made (ADR-0043 D6).
+    pub symbol_comparison: SymbolComparisonDto,
+    /// Each side's LTO evidence and the bytes that moved between functions (ADR-0043 D3).
+    pub lto: LtoDto,
     pub section_changes: Vec<SectionChangeDto>,
     pub symbol_changes: Vec<SymbolChangeDto>,
     pub object_changes: ObjectChangesDto,
@@ -75,6 +85,104 @@ pub struct DiffSideMemoryDto {
     /// Device metadata bytes held out of both budgets, `null` when there is no row to say so.
     pub excluded_metadata_bytes: Option<u64>,
     pub evidence: SideEvidenceDto,
+    /// Each memory region's section sum, span and gaps (ADR-0043 D5); `null` with `regionsUnknownReason`
+    /// when the side no longer holds section intervals (a stored build).
+    pub regions: Option<Vec<RegionDto>>,
+    pub regions_unknown_reason: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegionDto {
+    pub name: String,
+    /// `Nonvolatile`, `VolatileRam` or `Unknown`.
+    pub kind: String,
+    /// The section sum the budgets use; `null` when the occupancy is not exact.
+    pub used_bytes: Option<u64>,
+    /// From the start of the first charged section to the end of the last, as `--print-memory-usage`
+    /// counts; `null` when the occupancy is not exact or nothing is charged.
+    pub span_bytes: Option<u64>,
+    pub span_start: Option<String>,
+    pub span_end: Option<String>,
+    /// Holes between charged sections: alignment padding or memory nothing claims.
+    pub gaps: Vec<RegionGapDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegionGapDto {
+    pub address: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolComparisonDto {
+    /// Every symbol-table row of each side, bookkeeping included, to reconcile with major 1.
+    pub raw_total: SidePairDto<usize>,
+    pub excluded: SidePairDto<BookkeepingDto>,
+    pub pairing: PairingCountsDto,
+    pub binding_change: BindingCountsDto,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidePairDto<T> {
+    pub base: T,
+    pub target: T,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookkeepingDto {
+    pub mapping: usize,
+    pub file: usize,
+    pub section: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingCountsDto {
+    pub exact: usize,
+    pub renamed: usize,
+    pub clone: usize,
+    pub with_fragments: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BindingCountsDto {
+    pub localized: usize,
+    pub globalized: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LtoDto {
+    pub base: Option<LtoEvidenceDto>,
+    pub target: Option<LtoEvidenceDto>,
+    pub function_movement: FunctionMovementDto,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LtoEvidenceDto {
+    pub partitions: usize,
+    pub renamed_symbols: usize,
+    pub objects_outside: Option<usize>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FunctionMovementDto {
+    /// Known sizes of functions present only in the base.
+    pub removed_bytes: u64,
+    /// Removed functions whose size is unknown, left out of `removedBytes`.
+    pub removed_unknown: usize,
+    /// The sum of positive deltas of paired functions.
+    pub grown_bytes: u64,
+    /// Paired functions whose size delta is unknown, left out of `grownBytes`.
+    pub changed_unknown: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -195,6 +303,15 @@ pub struct SymbolChangeDto {
     pub size: ByteChangeDto,
     pub differing_fields: Vec<String>,
     pub indeterminate_fields: Vec<String>,
+    /// `exact`, `renamed`, `clone` or `withFragments`; `null` for an ordinary unpaired row.
+    pub pairing: Option<&'static str>,
+    /// `none`, `localized` or `globalized`.
+    pub binding_change: &'static str,
+    pub base_name: Option<String>,
+    pub target_name: Option<String>,
+    pub clone_of: Option<String>,
+    pub base_fragments: Vec<String>,
+    pub target_fragments: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -259,8 +376,71 @@ fn byte_change(change: &ByteChange) -> ByteChangeDto {
     }
 }
 
-fn side_memory(side: &DiffSideMemory) -> DiffSideMemoryDto {
+fn region(row: &DiffRegion) -> RegionDto {
+    RegionDto {
+        name: row.name.clone(),
+        kind: row.kind.clone(),
+        used_bytes: row.used_bytes,
+        span_bytes: row.span.as_ref().map(|span| span.bytes()),
+        span_start: row.span.as_ref().map(|span| hex(span.start)),
+        span_end: row.span.as_ref().map(|span| hex(span.end)),
+        gaps: row
+            .span
+            .as_ref()
+            .map(|span| {
+                span.gaps
+                    .iter()
+                    .map(|gap| RegionGapDto {
+                        address: hex(gap.address),
+                        bytes: gap.bytes,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+fn bookkeeping(counts: BookkeepingCounts) -> BookkeepingDto {
+    BookkeepingDto {
+        mapping: counts.mapping,
+        file: counts.file,
+        section: counts.section,
+    }
+}
+
+fn lto_evidence(evidence: &LtoEvidence) -> LtoEvidenceDto {
+    LtoEvidenceDto {
+        partitions: evidence.partitions,
+        renamed_symbols: evidence.renamed_symbols,
+        objects_outside: evidence.objects_outside,
+    }
+}
+
+/// The JSON spelling of a pairing, shared with the text report.
+#[must_use]
+pub const fn pairing_label(pairing: SymbolPairing) -> &'static str {
+    match pairing {
+        SymbolPairing::Exact => "exact",
+        SymbolPairing::Renamed => "renamed",
+        SymbolPairing::Clone => "clone",
+        SymbolPairing::WithFragments => "withFragments",
+    }
+}
+
+/// The JSON spelling of a binding change, shared with the text report.
+#[must_use]
+pub const fn binding_change_label(change: BindingChange) -> &'static str {
+    match change {
+        BindingChange::None => "none",
+        BindingChange::Localized => "localized",
+        BindingChange::Globalized => "globalized",
+    }
+}
+
+fn side_memory(side: &DiffSideMemory, regions: Option<&Vec<DiffRegion>>) -> DiffSideMemoryDto {
     DiffSideMemoryDto {
+        regions: regions.map(|rows| rows.iter().map(region).collect()),
+        regions_unknown_reason: regions.is_none().then_some(REGIONS_NOT_STORED_REASON),
         footprint_row_present: side.footprint_row_present,
         nonvolatile: side_budget(side.nonvolatile),
         runtime_ram: side_budget(side.runtime_ram),
@@ -368,6 +548,13 @@ fn symbol_change(row: &SymbolChange) -> SymbolChangeDto {
         size: byte_change(&row.size),
         differing_fields: row.differing_fields.clone(),
         indeterminate_fields: row.indeterminate_fields.clone(),
+        pairing: row.pairing.map(pairing_label),
+        binding_change: binding_change_label(row.binding_change),
+        base_name: row.base_name.clone(),
+        target_name: row.target_name.clone(),
+        clone_of: row.clone_of.clone(),
+        base_fragments: row.base_fragments.clone(),
+        target_fragments: row.target_fragments.clone(),
     }
 }
 
@@ -395,12 +582,12 @@ impl DiffResultDto {
             base: DiffSideDto {
                 snapshot_id: result.base_snapshot_id.clone(),
                 artifact: artifact(&result.base_artifact),
-                memory: side_memory(&result.memory.base),
+                memory: side_memory(&result.memory.base, result.regions_base.as_ref()),
             },
             target: DiffSideDto {
                 snapshot_id: result.target_snapshot_id.clone(),
                 artifact: artifact(&result.target_artifact),
-                memory: side_memory(&result.memory.target),
+                memory: side_memory(&result.memory.target, result.regions_target.as_ref()),
             },
             memory: MemoryDiffDto {
                 nonvolatile: byte_change(&result.memory.nonvolatile),
@@ -411,6 +598,36 @@ impl DiffResultDto {
             unchanged: UnchangedCountsDto {
                 sections: result.unchanged.sections,
                 symbols: result.unchanged.symbols,
+            },
+            symbol_comparison: SymbolComparisonDto {
+                raw_total: SidePairDto {
+                    base: result.symbol_comparison.raw_total_base,
+                    target: result.symbol_comparison.raw_total_target,
+                },
+                excluded: SidePairDto {
+                    base: bookkeeping(result.symbol_comparison.excluded_base),
+                    target: bookkeeping(result.symbol_comparison.excluded_target),
+                },
+                pairing: PairingCountsDto {
+                    exact: result.symbol_comparison.exact,
+                    renamed: result.symbol_comparison.renamed,
+                    clone: result.symbol_comparison.clone,
+                    with_fragments: result.symbol_comparison.with_fragments,
+                },
+                binding_change: BindingCountsDto {
+                    localized: result.symbol_comparison.localized,
+                    globalized: result.symbol_comparison.globalized,
+                },
+            },
+            lto: LtoDto {
+                base: result.lto_base.as_ref().map(lto_evidence),
+                target: result.lto_target.as_ref().map(lto_evidence),
+                function_movement: FunctionMovementDto {
+                    removed_bytes: result.function_movement.removed_bytes,
+                    removed_unknown: result.function_movement.removed_unknown,
+                    grown_bytes: result.function_movement.grown_bytes,
+                    changed_unknown: result.function_movement.changed_unknown,
+                },
             },
             section_changes: result.section_changes.iter().map(section_change).collect(),
             symbol_changes: result.symbol_changes.iter().map(symbol_change).collect(),

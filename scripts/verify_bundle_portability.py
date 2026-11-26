@@ -42,11 +42,14 @@ from typing import Any, Callable
 
 CONTRACTS = {
     "analysis.json": "urn:firmwaresight:schema:analysis:1",
-    "diff.json": "urn:firmwaresight:schema:diff:1",
+    "diff.json": "urn:firmwaresight:schema:diff:2",
     "gate-results.json": "urn:firmwaresight:schema:gate-results:1",
     "accepted-reviews.json": "urn:firmwaresight:schema:accepted-reviews:1",
     "release-manifest.json": "urn:firmwaresight:schema:release-manifest:1",
 }
+# Contracts a bundle written by an earlier version may still carry (ADR-0043 D6): a diff.json of major 1 is
+# checked against the frozen schemas/diff-v1.schema.json.
+LEGACY_CONTRACTS = {"diff.json": {"urn:firmwaresight:schema:diff:1": "diff-v1.schema.json"}}
 REPORT = "release-report.html"
 NOTES = "release-notes.md"
 SUMS = "SHA256SUMS"
@@ -199,7 +202,8 @@ def verify_contracts(
         report.check(declares_a_version, f"{name} states which contract it was written under")
         if isinstance(document.get("schema"), str):
             report.check(
-                document["schema"] == CONTRACTS[name],
+                document["schema"] == CONTRACTS[name]
+                or document["schema"] in LEGACY_CONTRACTS.get(name, {}),
                 f"{name} declares {document['schema']}",
             )
     if schemas is None:
@@ -211,7 +215,8 @@ def verify_contracts(
         report.check(False, "jsonschema is not installed, so the contracts could not be checked")
         return documents
     for name, document in documents.items():
-        path = schemas / f"{name.replace('.json', '')}.schema.json"
+        legacy = LEGACY_CONTRACTS.get(name, {}).get(document.get("schema"))
+        path = schemas / (legacy or f"{name.replace('.json', '')}.schema.json")
         if not path.is_file():
             report.check(False, f"{path.name} is not there to validate against")
             continue

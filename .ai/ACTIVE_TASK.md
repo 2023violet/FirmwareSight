@@ -5,18 +5,25 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "ACTIVE_TASK"
 owner: "Engineering"
-last_updated: "2026-11-10"
+last_updated: "2026-11-26"
 ---
 
 # Active Task
 
 ```text
-RELEASE_V0_9_0
+D10A1_LTO_AWARE_DIFF
 ```
 
-- **Authorized by:** the Owner in chat on 2026-11-10 ("Start v0.9.0").
-- **Branch:** `release/v0.9.0` from `main` `3b5d34b`: version 0.9.0, goldens and the pinned release id, CHANGELOG, status.
-- **Next:** fast-forward `main`, CI 11/11, tag `v0.9.0`, verify the attestations, publish the GitHub release v0.9.0.
-- **Last task:** `D8_TRENDS_HISTORY` (ADR-0041, ADR-0042), on `main` at `3b5d34b` (CI run `42793951584`, 11/11). D7 (`8b2b119`) and D9 (`3e88513`) are also in this release.
+- **Authorized by:** the Owner in chat on 2026-11-26 (approved plan r3; `.ai/DECISIONS.md` G1–G5).
+- **Branch:** `feature/d10a1-lto` from `main` `7e7f15f`.
+- **What it does:** ADR-0043, Core and CLI text/JSON only:
+  - ARM mapping, FILE and SECTION symbols leave the symbol comparison (the snapshot keeps them);
+  - three-round symbol pairing (exact, binding change, suffix class: rename, clone, fragment);
+  - LTO evidence and a note that per-function deltas include inlining;
+  - GNU ld ltrans partitions folded into one "LTO partitions" row;
+  - RAM span and alignment gaps per region;
+  - diff schema major 2, with major 1 still verified inside old release bundles.
+- **Next:** D10a-2 (desktop and HTML), then D10b (ADR-0044), each on its own approval.
+- **Last task:** `RELEASE_V0_9_0`, published 2026-11-10 at `7e7f15f` (CI run `42825519314`, 11/11).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).

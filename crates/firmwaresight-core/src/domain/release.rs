@@ -178,16 +178,38 @@ pub struct SchemaMajors {
     pub release_manifest: u32,
 }
 
+/// The diff major a release id records when the bundle carries no `diff.json`.
+///
+/// Before ADR-0043 every release id recorded `diff:1` whether or not a comparison shipped, because the diff
+/// contract had one major. The id of a bundle without `diff.json` must not move when the diff contract does,
+/// or every such bundle already published would stop re-deriving its own id, so an absent comparison keeps
+/// recording 1. It names no document.
+pub const ABSENT_DIFF_MAJOR: u32 = 1;
+
 impl SchemaMajors {
-    /// The set this build emits. `diff` is `None` in [`ReleaseModel`] when no baseline exists, which is a
-    /// present-or-absent fact about the bundle rather than a version, so it still carries its major.
+    /// The set this build emits when it writes a `diff.json` (ADR-0043 D6: diff major 2).
     pub const CURRENT: Self = Self {
         analysis: 1,
-        diff: 1,
+        diff: 2,
         gate_results: 1,
         accepted_reviews: 1,
         release_manifest: 1,
     };
+
+    /// The majors a release records: the current set, with `diff` set to the major of the `diff.json` the
+    /// bundle carries, or [`ABSENT_DIFF_MAJOR`] when it carries none. A writer passes the major it writes; a
+    /// verifier passes the major the bundle's own `diff.json` declares, so a bundle written under an earlier
+    /// diff major still re-derives its id.
+    #[must_use]
+    pub const fn for_release(diff_major: Option<u32>) -> Self {
+        Self {
+            diff: match diff_major {
+                Some(major) => major,
+                None => ABSENT_DIFF_MAJOR,
+            },
+            ..Self::CURRENT
+        }
+    }
 }
 
 /// Workspace Git facts, kept as what the Gate observed about the workspace.
@@ -688,7 +710,7 @@ mod tests {
             artifacts,
             release_notes: None,
             workspace_git: WorkspaceGit::default(),
-            schema_majors: SchemaMajors::CURRENT,
+            schema_majors: SchemaMajors::for_release(None),
             fwsight_version: "0.6.0".to_owned(),
         }
     }
@@ -918,6 +940,7 @@ mod tests {
 
     #[test]
     fn the_current_schema_majors_are_recorded_in_the_input() {
+        // No baseline, no diff.json: the id keeps recording diff:1, as every id before ADR-0043 did.
         let text = model(vec![elf()]).canonical_release_text();
         assert!(
             text.contains(
@@ -925,6 +948,12 @@ mod tests {
             ),
             "{text}"
         );
+        // A diff.json of major 2 is recorded as such, and a bundle that carries major 1 re-derives 1.
+        let mut with_diff = model(vec![elf()]);
+        with_diff.schema_majors = SchemaMajors::for_release(Some(SchemaMajors::CURRENT.diff));
+        assert!(with_diff.canonical_release_text().contains(",diff:2,"));
+        with_diff.schema_majors = SchemaMajors::for_release(Some(1));
+        assert!(with_diff.canonical_release_text().contains(",diff:1,"));
     }
 
     // --------------------------------------------------------------------- what ships

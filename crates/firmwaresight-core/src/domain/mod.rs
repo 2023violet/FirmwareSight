@@ -10,6 +10,7 @@ pub mod diff;
 pub mod evidence;
 pub mod gate;
 pub mod identity;
+pub mod lto;
 pub mod memory;
 pub mod release;
 pub mod section;

@@ -124,8 +124,8 @@ fn json_mode_prints_exactly_one_document_to_stdout_and_nothing_else() {
         "a compact document plus exactly one trailing newline: {stdout}"
     );
     let document: serde_json::Value = serde_json::from_str(&stdout).expect("one JSON document");
-    assert_eq!(document["schema"], "urn:firmwaresight:schema:diff:1");
-    assert_eq!(document["schemaVersion"], 1);
+    assert_eq!(document["schema"], "urn:firmwaresight:schema:diff:2");
+    assert_eq!(document["schemaVersion"], 2);
     // The human summary and diagnostics never leak into machine mode.
     assert!(
         !errors(&output).contains("diagnostics:"),
@@ -257,7 +257,7 @@ fn html_mode_writes_one_self_contained_file_and_prints_no_document_body() {
 
     let html = std::fs::read_to_string(&file).expect("the HTML file exists");
     assert!(html.starts_with("<!doctype html>"), "{html}");
-    assert!(html.contains("urn:firmwaresight:schema:diff:1"));
+    assert!(html.contains("urn:firmwaresight:schema:diff:2"));
     assert!(html.contains("Base (old)") && html.contains("Target (new)"));
     let without_svg_namespace = html.replace("http://www.w3.org/2000/svg", "");
     for forbidden in ["<script", "http://", "https://", "<link", "@import"] {
@@ -293,7 +293,7 @@ fn json_and_html_together_put_json_on_stdout_and_html_in_the_file() {
 
     let stdout = text(&output);
     let document: serde_json::Value = serde_json::from_str(&stdout).expect("one JSON document");
-    assert_eq!(document["schemaVersion"], 1);
+    assert_eq!(document["schemaVersion"], 2);
     assert!(
         std::fs::read_to_string(&file)
             .expect("html")
@@ -324,7 +324,7 @@ fn visual_exports_write_real_formats_and_keep_json_on_stdout() {
     assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
     let json: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("one JSON document");
-    assert_eq!(json["schemaVersion"], 1);
+    assert_eq!(json["schemaVersion"], 2);
     let legacy_json = run(&["diff", BASE, TARGET, "--json"]);
     assert_eq!(
         legacy_json.status.code(),

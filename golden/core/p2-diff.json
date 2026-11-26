@@ -18,6 +18,32 @@
         "classification": "observed",
         "state": "exact"
       },
+      "regions": [
+        {
+          "gaps": [
+            {
+              "address": "0x800009c",
+              "bytes": 65380
+            }
+          ],
+          "kind": "Nonvolatile",
+          "name": "ROM",
+          "spanBytes": 65636,
+          "spanEnd": "0x8010064",
+          "spanStart": "0x8000000",
+          "usedBytes": 256
+        },
+        {
+          "gaps": [],
+          "kind": "VolatileRam",
+          "name": "RAM",
+          "spanBytes": 8,
+          "spanEnd": "0x20000008",
+          "spanStart": "0x20000000",
+          "usedBytes": 8
+        }
+      ],
+      "regionsUnknownReason": null,
       "runtimeRam": {
         "bytes": 8,
         "classification": "observed",
@@ -31,10 +57,20 @@
     "sectionsAmbiguous": 0,
     "sectionsChanged": 16,
     "sectionsRemoved": 1,
-    "symbolsAdded": 38,
-    "symbolsAmbiguous": 67,
+    "symbolsAdded": 3,
+    "symbolsAmbiguous": 0,
     "symbolsChanged": 5,
-    "symbolsRemoved": 33
+    "symbolsRemoved": 1
+  },
+  "lto": {
+    "base": null,
+    "functionMovement": {
+      "changedUnknown": 0,
+      "grownBytes": 58,
+      "removedBytes": 0,
+      "removedUnknown": 0
+    },
+    "target": null
   },
   "memory": {
     "comparability": "exact",
@@ -57,8 +93,8 @@
     "available": true,
     "reason": "both builds stored object rows from a linker MAP, each charged like its output section; the per-object and per-library rows are listed by the desktop Compare view, and the CLI text report gives their counts and largest changes; this portable document carries neither (ADR-0033 D7)"
   },
-  "schema": "urn:firmwaresight:schema:diff:1",
-  "schemaVersion": 1,
+  "schema": "urn:firmwaresight:schema:diff:2",
+  "schemaVersion": 2,
   "sectionChanges": [
     {
       "ambiguous": false,
@@ -1160,1021 +1196,6 @@
   ],
   "symbolChanges": [
     {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x800000c",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 18,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000044",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 20,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000050",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 22,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x80000d4",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 23,
-        "sectionRef": "Index(2)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x20000000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 24,
-        "sectionRef": "Index(4)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x20000004",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 25,
-        "sectionRef": "Index(5)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x800007c",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 28,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000090",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 30,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x80000b4",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 32,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x20000008",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 34,
-        "sectionRef": "Index(5)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x2000002d",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 35,
-        "sectionRef": "Index(6)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8010000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 36,
-        "sectionRef": "Index(3)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x800000c",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 18,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000044",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 20,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000050",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 22,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x800007c",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 23,
-        "sectionRef": "Index(2)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x20000000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 24,
-        "sectionRef": "Index(4)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x20000004",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 25,
-        "sectionRef": "Index(5)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000060",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 28,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000074",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 30,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8010000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 32,
-        "sectionRef": "Index(3)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8010044",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$d",
-        "nameUnknownReason": null,
-        "ordinal": 33,
-        "sectionRef": "Index(6)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$d",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 17,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000010",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 19,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000048",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 21,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000054",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 27,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000084",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 29,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8000094",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 31,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x80000c0",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 33,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000000",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 17,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000010",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 19,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000048",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 21,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000054",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 27,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000064",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 29,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000078",
-        "binding": "Local",
-        "kind": "Unknown",
-        "name": "$t",
-        "nameUnknownReason": null,
-        "ordinal": 31,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Unknown",
-      "name": "$t",
-      "nameKnown": true,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
       "ambiguous": false,
       "base": {
         "address": "0x8010044",
@@ -2187,13 +1208,18 @@
         "size": 32,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "calib",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Removed",
+      "cloneOf": null,
       "differingFields": [],
       "indeterminateFields": [],
       "kind": "Object",
       "name": "calib",
       "nameKnown": true,
+      "pairing": null,
       "size": {
         "base": 32,
         "comparability": "unknown",
@@ -2201,7 +1227,9 @@
         "reason": "present only in the base build: a removal is not a change to zero",
         "target": null
       },
-      "target": null
+      "target": null,
+      "targetFragments": [],
+      "targetName": null
     },
     {
       "ambiguous": false,
@@ -2216,8 +1244,12 @@
         "size": 16,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "calib_apply",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Changed",
+      "cloneOf": null,
       "differingFields": [
         "size"
       ],
@@ -2225,6 +1257,7 @@
       "kind": "Function",
       "name": "calib_apply",
       "nameKnown": true,
+      "pairing": "exact",
       "size": {
         "base": 16,
         "comparability": "exact",
@@ -2242,7 +1275,9 @@
         "sectionRef": "Index(1)",
         "size": 2,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "calib_apply"
     },
     {
       "ambiguous": false,
@@ -2257,8 +1292,12 @@
         "size": 32,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "cfg_table",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Changed",
+      "cloneOf": null,
       "differingFields": [
         "address"
       ],
@@ -2266,6 +1305,7 @@
       "kind": "Object",
       "name": "cfg_table",
       "nameKnown": true,
+      "pairing": "exact",
       "size": {
         "base": 32,
         "comparability": "exact",
@@ -2283,18 +1323,25 @@
         "sectionRef": "Index(2)",
         "size": 32,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "cfg_table"
     },
     {
       "ambiguous": false,
       "base": null,
+      "baseFragments": [],
+      "baseName": null,
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Added",
+      "cloneOf": null,
       "differingFields": [],
       "indeterminateFields": [],
       "kind": "Object",
       "name": "g_frame_counter",
       "nameKnown": true,
+      "pairing": null,
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -2312,7 +1359,9 @@
         "sectionRef": "Index(5)",
         "size": 4,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "g_frame_counter"
     },
     {
       "ambiguous": false,
@@ -2327,8 +1376,12 @@
         "size": 4,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "mqtt_task",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Changed",
+      "cloneOf": null,
       "differingFields": [
         "address",
         "size"
@@ -2337,6 +1390,7 @@
       "kind": "Function",
       "name": "mqtt_task",
       "nameKnown": true,
+      "pairing": "exact",
       "size": {
         "base": 4,
         "comparability": "exact",
@@ -2354,18 +1408,25 @@
         "sectionRef": "Index(1)",
         "size": 46,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "mqtt_task"
     },
     {
       "ambiguous": false,
       "base": null,
+      "baseFragments": [],
+      "baseName": null,
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Added",
+      "cloneOf": null,
       "differingFields": [],
       "indeterminateFields": [],
       "kind": "Function",
       "name": "packet_router",
       "nameKnown": true,
+      "pairing": null,
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -2383,7 +1444,9 @@
         "sectionRef": "Index(1)",
         "size": 44,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "packet_router"
     },
     {
       "ambiguous": false,
@@ -2398,8 +1461,12 @@
         "size": 4,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "payload_extra",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Changed",
+      "cloneOf": null,
       "differingFields": [
         "address",
         "size"
@@ -2408,6 +1475,7 @@
       "kind": "Function",
       "name": "payload_extra",
       "nameKnown": true,
+      "pairing": "exact",
       "size": {
         "base": 4,
         "comparability": "exact",
@@ -2425,18 +1493,25 @@
         "sectionRef": "Index(1)",
         "size": 20,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "payload_extra"
     },
     {
       "ambiguous": false,
       "base": null,
+      "baseFragments": [],
+      "baseName": null,
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Added",
+      "cloneOf": null,
       "differingFields": [],
       "indeterminateFields": [],
       "kind": "Object",
       "name": "staging_area",
       "nameKnown": true,
+      "pairing": null,
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -2454,7 +1529,9 @@
         "sectionRef": "Index(6)",
         "size": 64,
         "sizeUnknownReason": null
-      }
+      },
+      "targetFragments": [],
+      "targetName": "staging_area"
     },
     {
       "ambiguous": false,
@@ -2469,8 +1546,12 @@
         "size": 16,
         "sizeUnknownReason": null
       },
+      "baseFragments": [],
+      "baseName": "tls_handshake",
       "binding": "Global",
+      "bindingChange": "none",
       "change": "Changed",
+      "cloneOf": null,
       "differingFields": [
         "address"
       ],
@@ -2478,6 +1559,7 @@
       "kind": "Function",
       "name": "tls_handshake",
       "nameKnown": true,
+      "pairing": "exact",
       "size": {
         "base": 16,
         "comparability": "exact",
@@ -2495,937 +1577,39 @@
         "sectionRef": "Index(1)",
         "size": 16,
         "sizeUnknownReason": null
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 0",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
       },
-      "target": {
-        "address": "0x8000000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 0,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8000000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 0,
-        "sectionRef": "Index(1)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 0",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 1",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x80000d4",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 1,
-        "sectionRef": "Index(2)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x800007c",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 1,
-        "sectionRef": "Index(2)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 1",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 10",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 10,
-        "sectionRef": "Index(11)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 10,
-        "sectionRef": "Index(11)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 10",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 11",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 11,
-        "sectionRef": "Index(12)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 11,
-        "sectionRef": "Index(12)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 11",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 12",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 12,
-        "sectionRef": "Index(13)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 12,
-        "sectionRef": "Index(13)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 12",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 13",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 13,
-        "sectionRef": "Index(14)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 13,
-        "sectionRef": "Index(14)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 13",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 14",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 14,
-        "sectionRef": "Index(15)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 14,
-        "sectionRef": "Index(15)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 14",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 15",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 15,
-        "sectionRef": "Index(16)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 15,
-        "sectionRef": "Index(16)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 15",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 2",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x8010000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 2,
-        "sectionRef": "Index(3)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8010000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 2,
-        "sectionRef": "Index(3)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 2",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 3",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x20000000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 3,
-        "sectionRef": "Index(4)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x20000000",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 3,
-        "sectionRef": "Index(4)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 3",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 4",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x20000004",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 4,
-        "sectionRef": "Index(5)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x20000004",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 4,
-        "sectionRef": "Index(5)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 4",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 5",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x2000000c",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 5,
-        "sectionRef": "Index(6)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x8010044",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 5,
-        "sectionRef": "Index(6)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 5",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 6",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 6,
-        "sectionRef": "Index(7)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 6,
-        "sectionRef": "Index(7)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 6",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 7",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 7,
-        "sectionRef": "Index(8)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 7,
-        "sectionRef": "Index(8)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 7",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 8",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 8,
-        "sectionRef": "Index(9)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 8,
-        "sectionRef": "Index(9)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 8",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
-    },
-    {
-      "ambiguous": true,
-      "base": null,
-      "binding": "Local",
-      "change": "Added",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 9",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the target build: an addition is not a change from zero",
-        "target": null
-      },
-      "target": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 9,
-        "sectionRef": "Index(10)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      }
-    },
-    {
-      "ambiguous": true,
-      "base": {
-        "address": "0x0",
-        "binding": "Local",
-        "kind": "Section",
-        "name": null,
-        "nameUnknownReason": "the symbol entry has an empty name",
-        "ordinal": 9,
-        "sectionRef": "Index(10)",
-        "size": null,
-        "sizeUnknownReason": "the symbol entry records size 0"
-      },
-      "binding": "Local",
-      "change": "Removed",
-      "differingFields": [],
-      "indeterminateFields": [],
-      "kind": "Section",
-      "name": "unnamed symbol 9",
-      "nameKnown": false,
-      "size": {
-        "base": null,
-        "comparability": "unknown",
-        "delta": null,
-        "reason": "present only in the base build: a removal is not a change to zero",
-        "target": null
-      },
-      "target": null
+      "targetFragments": [],
+      "targetName": "tls_handshake"
     }
   ],
+  "symbolComparison": {
+    "bindingChange": {
+      "globalized": 0,
+      "localized": 0
+    },
+    "excluded": {
+      "base": {
+        "file": 2,
+        "mapping": 16,
+        "section": 16
+      },
+      "target": {
+        "file": 2,
+        "mapping": 19,
+        "section": 16
+      }
+    },
+    "pairing": {
+      "clone": 0,
+      "exact": 12,
+      "renamed": 0,
+      "withFragments": 0
+    },
+    "rawTotal": {
+      "base": 47,
+      "target": 52
+    }
+  },
   "target": {
     "artifact": {
       "byteSize": 17464,
@@ -3445,6 +1629,32 @@
         "classification": "observed",
         "state": "exact"
       },
+      "regions": [
+        {
+          "gaps": [
+            {
+              "address": "0x80000f4",
+              "bytes": 65292
+            }
+          ],
+          "kind": "Nonvolatile",
+          "name": "ROM",
+          "spanBytes": 65668,
+          "spanEnd": "0x8010084",
+          "spanStart": "0x8000000",
+          "usedBytes": 376
+        },
+        {
+          "gaps": [],
+          "kind": "VolatileRam",
+          "name": "RAM",
+          "spanBytes": 76,
+          "spanEnd": "0x2000004c",
+          "spanStart": "0x20000000",
+          "usedBytes": 76
+        }
+      ],
+      "regionsUnknownReason": null,
       "runtimeRam": {
         "bytes": 76,
         "classification": "observed",
@@ -3455,12 +1665,7 @@
   },
   "unchanged": {
     "sections": 2,
-    "symbols": 9
+    "symbols": 7
   },
-  "warnings": [
-    {
-      "code": "SYMBOL-AMBIGUOUS",
-      "message": "67 symbol row(s) repeat a name, kind and binding combination on one or both sides and were left unpaired; a row position is not an identity"
-    }
-  ]
+  "warnings": []
 }

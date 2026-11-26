@@ -337,10 +337,12 @@ fn section_node(
         .iter()
         .filter(|r| r.size > 0 && row_in_section(r, c, footprint))
     {
-        match order.iter().position(|k| *k == row.object) {
+        // LTO partitions fold under one key (ADR-0043 D4), exactly as attribution groups them.
+        let key = attribution::grouping_key(row);
+        match order.iter().position(|k| k == key) {
             Some(i) => groups[i].push(row),
             None => {
-                order.push(row.object.clone());
+                order.push(key.to_owned());
                 groups.push(vec![row]);
             }
         }

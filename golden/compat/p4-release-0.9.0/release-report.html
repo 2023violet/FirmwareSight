@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FirmwareSight release report</title>
+<style>
+:root {
+  --fs-color-bg-canvas: #F7F8FA;
+  --fs-color-bg-surface: #FFFFFF;
+  --fs-color-bg-subtle: #F1F3F5;
+  --fs-color-text-primary: #171A1F;
+  --fs-color-text-secondary: #5D6673;
+  --fs-color-border-default: #D9DEE5;
+  --fs-color-diff-added: #18794E;
+  --fs-color-diff-added-bg: #E7F3EC;
+  --fs-color-diff-removed: #C7372C;
+  --fs-color-diff-removed-bg: #FBECEA;
+  --fs-color-diff-changed: #2563EB;
+  --fs-color-diff-changed-bg: #E9F0FD;
+  --fs-color-status-unknown: #667085;
+  --fs-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --fs-font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --fs-font-size-metadata: 12px;
+  --fs-font-size-body: 13px;
+  --fs-font-size-section: 15px;
+  --fs-font-size-page: 20px;
+  --fs-space-2: 8px;
+  --fs-space-3: 12px;
+  --fs-space-4: 16px;
+  --fs-space-6: 24px;
+  --fs-radius-control: 6px;
+  --fs-radius-panel: 8px;
+  --fs-radius-pill: 999px;
+  --fs-border-width-hairline: 1px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: var(--fs-space-6);
+  background: var(--fs-color-bg-canvas);
+  color: var(--fs-color-text-primary);
+  font-family: var(--fs-font-ui);
+  font-size: var(--fs-font-size-body);
+  line-height: 20px;
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 0 0 var(--fs-space-2);
+  font-size: var(--fs-font-size-page);
+  line-height: 28px;
+  font-weight: 600;
+}
+
+h2 {
+  margin: var(--fs-space-6) 0 var(--fs-space-3);
+  font-size: var(--fs-font-size-section);
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.brand,
+.meta,
+.empty {
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+  margin: 0;
+}
+
+.card {
+  background: var(--fs-color-bg-surface);
+  border: var(--fs-border-width-hairline) solid var(--fs-color-border-default);
+  border-radius: var(--fs-radius-panel);
+  padding: var(--fs-space-4);
+}
+
+.notice {
+  background: var(--fs-color-bg-subtle);
+  border: var(--fs-border-width-hairline) solid var(--fs-color-border-default);
+  border-radius: var(--fs-radius-control);
+  padding: var(--fs-space-3);
+  margin: 0 0 var(--fs-space-2);
+}
+
+.notice ul {
+  margin: var(--fs-space-2) 0 0;
+  padding-left: var(--fs-space-4);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--fs-color-bg-surface);
+  border: var(--fs-border-width-hairline) solid var(--fs-color-border-default);
+  border-radius: var(--fs-radius-panel);
+}
+
+caption {
+  caption-side: top;
+  text-align: left;
+  padding: 0 0 var(--fs-space-2);
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+}
+
+th,
+td {
+  border-top: var(--fs-border-width-hairline) solid var(--fs-color-border-default);
+  padding: var(--fs-space-2) var(--fs-space-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-weight: 600;
+  background: var(--fs-color-bg-subtle);
+}
+
+td.num,
+th.num {
+  text-align: right;
+  font-family: var(--fs-font-mono);
+  white-space: nowrap;
+}
+
+.mono,
+.sha,
+.locator {
+  font-family: var(--fs-font-mono);
+}
+
+/* R6: a delta is a fact, not a judgement. It is primary text with a glyph, and the words for a screen
+   reader; only a policy's state ever carries colour (ADR-0034 D1.4). */
+.delta {
+  font-variant-numeric: tabular-nums;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The report grammar (R6): a masthead that names the report and its subject, then the answer. */
+.masthead {
+  padding-bottom: var(--fs-space-3);
+  border-bottom: var(--fs-border-width-hairline) solid var(--fs-color-border-default);
+}
+
+.masthead .kind {
+  margin: 0 0 var(--fs-space-2);
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+}
+
+.lead {
+  margin: var(--fs-space-4) 0;
+  font-size: var(--fs-font-size-section);
+  line-height: 22px;
+}
+
+.lead strong {
+  font-family: var(--fs-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.limits {
+  margin: 0;
+  padding-left: var(--fs-space-4);
+  color: var(--fs-color-text-secondary);
+}
+
+.added {
+  color: var(--fs-color-diff-added);
+  background: var(--fs-color-diff-added-bg);
+}
+
+.removed {
+  color: var(--fs-color-diff-removed);
+  background: var(--fs-color-diff-removed-bg);
+}
+
+.changed {
+  color: var(--fs-color-diff-changed);
+  background: var(--fs-color-diff-changed-bg);
+}
+
+.chip {
+  display: inline-block;
+  padding: 0 var(--fs-space-2);
+  border-radius: var(--fs-radius-pill);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.unknown {
+  color: var(--fs-color-status-unknown);
+}
+
+.side {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--fs-space-2) var(--fs-space-3);
+}
+
+.side dt {
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+}
+
+.side dd {
+  margin: 0;
+}
+
+footer {
+  margin-top: var(--fs-space-6);
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+}
+@page { size: A4; margin: 16mm; }
+@media print {
+  body { padding: 0; background: #FFFFFF; }
+  main { max-width: none; }
+  .visual-summary { break-inside: avoid; }
+  table { width: 100%; table-layout: fixed; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+th, td, .mono { overflow-wrap: anywhere; }
+.visual-scene { display: block; width: 100%; height: auto; }
+:root {
+  --fs-color-status-pass: #18794E;
+  --fs-color-status-review: #9A6700;
+  --fs-color-status-block: #C9372C;
+}
+
+.state {
+  font-weight: 600;
+}
+
+.chip.pass {
+  color: var(--fs-color-status-pass);
+  background: var(--fs-color-diff-added-bg);
+}
+
+.chip.review {
+  color: var(--fs-color-status-review);
+  background: var(--fs-color-bg-subtle);
+}
+
+.chip.block {
+  color: var(--fs-color-status-block);
+  background: var(--fs-color-diff-removed-bg);
+}
+
+.chip.unknown {
+  color: var(--fs-color-status-unknown);
+  background: var(--fs-color-bg-subtle);
+}
+
+.chip.na {
+  color: var(--fs-color-text-secondary);
+  background: var(--fs-color-bg-subtle);
+}
+
+h3 {
+  margin: var(--fs-space-4) 0 var(--fs-space-2);
+  font-size: var(--fs-font-size-body);
+  line-height: 20px;
+  font-weight: 600;
+}
+
+h4 {
+  margin: var(--fs-space-3) 0 var(--fs-space-2);
+  font-size: var(--fs-font-size-metadata);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--fs-color-text-secondary);
+}
+
+.steps {
+  margin: var(--fs-space-2) 0 0;
+  padding-left: var(--fs-space-4);
+}
+
+.steps li {
+  margin: 0 0 var(--fs-space-2);
+}
+</style>
+</head>
+<body>
+<main>
+<header class="masthead">
+<p class="kind">FirmwareSight &middot; Release report</p>
+<h1>Release <span class="mono">1.2.3</span></h1>
+<p class="brand">FirmwareSight 0.9.0 &middot; release <span class="mono">release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a</span></p>
+</header>
+<p class="lead">Disposition <span class="chip pass">✓ <span class="state">PASS</span></span> &mdash; BLOCK 0 &middot; REVIEW 0 &middot; UNKNOWN 0 &middot; PASS 8 &middot; N/A 2. This bundle is integrity-checkable with its SHA256SUMS and manifest; it is not a certification and not a permission beyond the project&rsquo;s own policy.</p>
+<h2>1. Release identity</h2>
+<table>
+<caption>Four different identities, named separately on purpose.</caption>
+<tbody>
+<tr><th scope="row">Release id</th><td><span class="mono">release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a</span></td></tr>
+<tr><th scope="row">Project release version</th><td><span class="mono">1.2.3</span> &mdash; resolved from <span class="mono">release.expected_version</span></td></tr>
+<tr><th scope="row">FirmwareSight app version</th><td><span class="mono">0.9.0</span></td></tr>
+<tr><th scope="row">Snapshot analyzed</th><td><span class="mono">snap-4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374-p0-normalize-1-a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span></td></tr>
+<tr><th scope="row">Analysis normalization rule</th><td><span class="mono">p0-normalize-1</span></td></tr>
+<tr><th scope="row">Workspace HEAD observed by the Release Gate</th><td><span class="mono">585dafd3eb59592563923818cdfec4e9a370a83b</span></td></tr>
+<tr><th scope="row">Workspace tag observed by the Release Gate</th><td><span class="mono">v1.2.3</span></td></tr>
+<tr><th scope="row">Workspace dirty observed by the Release Gate</th><td>false</td></tr>
+<tr><td colspan="2" class="meta">These Git facts describe the workspace the Release Gate ran in. They are not evidence about how the shipped bytes were compiled, and no claim of that kind is made here.</td></tr>
+</tbody>
+</table>
+<section class="visual-summary"><h2>Release visual overview</h2><svg class="visual-scene" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="FirmwareSight Release visual summary"><title>FirmwareSight Release — 1.2.3</title><desc>1.2.3. FLASH / nonvolatile image: 376 bytes (exact / observed). RAM / runtime footprint: 76 bytes (exact / observed). Original Gate effective severity: PASS. Findings retain their original states.</desc><rect width="1600" height="900" fill="#FFFFFF"/><text x="48" y="64" font-size="40" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">FirmwareSight · Release summary</text><line x1="48" y1="80" x2="1552" y2="80" stroke="#D9DEE5" stroke-width="2"/><text x="48" y="112" font-size="30" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">1.2.3</text><text x="48" y="144" font-size="24" fill="#5D6673" font-family="Consolas, Liberation Mono, monospace">Snapshot ID: snap-4b4087e1407ceddcb1e1cfcd978e... / Gate Run ID: gate-a17e9861ce643da5e7061ac34979...</text><text x="48" y="176" font-size="30" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">FLASH / nonvolatile image</text><text x="48" y="224" font-size="40" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">376 bytes</text><text x="48" y="264" font-size="26" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">exact / observed</text><text x="816" y="176" font-size="30" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">RAM / runtime footprint</text><text x="816" y="224" font-size="40" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">76 bytes</text><text x="816" y="264" font-size="26" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">exact / observed</text><text x="48" y="296" font-size="24" fill="#667085" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Capacity unknown for footprint budgets. Missing/partial evidence remains qualified.</text><text x="48" y="320" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">git.clean</text><text x="480" y="320" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="348" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Workspace has no uncommitted changes at Gate evaluation time.</text><text x="48" y="384" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">release.commit_matches_ex...</text><text x="480" y="384" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">- N/A</text><text x="48" y="412" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">No `release.expected_commit` is declared for this release.</text><text x="48" y="448" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">release.version_matches_p...</text><text x="480" y="448" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="476" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Workspace tag `v1.2.3` matches the version pattern and its version `1.2.3` is the declared releas...</text><text x="48" y="512" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">artifacts.required</text><text x="480" y="512" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="540" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Every required artifact kind is present in the snapshot (elf, map).</text><text x="48" y="576" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">artifacts.hashes</text><text x="480" y="576" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="604" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">All 2 snapshot artifact(s) carry a SHA-256 digest.</text><text x="48" y="640" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">memory.flash_budget</text><text x="480" y="640" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="668" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Nonvolatile footprint 376 B is within the 512 B budget (136 B headroom).</text><text x="48" y="704" font-size="26" fill="#171A1F" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">memory.ram_budget</text><text x="480" y="704" font-size="20" fill="#171A1F" font-family="Consolas, Liberation Mono, monospace">+ PASS / severity PASS</text><text x="48" y="732" font-size="24" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Runtime RAM footprint 76 B is within the 256 B budget (180 B headroom).</text><text x="48" y="760" font-size="26" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Disposition after 0 recorded acceptances: PASS. Original findings unchanged.</text><text x="48" y="800" font-size="26" fill="#667085" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">PASS is not shipping permission. SHA-256 checks bytes, not publisher identity.</text><text x="48" y="840" font-size="26" fill="#5D6673" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Original Gate effective severity: PASS. Findings retain their original states.</text><text x="48" y="884" font-size="20" fill="#667085" font-family="Segoe UI, Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">Generated by FirmwareSight 0.9.0. PNG text uses this computer&#39;s installed fonts.</text></svg><p>Visual summary only. Detailed evidence follows. Browser Print / Save as PDF; native PDF export is unavailable.</p></section><h2>2. Shipped artifacts</h2>
+<p class="meta">2 file(s) under <span class="mono">artifacts/</span>. The baseline build is never shipped: it exists only to explain the comparison in section 4.</p>
+<table>
+<caption>The bytes this release consists of, in the order the release fingerprint lists them.</caption>
+<thead><tr><th scope="col">Bundle path</th><th scope="col">Kind</th><th scope="col">SHA-256</th><th scope="col" class="num">Bytes</th></tr></thead>
+<tbody>
+<tr><td class="mono">artifacts/firmware.elf</td><td>elf</td><td class="mono">4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374</td><td class="num">17464</td></tr>
+<tr><td class="mono">artifacts/firmware.map</td><td>map</td><td class="mono">a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</td><td class="num">4664</td></tr>
+</tbody>
+</table>
+<h2>3. Analysis summary</h2>
+<table>
+<caption>What was read off the build, per input file.</caption>
+<thead><tr><th scope="col">File</th><th scope="col">Format</th><th scope="col">Entry point</th><th scope="col">Build id</th></tr></thead>
+<tbody>
+<tr><td class="mono">firmware.elf</td><td>Arm 32-bit little &middot; <span class="mono">elf</span></td><td><span class="mono">0x8000049</span></td><td><span class="unknown">no .note.gnu.build-id section is present</span></td></tr>
+<tr><td class="mono">firmware.map</td><td>Unknown unknown-bit unknown &middot; <span class="mono">map</span></td><td><span class="unknown">a linker MAP records addresses, not an entry point</span></td><td><span class="unknown">a linker MAP carries no build-id</span></td></tr>
+</tbody>
+</table>
+<h3>Memory budgets</h3>
+<table>
+<caption>Absence is printed as absence. A budget that is not a number was not measured, and is never shown as zero.</caption>
+<tbody>
+<tr><th scope="row">Nonvolatile / load image</th><td>376 bytes <span class="meta">(exact)</span></td></tr>
+<tr><th scope="row">Runtime RAM</th><td>76 bytes <span class="meta">(exact)</span></td></tr>
+<tr><th scope="row">Accounting rule</th><td><span class="mono">adr-0021-dual-budget</span></td></tr>
+<tr><th scope="row">Layout source</th><td><span class="mono">map</span></td></tr>
+<tr><th scope="row">Weakest evidence basis</th><td>map-memory-configuration+elf-load</td></tr>
+<tr><th scope="row">Admissible for a hard block</th><td>true</td></tr>
+<tr><th scope="row">Device metadata held out of both budgets</th><td>4294 bytes</td></tr>
+</tbody>
+</table>
+<h3>Coverage of this build</h3>
+<table>
+<caption>What the analysis document carries, and what it could not read.</caption>
+<tbody>
+<tr><th scope="row">Rows carried in the analysis document</th><td>19 section(s), 52 symbol(s), 11 evidence record(s)</td></tr>
+<tr><th scope="row">ELF support</th><td><span class="mono">supported</span></td></tr>
+<tr><th scope="row">Sections</th><td><span class="mono">available</span></td></tr>
+<tr><th scope="row">Symbols</th><td><span class="mono">available</span></td></tr>
+<tr><th scope="row">Debug info</th><td><span class="mono">available</span></td></tr>
+<tr><th scope="row">MAP companion</th><td><span class="mono">provided</span></td></tr>
+<tr><th scope="row">Object attribution</th><td><span class="mono">available</span></td></tr>
+<tr><th scope="row">Git facts</th><td><span class="mono">unknown</span></td></tr>
+</tbody>
+</table>
+<h2>4. Compare summary</h2>
+<table>
+<caption>Totals moved between the two builds. The full row-by-row comparison is in <span class="mono">diff.json</span>.</caption>
+<tbody>
+<tr><th scope="row">Base (old) snapshot</th><td><span class="mono">snap-3f615b6247179d930f59b76dcdbaea1a5eca8c835ab6d410feb20a062f33f21f-p0-normalize-1-832690060a8d25f8acacd85a62ce76bc83dfb6768e435bcc04c51f9664ed363e</span></td></tr>
+<tr><th scope="row">Target (new) snapshot</th><td><span class="mono">snap-4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374-p0-normalize-1-a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span></td></tr>
+<tr><th scope="row">Nonvolatile / load image</th><td>256 bytes → 376 bytes &middot; delta +120 <span class="meta">(exact)</span></td></tr>
+<tr><th scope="row">Runtime RAM</th><td>8 bytes → 76 bytes &middot; delta +68 <span class="meta">(exact)</span></td></tr>
+<tr><th scope="row">Comparability of the pair</th><td>exact</td></tr>
+<tr><th scope="row">Rows that differ</th><td>sections: 1 added, 1 removed, 16 changed, 0 unpaired &middot; symbols: 38 added, 33 removed, 5 changed, 67 unpaired</td></tr>
+<tr><th scope="row">Identical, so left out of the tables</th><td>2 section(s), 9 symbol(s)</td></tr>
+</tbody>
+</table>
+<h3>Top growth, as Core ranked it</h3>
+<h4>Top growth, sections that cost the device</h4>
+<p class="meta">Loaded sections that are not host metadata. Symbol and string tables, debug data and other unloaded sections are not ranked; every section row is in <span class="mono">diff.json</span>.</p>
+<table>
+<caption>The section rows that grew most, largest first.</caption>
+<thead><tr><th scope="col" class="num">Delta</th><th scope="col">Row</th><th scope="col" class="num">Bytes</th><th scope="col">Change</th></tr></thead>
+<tbody>
+<tr><td class="num mono">+88</td><td class="mono">.text</td><td class="num">212</td><td>Changed</td></tr>
+<tr><td class="num mono">+4</td><td class="mono">.bss</td><td class="num">8</td><td>Changed</td></tr>
+</tbody>
+</table>
+<h4>Top symbol growth</h4>
+<table>
+<caption>The symbol rows that grew most, largest first.</caption>
+<thead><tr><th scope="col" class="num">Delta</th><th scope="col">Row</th><th scope="col" class="num">Bytes</th><th scope="col">Change</th></tr></thead>
+<tbody>
+<tr><td class="num mono">+42</td><td class="mono">mqtt_task</td><td class="num">46</td><td>Changed</td></tr>
+<tr><td class="num mono">+16</td><td class="mono">payload_extra</td><td class="num">20</td><td>Changed</td></tr>
+</tbody>
+</table>
+<p class="meta">The complete comparison ships as <span class="mono">diff.json</span> under schema <span class="mono">urn:firmwaresight:schema:diff:1</span> version 1.</p>
+<h2>5. Release Gate</h2>
+<p class="meta"><span class="chip pass">✓ <span class="state">PASS</span></span> &mdash; the disposition that made this bundle possible. A bundle is written only for a <span class="state">PASS</span> after accepted reviews; a <span class="state">REVIEW</span> or a <span class="state">BLOCK</span> produces no release, and an evidence gap never becomes a review.</p>
+<table>
+<caption>Which Gate run this release carries, and under which policy.</caption>
+<tbody>
+<tr><th scope="row">Run id</th><td><span class="mono">gate-a17e9861ce643da5e7061ac349793f80d1be87736ad52b2daf3433dc8cb8bc26</span></td></tr>
+<tr><th scope="row">Snapshot</th><td><span class="mono">snap-4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374-p0-normalize-1-a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span></td></tr>
+<tr><th scope="row">Baseline</th><td><span class="mono">snap-3f615b6247179d930f59b76dcdbaea1a5eca8c835ab6d410feb20a062f33f21f-p0-normalize-1-832690060a8d25f8acacd85a62ce76bc83dfb6768e435bcc04c51f9664ed363e</span></td></tr>
+<tr><th scope="row">Policy digest</th><td><span class="mono">b87aa057854d8a0089594ad9445b0626174dc0308d636dd6d6854902ae1e5e98</span></td></tr>
+<tr><th scope="row">Project config schema</th><td><span class="mono">1</span></td></tr>
+<tr><th scope="row">Severity before reviews</th><td><span class="chip pass">✓ <span class="state">PASS</span></span></td></tr>
+<tr><th scope="row">Severity after accepted reviews</th><td><span class="chip pass">✓ <span class="state">PASS</span></span></td></tr>
+</tbody>
+</table>
+<h3>Findings by state</h3>
+<table>
+<caption>Core's counts for this run, carried rather than recounted.</caption>
+<thead><tr><th scope="col">State</th><th scope="col" class="num">Count</th></tr></thead>
+<tbody>
+<tr><td><span class="chip block">✕ <span class="state">BLOCK</span></span></td><td class="num">0</td></tr>
+<tr><td><span class="chip review">▲ <span class="state">REVIEW</span></span></td><td class="num">0</td></tr>
+<tr><td><span class="chip unknown">? <span class="state">UNKNOWN</span></span></td><td class="num">0</td></tr>
+<tr><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td class="num">8</td></tr>
+<tr><td><span class="chip na">– <span class="state">N/A</span></span></td><td class="num">2</td></tr>
+</tbody>
+</table>
+<h3>All findings</h3>
+<table>
+<caption>In the order a release owner reads them: what blocks, what needs a decision, what is unknown, what passed. Every finding of the run is listed, not a truncated top list.</caption>
+<thead><tr><th scope="col">Rule</th><th scope="col">State</th><th scope="col">Effective severity</th><th scope="col">Finding</th><th scope="col">Evidence</th><th scope="col">Next step</th></tr></thead>
+<tbody>
+<tr><td class="mono">git.clean</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Workspace has no uncommitted changes at Gate evaluation time.</td><td><span class="locator">git:status</span> &middot; <span class="locator">git:head</span></td><td>none recorded</td></tr>
+<tr><td class="mono">release.version_matches_policy</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Workspace tag `v1.2.3` matches the version pattern and its version `1.2.3` is the declared release version.</td><td><span class="locator">policy:version.source</span> &middot; <span class="locator">policy:version.pattern</span> &middot; <span class="locator">git:exact-tag=v1.2.3</span> &middot; <span class="locator">policy:release.expected_version</span></td><td>none recorded</td></tr>
+<tr><td class="mono">artifacts.required</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Every required artifact kind is present in the snapshot (elf, map).</td><td><span class="locator">policy:artifacts.required=elf,map</span> &middot; <span class="locator">artifact:elf:4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374</span> &middot; <span class="locator">artifact:map:a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span></td><td>none recorded</td></tr>
+<tr><td class="mono">artifacts.hashes</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>All 2 snapshot artifact(s) carry a SHA-256 digest.</td><td><span class="locator">artifact:elf:4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374</span> &middot; <span class="locator">artifact:map:a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span> &middot; <span class="locator">policy:artifacts.hashes</span></td><td>none recorded</td></tr>
+<tr><td class="mono">memory.flash_budget</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Nonvolatile footprint 376 B is within the 512 B budget (136 B headroom).</td><td><span class="locator">policy:memory.flash_budget=512</span> &middot; <span class="locator">evidence:ev-memory-nonvolatile_image_footprint_bytes</span></td><td>none recorded</td></tr>
+<tr><td class="mono">memory.ram_budget</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Runtime RAM footprint 76 B is within the 256 B budget (180 B headroom).</td><td><span class="locator">policy:memory.ram_budget=256</span> &middot; <span class="locator">evidence:ev-memory-runtime_ram_footprint_bytes</span></td><td>none recorded</td></tr>
+<tr><td class="mono">diff.growth</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Growth against the baseline stays within every configured threshold.</td><td><span class="locator">policy:diff.flash_growth_review_bytes=200</span> &middot; <span class="locator">diff:snap-3f615b6247179d930f59b76dcdbaea1a5eca8c835ab6d410feb20a062f33f21f-p0-normalize-1-832690060a8d25f8acacd85a62ce76bc83dfb6768e435bcc04c51f9664ed363e:snap-4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374-p0-normalize-1-a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6:nonvolatile</span></td><td>none recorded</td></tr>
+<tr><td class="mono">release.notes</td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td><span class="meta">same as state</span></td><td>Release Notes `docs/RELEASE_NOTES.md` is present.</td><td><span class="locator">policy:release.require_release_notes</span> &middot; <span class="locator">file:docs/RELEASE_NOTES.md</span> &middot; <span class="locator">file:docs/RELEASE_NOTES.md#sha256=d547160abce41f59ec545b2013c8f0491f1fe7061834e374e1cdf376ed78f93d</span></td><td>none recorded</td></tr>
+<tr><td class="mono">release.commit_matches_expected</td><td><span class="chip na">– <span class="state">N/A</span></span></td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td>No `release.expected_commit` is declared for this release.</td><td><span class="locator">policy:release.expected_commit</span></td><td>none recorded</td></tr>
+<tr><td class="mono">evidence.unknown_review</td><td><span class="chip na">– <span class="state">N/A</span></span></td><td><span class="chip pass">✓ <span class="state">PASS</span></span></td><td>`gate.unknown_evidence_review_count` is not configured.</td><td><span class="locator">policy:gate.unknown_evidence_review_count</span></td><td>none recorded</td></tr>
+</tbody>
+</table>
+<h2>6. Accepted reviews</h2>
+<p class="empty">No review was accepted for this run, so the disposition in section 5 is the one Core computed with nothing set aside. An empty list is a fact, not a missing export.</p>
+<h2>7. Release notes</h2>
+<table>
+<caption>The release notes, carried byte for byte.</caption>
+<tbody>
+<tr><th scope="row">Included</th><td>yes, as <span class="mono">release-notes.md</span></td></tr>
+<tr><th scope="row">SHA-256 of the shipped copy</th><td><span class="mono">d547160abce41f59ec545b2013c8f0491f1fe7061834e374e1cdf376ed78f93d</span></td></tr>
+<tr><th scope="row">Bytes</th><td>151</td></tr>
+<tr><td colspan="2" class="meta">The notes ship as their own file and are not reproduced inside this report. Markdown a reader wrote is never parsed, rewritten or embedded as raw HTML by the bundle, which is what keeps this document free of markup a note could carry.</td></tr>
+</tbody>
+</table>
+<h2>8. Bundle integrity</h2>
+<p class="meta">Two layers of SHA-256 lists cover this bundle. <span class="mono">SHA256SUMS</span> hashes every payload file except itself and the manifest. <span class="mono">release-manifest.json</span> hashes every file except itself, that list included.</p>
+<table>
+<caption>Every file a digest can be named for here. This report is payload: it is written before both index files, so it cannot print their digests, or its own.</caption>
+<thead><tr><th scope="col">Bundle path</th><th scope="col">SHA-256</th><th scope="col" class="num">Bytes</th></tr></thead>
+<tbody>
+<tr><td class="mono">accepted-reviews.json</td><td class="mono">50afd7fab31bbd69f5fb91a5357f3128544e76696b5e3562081acd58e23e0076</td><td class="num">170</td></tr>
+<tr><td class="mono">analysis.json</td><td class="mono">a0b736227db01c3d45543ff533e98bbd60621269bb7b842240659c93b3a14e24</td><td class="num">26961</td></tr>
+<tr><td class="mono">artifacts/firmware.elf</td><td class="mono">4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374</td><td class="num">17464</td></tr>
+<tr><td class="mono">artifacts/firmware.map</td><td class="mono">a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</td><td class="num">4664</td></tr>
+<tr><td class="mono">diff.json</td><td class="mono">55ec0b87393dab0703741103390d4240412b870609d41e567f90fdaf1828aa11</td><td class="num">64491</td></tr>
+<tr><td class="mono">gate-results.json</td><td class="mono">278a1a63c5cd81f86319f9393762a17de8ad69d374fa52649ab403738d86ba23</td><td class="num">4803</td></tr>
+<tr><td class="mono">release-notes.md</td><td class="mono">d547160abce41f59ec545b2013c8f0491f1fe7061834e374e1cdf376ed78f93d</td><td class="num">151</td></tr>
+<tr><td class="mono">release-report.html</td><td colspan="2" class="meta">indexed by <span class="mono">release-manifest.json</span>, which is written after this report</td></tr>
+<tr><td class="mono">SHA256SUMS</td><td colspan="2" class="meta">indexed by <span class="mono">release-manifest.json</span>, which is written after this report</td></tr>
+<tr><td class="mono">release-manifest.json</td><td colspan="2" class="meta">indexed by <span class="mono">release-manifest.json</span>, which is written after this report</td></tr>
+</tbody>
+</table>
+<h3>The self-reference rule</h3>
+<table>
+<caption>What each index file covers, and why neither lists itself.</caption>
+<tbody>
+<tr><th scope="row"><span class="mono">SHA256SUMS</span> covers</th><td>every bundle file except itself and the manifest</td></tr>
+<tr><th scope="row"><span class="mono">SHA256SUMS</span> excludes</th><td><span class="mono">SHA256SUMS</span>, <span class="mono">release-manifest.json</span></td></tr>
+<tr><th scope="row"><span class="mono">release-manifest.json</span> covers</th><td>every bundle file except itself, SHA256SUMS included</td></tr>
+<tr><th scope="row"><span class="mono">release-manifest.json</span> excludes</th><td><span class="mono">release-manifest.json</span></td></tr>
+<tr><td colspan="2" class="meta">A file cannot contain its own cryptographic hash without a fixed-point scheme, so no self-digest is faked: <span class="mono">self_digest_written</span> is false. no file carries its own digest; SHA256SUMS hashes the payload, release-manifest.json hashes the payload plus SHA256SUMS</td></tr>
+</tbody>
+</table>
+<h3>Verifying this bundle without FirmwareSight</h3>
+<p class="meta">Every file here is a plain file. Any SHA-256 tool and any text editor is enough. The check below proves that the bytes match the lists &mdash; an integrity and consistency statement about the bundle as written. It says nothing about who wrote it, and nothing in this bundle is a signature.</p>
+<ol class="steps">
+<li>List the directory. It must contain exactly the files <span class="mono">release-manifest.json</span> indexes, plus that manifest itself, and no temporary or hidden file.</li>
+<li>Recompute the SHA-256 of every file named in <span class="mono">SHA256SUMS</span> and compare it with the digest on that line. On a POSIX host one command does the whole list: <span class="mono">sha256sum -c SHA256SUMS</span>.</li>
+<li>On Windows, <span class="mono">Get-FileHash -Algorithm SHA256 &lt;path&gt;</span> prints the same digest in upper case; lower-case it before comparing, because both lists are written in lowercase hex.</li>
+<li>Compare every line of <span class="mono">SHA256SUMS</span> with the entry of the same path in the <span class="mono">files[]</span> array of <span class="mono">release-manifest.json</span>. Digests and sizes must agree, and the manifest must additionally carry an entry for <span class="mono">SHA256SUMS</span> itself.</li>
+<li>Confirm that neither list contains a blank digest, an all-zero digest, or the digest of the file it sits in. There should be none of those, and looking for them is what makes the rule in the table above checkable rather than a claim.</li>
+<li>Open <span class="mono">analysis.json</span>, <span class="mono">gate-results.json</span> and <span class="mono">accepted-reviews.json</span> as plain JSON. Each names the schema it is an instance of, and the manifest's <span class="mono">extensions</span> block states which schema majors this bundle was written against.</li>
+</ol>
+<h2>9. Known capability limits of this release</h2>
+<p class="meta">What the inputs of this build did not allow FirmwareSight to establish. A limit is stated as a limit instead of being left as an empty cell.</p>
+<table>
+<caption>Capability reporting, taken from the analysis document in this bundle.</caption>
+<thead><tr><th scope="col">Capability</th><th scope="col">Reported</th><th scope="col">What that means for this release</th></tr></thead>
+<tbody>
+<tr><td>Git facts</td><td class="mono">unknown</td><td>This capability is reported at less than full coverage by the analysis document in this bundle.</td></tr>
+</tbody>
+</table>
+<div class="notice"><p><strong>Comparison warnings</strong></p>
+<ul>
+<li><span class="mono">SYMBOL-AMBIGUOUS</span> &mdash; 67 symbol row(s) repeat a name, kind and binding combination on one or both sides and were left unpaired; a row position is not an identity</li>
+</ul>
+</div>
+<footer>Deterministic export: no timestamp, no scripts, no network requests. Written by FirmwareSight 0.9.0 over the documents in this bundle.</footer>
+</main>
+</body>
+</html>

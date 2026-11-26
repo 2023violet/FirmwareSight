@@ -30,6 +30,10 @@ pub struct AnalyzeResultDto {
     pub counts: CountsDto,
     pub capabilities: CapabilitiesDto,
     pub evidence: Vec<EvidenceDto>,
+    /// What says the build was linked with LTO (ADR-0043 D3). Omitted, not `null`, when nothing does, so the
+    /// document of a build without LTO is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lto: Option<crate::diff::LtoEvidenceDto>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -349,6 +353,13 @@ impl AnalyzeResultDto {
             },
             capabilities: CapabilitiesDto::from(snapshot.capabilities()),
             evidence: snapshot.evidence().iter().map(evidence_dto).collect(),
+            lto: snapshot
+                .lto_evidence()
+                .map(|evidence| crate::diff::LtoEvidenceDto {
+                    partitions: evidence.partitions,
+                    renamed_symbols: evidence.renamed_symbols,
+                    objects_outside: evidence.objects_outside,
+                }),
         }
     }
 }

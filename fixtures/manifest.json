@@ -6,7 +6,8 @@
     "scripts/gen_p2_fixtures.py",
     "scripts/gen_p5_compat_fixtures.py",
     "scripts/gen_m2_object_fixtures.py",
-    "scripts/gen_d4_armlink_fixtures.py"
+    "scripts/gen_d4_armlink_fixtures.py",
+    "scripts/gen_lto_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -104,6 +105,108 @@
       "path": "fixtures/elf/d4-armlink/target/source/drv/uart.c",
       "sha256": "5f5bca62c85bb10c76b9cc88316c9c51be3dfce819aafce4338336f6572e2f78",
       "fixture": "d4-armlink-target",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/full/firmware.elf",
+      "sha256": "c1865709ae88460f76c46c56b211c04123cf07233f7fa439ee8190bf0c0adfc7",
+      "fixture": "lto-full",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/full/firmware.map",
+      "sha256": "de1976f5311f3e5f36522339a8f52a2fd8b814e7660a612ded05a0f37ce14ee5",
+      "fixture": "lto-full",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/full/fixture.toml",
+      "sha256": "8d5018113a86bb48803a2560a276de82adeedcac889b3903e57d2d02c961cb55",
+      "fixture": "lto-full",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/nolto/firmware.elf",
+      "sha256": "17e3c47aee9a02ec267db8d369024200e093e0f58ebbbccaad1cd2803d45b9f3",
+      "fixture": "lto-nolto",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/nolto/firmware.map",
+      "sha256": "0126f4aa202e29af8024649c550f20afd0f43fefe0809d2479a288c1534cefc5",
+      "fixture": "lto-nolto",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/nolto/fixture.toml",
+      "sha256": "cae26604de297e84e5b5460e0cf5ac9ff609e66173962742f4cbf5f720e7a8a4",
+      "fixture": "lto-nolto",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/one/firmware.elf",
+      "sha256": "236e21b4856312b23122ce92d736108039273420ba5a046110ce74c77f3793e3",
+      "fixture": "lto-one",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/one/firmware.map",
+      "sha256": "2e48cb2c7ffe3c4aa3180041fd183518c1afd4a20bc4f48929663054a15ff6ac",
+      "fixture": "lto-one",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/one/fixture.toml",
+      "sha256": "80d97ec45fbf457cf6d074bcd0af04fb6356cfd245fbeee2d9733936b177117b",
+      "fixture": "lto-one",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/partial/firmware.elf",
+      "sha256": "e5df1dc412306243d318f7f80cf4b7de39c00cfbf98ee16de1d9e696aef91e50",
+      "fixture": "lto-partial",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/partial/firmware.map",
+      "sha256": "118b82d9ecb1ffb82f7d24a16ab766769587e1bc251bec436ece8d07ee597fe7",
+      "fixture": "lto-partial",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto/partial/fixture.toml",
+      "sha256": "268e48e2cbddb83196c4a339b2f5593dc8470327feff95cca03a134aed5ce4ab",
+      "fixture": "lto-partial",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/source/anchor.c",
+      "sha256": "e8fc8351fa07b5b67d15fc9f78a2f1231d30b2b6075eb6eb2839eadad0ca13ba",
+      "fixture": "lto-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/source/control.c",
+      "sha256": "e8e4e5730364e61f9c87b71f6a8c69ab60c5ef0f3c92c8da929c5aa145b2bed6",
+      "fixture": "lto-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/source/firmware.ld",
+      "sha256": "ba23521280265e5752817cba32f81c5602f830923b60ea25d3f2bfdf7f009254",
+      "fixture": "lto-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/source/fixture.h",
+      "sha256": "f5cb441e090ed5a53c60a4335bb848336c37be446487b5fa7ba7d39ea63ce9cb",
+      "fixture": "lto-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto/source/telemetry.c",
+      "sha256": "e31730c25455e3d2d30c51e64db6417637451dabfadb6210db9b9a96fe373de3",
+      "fixture": "lto-source",
       "purpose": "fixture-support"
     },
     {

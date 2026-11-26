@@ -119,6 +119,14 @@ fwsight analyze build/app.elf --map build/app.map --record --store ./history.sql
 - A store that cannot be opened or written is exit `6` with the store's own `ERR-STORAGE-*` code. It is checked before stdout, so `--json` still prints one document.
 - An older store is migrated, with the same pre-migration backup the desktop takes; a store written by a newer version is refused.
 
+## LTO-aware comparison (D10a, `ADR-0043`)
+
+- `fwsight diff --json` writes `urn:firmwaresight:schema:diff:2` (`schemaVersion: 2`). This is an incompatible change from major 1: symbol counts and rows cover comparable symbols only (no ARM mapping, FILE or SECTION entries), paired in three rounds. `symbolComparison.rawTotal` and `.excluded` reconcile the counts with major 1. ADR-0043 D6 has the field-by-field table.
+- New in major 2: `symbolComparison`, `lto` (per-side evidence and the bytes that moved between functions), `symbolChanges[].pairing` / `bindingChange` / `baseName` / `targetName` / `cloneOf` / `baseFragments` / `targetFragments`, and `base.memory.regions` / `target.memory.regions` (section sum, span and gaps; `null` with a reason for a stored build).
+- The text report adds a "Regions: section sum and span" block where a region has gaps, a "Link-time optimization" block when either build carries LTO evidence, and a line on bookkeeping symbols and pairing. `--summary-md` adds one note when LTO is involved.
+- `fwsight analyze` prints each region's span and gaps, and a "Link-time optimization" block. `analyze --json` gains an `lto` object, omitted when there is no evidence.
+- Bundle verification reads `diff.json` under major 1 or 2.
+
 ## Exit codes
 
 - `0` success / gate pass

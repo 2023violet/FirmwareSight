@@ -10,8 +10,11 @@
 //! golden in `golden/reports/` a real check instead of a fuzzy one.
 
 use firmwaresight_core::domain::diff::{
-    ByteChange, ChangeKind, Contributor, DiffResult, ObjectChange, SectionRankingExclusions,
+    BookkeepingCounts, ByteChange, ChangeKind, Contributor, DiffResult, ObjectChange,
+    REGIONS_NOT_STORED_REASON, SectionRankingExclusions,
 };
+
+use firmwaresight_core::domain::attribution::LTO_PARTITIONS_KEY;
 
 use crate::diff::{ByteChangeDto, DiffResultDto, ObjectChangesDto};
 
@@ -711,6 +714,8 @@ pub fn render_human(result: &DiffResult) -> String {
         result.memory.target.nonvolatile.state.as_str(),
         result.memory.target.runtime_ram.state.as_str()
     ));
+    push_regions(&mut out, result);
+    push_lto(&mut out, result);
 
     out.push_str(&heading("Counts"));
     out.push_str(&format!(
@@ -731,6 +736,7 @@ pub fn render_human(result: &DiffResult) -> String {
         "  Identical, so left out of the tables: {} section(s), {} symbol(s)\n",
         result.unchanged.sections, result.unchanged.symbols
     ));
+    push_symbol_comparison(&mut out, result);
 
     push_contributors(
         &mut out,
@@ -810,6 +816,38 @@ fn push_objects(out: &mut String, result: &DiffResult) {
             "  {unpaired} row(s) repeat a name in a build (main.o, main.o#2) and were left unpaired rather than matched by link order\n"
         ));
     }
+    if let Some(group) = attribution
+        .objects
+        .iter()
+        .find(|row| row.key == LTO_PARTITIONS_KEY && !row.folded.is_empty())
+    {
+        out.push_str(&crate::text::wrap(
+            &format!(
+                "{LTO_PARTITIONS_KEY}: {} object(s) of the build without partitions are compared as one group with \
+                 the other build's partitions ({}). Which source objects a partition holds is Unknown: the MAP \
+                 records partitions, not sources.",
+                group.folded.len(),
+                human_change(&group.nonvolatile)
+            ),
+            "  ",
+            "  ",
+        ));
+    }
+    if !attribution.libraries_in_lto.is_empty() {
+        out.push_str(&crate::text::wrap(
+            &format!(
+                "Libraries whose members went into the partitions, so not counted as removed or added: {}",
+                attribution
+                    .libraries_in_lto
+                    .iter()
+                    .map(|name| terminal_safe(name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "  ",
+            "  ",
+        ));
+    }
     push_contributors(
         out,
         "Top object growth, Flash (Changed rows)",
@@ -825,6 +863,138 @@ fn push_objects(out: &mut String, result: &DiffResult) {
         "Top library growth, Flash (Changed rows)",
         &result.top_object_growth(true, 5),
     );
+}
+
+/// ADR-0043 D5: each region's section sum beside the span the linker's `--print-memory-usage` reports, and the
+/// gaps between them. Printed only where the two figures differ or a side carries no regions.
+fn push_regions(out: &mut String, result: &DiffResult) {
+    let sides = [
+        ("Base", &result.regions_base),
+        ("Target", &result.regions_target),
+    ];
+    let mut lines = Vec::new();
+    for (label, regions) in sides {
+        let Some(regions) = regions else {
+            lines.push(format!("{label}: {REGIONS_NOT_STORED_REASON}"));
+            continue;
+        };
+        for region in regions {
+            let (Some(used), Some(span)) = (region.used_bytes, region.span.as_ref()) else {
+                continue;
+            };
+            if span.gaps.is_empty() {
+                continue;
+            }
+            let gaps = span
+                .gaps
+                .iter()
+                .map(|gap| format!("{} bytes at {:#x}", gap.bytes, gap.address))
+                .collect::<Vec<_>>()
+                .join(", ");
+            lines.push(format!(
+                "{label} {}: sections {used} bytes; span {} bytes (as --print-memory-usage counts); gaps {gaps}",
+                terminal_safe(&region.name),
+                span.bytes()
+            ));
+        }
+    }
+    if lines.is_empty() {
+        return;
+    }
+    out.push_str(&crate::text::heading("Regions: section sum and span"));
+    for line in lines {
+        out.push_str(&crate::text::wrap(&line, "  ", "    "));
+    }
+    out.push_str("  The budgets count the section sum.\n");
+}
+
+/// ADR-0043 D3: what says a side used LTO, and what a per-function delta means then.
+fn push_lto(out: &mut String, result: &DiffResult) {
+    if !result.involves_lto() {
+        return;
+    }
+    out.push_str(&crate::text::heading("Link-time optimization"));
+    for (label, evidence) in [("Base", result.lto_base), ("Target", result.lto_target)] {
+        let text = match evidence {
+            None => "no LTO evidence".to_owned(),
+            Some(evidence) => {
+                let mut parts = Vec::new();
+                if evidence.partitions > 0 {
+                    parts.push(format!(
+                        "{} ltrans partition(s) in the MAP",
+                        evidence.partitions
+                    ));
+                }
+                if let Some(outside) = evidence.objects_outside {
+                    parts.push(format!("{outside} object(s) outside LTO"));
+                }
+                if evidence.renamed_symbols > 0 {
+                    parts.push(format!("{} .lto_priv symbol(s)", evidence.renamed_symbols));
+                }
+                parts.join(", ")
+            }
+        };
+        out.push_str(&format!("  {label:<7}{text}\n"));
+    }
+    let movement = result.function_movement;
+    let unknown = if movement.removed_unknown > 0 {
+        format!(" ({} more of unknown size)", movement.removed_unknown)
+    } else {
+        String::new()
+    };
+    let changed_unknown = if movement.changed_unknown > 0 {
+        format!(
+            " ({} more whose size change is unknown)",
+            movement.changed_unknown
+        )
+    } else {
+        String::new()
+    };
+    out.push_str(&crate::text::wrap(
+        &format!(
+            "Functions that disappeared total {} bytes{unknown}; functions that grew total {} bytes{changed_unknown}. LTO moves \
+             bytes between functions (inlining), so a per-function delta is not code growth; attributing it per \
+             function needs DWARF.",
+            movement.removed_bytes, movement.grown_bytes
+        ),
+        "  ",
+        "  ",
+    ));
+}
+
+/// ADR-0043 D1, D2: what the symbol comparison left out and how its pairs were made.
+fn push_symbol_comparison(out: &mut String, result: &DiffResult) {
+    let comparison = &result.symbol_comparison;
+    let excluded = comparison.excluded_base.total() + comparison.excluded_target.total();
+    if excluded > 0 {
+        let both = |pick: fn(&BookkeepingCounts) -> usize| {
+            pick(&comparison.excluded_base) + pick(&comparison.excluded_target)
+        };
+        out.push_str(&format!(
+            "  Not compared: {excluded} bookkeeping symbol(s), {} ARM mapping, {} FILE, {} SECTION (both sides)\n",
+            both(|c| c.mapping),
+            both(|c| c.file),
+            both(|c| c.section)
+        ));
+    }
+    let binding = comparison.localized + comparison.globalized;
+    if comparison.renamed + binding + comparison.clone + comparison.with_fragments > 0 {
+        out.push_str(&crate::text::wrap(
+            &format!(
+                "Paired: {} by name, {} by name before an LTO rename; binding changed {} ({} localized, {} \
+                 globalized); {} with fragments folded; {} unpaired clone(s)",
+                comparison.exact,
+                comparison.renamed,
+                binding,
+                comparison.localized,
+                comparison.globalized,
+                comparison.with_fragments,
+                comparison.clone
+            ),
+            "  ",
+            "  ",
+        ));
+    }
 }
 
 /// What the two section rankings leave out and why, for a reader who adds them up (NEXT-CORE-01). `None`

@@ -52,6 +52,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0034](../09_ADR/ADR-0034-instrument-ledger-design-language.md) | Instrument Ledger: one design language for the app and every export; tokens 0.4.0 (BASELINE 2026-10-16); A1 tokens 0.4.1 layer scale and dialog width (2026-10-17) |
 | [0035](../09_ADR/ADR-0035-apache-2-open-source-license.md) | FirmwareSight is open source under Apache-2.0 (BASELINE 2026-10-18) |
 | [0036](../09_ADR/ADR-0036-armlink-map-adapter.md) | armlink (Keil MDK / Arm Compiler) MAP adapter (BASELINE 2026-10-18) |
+| [0043](../09_ADR/ADR-0043-lto-aware-symbol-and-object-comparison.md) | LTO-aware symbol and object comparison; diff schema major 2 (D10a, 2026-11-26) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 
@@ -130,3 +131,15 @@ The Owner judged the product too monotonous and approved a plan (session plan `z
 | F4 | Out of this round: per-region or per-library budgets, percentage thresholds, `.su` stack evidence (D5), watch mode, DWARF, BIN/HEX content analysis, multi-project, Authenticode. |
 | F5 | Constraints unchanged: no network in the product, Core synchronous and headless, no new chart library, Unknown never drawn as zero, push only on explicit approval as an ordinary fast-forward (Standing Owner rule 1). |
 | F6 | Numbering and one plan adjustment, recorded as the batches landed. D9 landed before D8 and took ADR-0040, so D8's records are ADR-0041 (region usage and trends) and ADR-0042 (the CLI records to the local store). D8 draws headroom against the linker region's capacity, not a `firmwaresight.toml` budget line: History is the desktop's local project, which has no policy file. Policy budgets stay on the Release Gate page (ADR-0041 D4). |
+
+## Owner decision 2026-11-26: D10, LTO-aware comparison and baseline freshness
+
+The first real user report (FalconFOC: AT32F415, Arm GNU Toolchain 14.3.Rel1, `-Os`, partial LTO since its commit `10858bc`) was checked against its real builds by the maintainer and then re-checked twice by the project, which corrected the plan to r3 (session plan `zippy-chasing-gem`). The Owner approved r3.
+
+| # | Decision |
+|---|---|
+| G1 | **D10a authorized, in two steps.** D10a-1: Core and CLI text/JSON. Bookkeeping symbols (ARM mapping symbols, FILE, SECTION) leave the symbol comparison; three-round symbol pairing with three suffix classes; LTO evidence; ltrans partitions folded into one row; RAM span and alignment gaps; diff schema major 2 (ADR-0043). D10a-2: the desktop and HTML presentation of the same facts. Each step is pushed on its own approval. |
+| G2 | **D10b (baseline freshness) designed in r3, authorized separately** after D10a-1 lands: three provenance sources, the `.fwsight.provenance` ELF section (`commit`, `dirty`, `config`), the (config, file name, toolchain) key, the verdict table, exit 7, migration 0010 (ADR-0044). |
+| G3 | Out of D10: DWARF inline attribution and struct/union layout (D11 candidate; needs a `gimli` ADR and `-g` builds), soft-float callers (a call graph, outside the boundary), the RAM budget basis, `gate --record`, per-region budgets. |
+| G4 | Constraints unchanged: Core synchronous, headless and dependency-free; no network; no backfill (DR1); Unknown never shown as zero; push only on explicit approval as an ordinary fast-forward. |
+| G5 | Real-sample evidence from FalconFOC is committed as summaries, commands and hashes only; the builds are reproducible from its public commits `2a2f3b5` and `10858bc`. |

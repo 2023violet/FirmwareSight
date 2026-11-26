@@ -229,6 +229,27 @@ fn render_human_inner(value: &AnalyzeResultDto, regions: Option<&[MemoryRegionUs
     if let Some(regions) = regions {
         render_memory_regions(&mut out, value.memory.layout_source, regions);
     }
+    if let Some(lto) = &value.lto {
+        // ADR-0043 D3: the evidence, then what it means for anything read per function or per object.
+        out.push_str(&heading("Link-time optimization"));
+        let mut parts = Vec::new();
+        if lto.partitions > 0 {
+            parts.push(format!("{} ltrans partition(s) in the MAP", lto.partitions));
+        }
+        if let Some(outside) = lto.objects_outside {
+            parts.push(format!("{outside} object(s) outside LTO"));
+        }
+        if lto.renamed_symbols > 0 {
+            parts.push(format!("{} .lto_priv symbol(s)", lto.renamed_symbols));
+        }
+        out.push_str(&format!("  Evidence: {}\n", parts.join(", ")));
+        out.push_str(&wrap(
+            "Bytes inside LTO partitions are not attributed to source objects (the MAP records partitions, not \
+             sources), and per-function sizes include inlined code.",
+            "  ",
+            "  ",
+        ));
+    }
 
     out.push_str(&heading("Counts"));
     out.push_str(&format!(
@@ -306,6 +327,24 @@ fn render_memory_regions(out: &mut String, layout_source: &str, regions: &[Memor
             _ => "unknown".to_owned(),
         };
         out.push_str(&format!("    Mapped section ranges: {used}\n"));
+        // ADR-0043 D5: the span the linker's `--print-memory-usage` counts, and the gaps it includes.
+        if let Some(span) = region.span() {
+            let gaps = if span.gaps.is_empty() {
+                "no gaps".to_owned()
+            } else {
+                span.gaps
+                    .iter()
+                    .map(|gap| format!("{} bytes at {}", gap.bytes, address_text(gap.address)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            out.push_str(&format!(
+                "    Span: {} bytes, {} .. {} [derived; as --print-memory-usage counts]; {gaps}\n",
+                span.bytes(),
+                address_text(span.start),
+                address_text(span.end)
+            ));
+        }
         out.push_str(&format!(
             "    Remaining contiguous space: unknown ({})\n",
             region.remaining_reason
@@ -493,6 +532,7 @@ mod tests {
             libraries: Vec::new(),
             unattributed_nonvolatile: None,
             unattributed_runtime_ram: Some(4),
+            lto_partitions: 0,
         };
         let text = super::render_objects(Some(&summary));
         assert!(

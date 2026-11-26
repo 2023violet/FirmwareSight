@@ -311,14 +311,14 @@ h4 {
 <header class="masthead">
 <p class="kind">FirmwareSight &middot; Release report</p>
 <h1>Release <span class="mono">1.2.3</span></h1>
-<p class="brand">FirmwareSight 0.9.0 &middot; release <span class="mono">release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a</span></p>
+<p class="brand">FirmwareSight 0.9.0 &middot; release <span class="mono">release-e622bb6c009e3e93fd40aa18a660f64372735c59a072d150dc8a6ac279a66c62</span></p>
 </header>
 <p class="lead">Disposition <span class="chip pass">✓ <span class="state">PASS</span></span> &mdash; BLOCK 0 &middot; REVIEW 0 &middot; UNKNOWN 0 &middot; PASS 8 &middot; N/A 2. This bundle is integrity-checkable with its SHA256SUMS and manifest; it is not a certification and not a permission beyond the project&rsquo;s own policy.</p>
 <h2>1. Release identity</h2>
 <table>
 <caption>Four different identities, named separately on purpose.</caption>
 <tbody>
-<tr><th scope="row">Release id</th><td><span class="mono">release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a</span></td></tr>
+<tr><th scope="row">Release id</th><td><span class="mono">release-e622bb6c009e3e93fd40aa18a660f64372735c59a072d150dc8a6ac279a66c62</span></td></tr>
 <tr><th scope="row">Project release version</th><td><span class="mono">1.2.3</span> &mdash; resolved from <span class="mono">release.expected_version</span></td></tr>
 <tr><th scope="row">FirmwareSight app version</th><td><span class="mono">0.9.0</span></td></tr>
 <tr><th scope="row">Snapshot analyzed</th><td><span class="mono">snap-4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374-p0-normalize-1-a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</span></td></tr>
@@ -384,8 +384,8 @@ h4 {
 <tr><th scope="row">Nonvolatile / load image</th><td>256 bytes → 376 bytes &middot; delta +120 <span class="meta">(exact)</span></td></tr>
 <tr><th scope="row">Runtime RAM</th><td>8 bytes → 76 bytes &middot; delta +68 <span class="meta">(exact)</span></td></tr>
 <tr><th scope="row">Comparability of the pair</th><td>exact</td></tr>
-<tr><th scope="row">Rows that differ</th><td>sections: 1 added, 1 removed, 16 changed, 0 unpaired &middot; symbols: 38 added, 33 removed, 5 changed, 67 unpaired</td></tr>
-<tr><th scope="row">Identical, so left out of the tables</th><td>2 section(s), 9 symbol(s)</td></tr>
+<tr><th scope="row">Rows that differ</th><td>sections: 1 added, 1 removed, 16 changed, 0 unpaired &middot; symbols: 3 added, 1 removed, 5 changed, 0 unpaired</td></tr>
+<tr><th scope="row">Identical, so left out of the tables</th><td>2 section(s), 7 symbol(s)</td></tr>
 </tbody>
 </table>
 <h3>Top growth, as Core ranked it</h3>
@@ -408,7 +408,7 @@ h4 {
 <tr><td class="num mono">+16</td><td class="mono">payload_extra</td><td class="num">20</td><td>Changed</td></tr>
 </tbody>
 </table>
-<p class="meta">The complete comparison ships as <span class="mono">diff.json</span> under schema <span class="mono">urn:firmwaresight:schema:diff:1</span> version 1.</p>
+<p class="meta">The complete comparison ships as <span class="mono">diff.json</span> under schema <span class="mono">urn:firmwaresight:schema:diff:2</span> version 2.</p>
 <h2>5. Release Gate</h2>
 <p class="meta"><span class="chip pass">✓ <span class="state">PASS</span></span> &mdash; the disposition that made this bundle possible. A bundle is written only for a <span class="state">PASS</span> after accepted reviews; a <span class="state">REVIEW</span> or a <span class="state">BLOCK</span> produces no release, and an evidence gap never becomes a review.</p>
 <table>
@@ -474,7 +474,7 @@ h4 {
 <tr><td class="mono">analysis.json</td><td class="mono">a0b736227db01c3d45543ff533e98bbd60621269bb7b842240659c93b3a14e24</td><td class="num">26961</td></tr>
 <tr><td class="mono">artifacts/firmware.elf</td><td class="mono">4b4087e1407ceddcb1e1cfcd978eedbc8906cf88083ba3b4672c7c225ddd8374</td><td class="num">17464</td></tr>
 <tr><td class="mono">artifacts/firmware.map</td><td class="mono">a38575cd51ec2730442a0f3b8506c99fc49eec68d4b28ecdc9dda9434709ace6</td><td class="num">4664</td></tr>
-<tr><td class="mono">diff.json</td><td class="mono">55ec0b87393dab0703741103390d4240412b870609d41e567f90fdaf1828aa11</td><td class="num">64491</td></tr>
+<tr><td class="mono">diff.json</td><td class="mono">8f41d6636d0daa72d25ab1ce81e979cc333bf2ceb31d36a58408d0d65d9d2ba1</td><td class="num">30327</td></tr>
 <tr><td class="mono">gate-results.json</td><td class="mono">278a1a63c5cd81f86319f9393762a17de8ad69d374fa52649ab403738d86ba23</td><td class="num">4803</td></tr>
 <tr><td class="mono">release-notes.md</td><td class="mono">d547160abce41f59ec545b2013c8f0491f1fe7061834e374e1cdf376ed78f93d</td><td class="num">151</td></tr>
 <tr><td class="mono">release-report.html</td><td colspan="2" class="meta">indexed by <span class="mono">release-manifest.json</span>, which is written after this report</td></tr>
@@ -512,11 +512,6 @@ h4 {
 <tr><td>Git facts</td><td class="mono">unknown</td><td>This capability is reported at less than full coverage by the analysis document in this bundle.</td></tr>
 </tbody>
 </table>
-<div class="notice"><p><strong>Comparison warnings</strong></p>
-<ul>
-<li><span class="mono">SYMBOL-AMBIGUOUS</span> &mdash; 67 symbol row(s) repeat a name, kind and binding combination on one or both sides and were left unpaired; a row position is not an identity</li>
-</ul>
-</div>
 <footer>Deterministic export: no timestamp, no scripts, no network requests. Written by FirmwareSight 0.9.0 over the documents in this bundle.</footer>
 </main>
 </body>

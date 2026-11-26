@@ -212,6 +212,7 @@ mod tests {
             nonvolatile: ByteChange::between(base, target, Comparability::Exact),
             runtime_ram: ByteChange::between(Some(0), Some(0), Comparability::Exact),
             ambiguous: false,
+            folded: Vec::new(),
         }
     }
 
@@ -222,6 +223,7 @@ mod tests {
             objects,
             libraries: Vec::new(),
             unchanged_objects: 0,
+            libraries_in_lto: Vec::new(),
             unchanged_libraries: 0,
         };
         let total = ByteChange::between(Some(base), Some(target), Comparability::Exact);

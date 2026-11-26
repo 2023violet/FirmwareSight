@@ -293,7 +293,7 @@ fn the_html_golden_is_one_self_contained_file() {
         )),
         "the version is visible"
     );
-    assert!(html.contains("urn:firmwaresight:schema:diff:1"));
+    assert!(html.contains("urn:firmwaresight:schema:diff:2"));
     assert!(html.contains("Delta = target"));
     assert!(
         html.contains("left unpaired because the name repeats"),

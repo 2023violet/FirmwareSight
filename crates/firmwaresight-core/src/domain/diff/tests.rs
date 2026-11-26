@@ -121,6 +121,7 @@ fn snapshot(
         sections,
         symbols,
         attribution: None,
+        regions: None,
     }
 }
 
@@ -643,7 +644,9 @@ fn an_unnamed_section_cannot_be_matched_and_is_reported_as_unpaired() {
 }
 
 #[test]
-fn a_symbol_matches_only_when_name_kind_and_binding_all_agree() {
+fn a_symbol_whose_binding_alone_changed_pairs_in_the_second_round() {
+    // ADR-0043 D2: (name, kind, binding) first, then (name, kind) when unique on both sides. A binding change
+    // is a change of the same symbol, reported as one row, not a removal plus an addition.
     let base = simple_side("snap-a");
     let mut target = simple_side("snap-b");
     target.symbols[0].binding = "Weak".to_owned();
@@ -654,17 +657,16 @@ fn a_symbol_matches_only_when_name_kind_and_binding_all_agree() {
         .iter()
         .filter(|row| row.name == "mqtt_task")
         .collect();
-    assert_eq!(
-        mqtt_rows.len(),
-        2,
-        "a different binding is a different thing, not a change"
-    );
-    assert!(mqtt_rows.iter().any(|row| row.change == ChangeKind::Added));
+    assert_eq!(mqtt_rows.len(), 1, "one symbol, one row");
+    assert_eq!(mqtt_rows[0].change, ChangeKind::Changed);
     assert!(
-        mqtt_rows
-            .iter()
-            .any(|row| row.change == ChangeKind::Removed)
+        mqtt_rows[0]
+            .differing_fields
+            .contains(&"binding".to_owned())
     );
+    // Global to weak is neither localized nor globalized: both are exported.
+    assert_eq!(mqtt_rows[0].binding_change, BindingChange::None);
+    assert_eq!(mqtt_rows[0].pairing, Some(SymbolPairing::Exact));
 }
 
 #[test]
@@ -861,7 +863,164 @@ fn attributed(objects: Vec<ObjectUsage>, libraries: Vec<ObjectUsage>) -> Attribu
         libraries,
         unattributed_nonvolatile: None,
         unattributed_runtime_ram: None,
+        lto_partitions: 0,
     }
+}
+
+#[test]
+fn objects_that_went_into_lto_partitions_compare_as_one_group() {
+    use crate::domain::attribution::LTO_PARTITIONS_KEY;
+    // ADR-0043 D4, the user report's shape: the base names its objects, the target has partitions plus the
+    // objects LTO left alone (a library member, the -fno-lto anchor).
+    let mut base = simple_side("snap-a");
+    base.attribution = Some(attributed(
+        vec![
+            usage("app/control.o", None, Some(100), Some(8)),
+            usage("app/telemetry.o", None, Some(50), Some(4)),
+            usage("startup.o", None, Some(10), Some(0)),
+            usage(
+                "libgcc.a(_arm_muldf3.o)",
+                Some("libgcc.a"),
+                Some(30),
+                Some(0),
+            ),
+        ],
+        vec![usage("libgcc.a", None, Some(30), Some(0))],
+    ));
+    let mut target = simple_side("snap-b");
+    let mut summary = attributed(
+        vec![
+            usage(LTO_PARTITIONS_KEY, None, Some(140), Some(12)),
+            usage("startup.o", None, Some(10), Some(0)),
+            usage(
+                "libgcc.a(_arm_muldf3.o)",
+                Some("libgcc.a"),
+                Some(30),
+                Some(0),
+            ),
+        ],
+        vec![usage("libgcc.a", None, Some(30), Some(0))],
+    );
+    summary.lto_partitions = 3;
+    target.attribution = Some(summary);
+
+    let diff = compare(&base, &target).expect("comparable");
+    let objects = &diff.attribution.objects;
+    assert_eq!(
+        objects.len(),
+        1,
+        "one group row, no removed sources, no added partitions"
+    );
+    let row = &objects[0];
+    assert_eq!(row.key, LTO_PARTITIONS_KEY);
+    assert_eq!(row.change, ChangeKind::Changed);
+    assert_eq!(row.folded, ["app/control.o", "app/telemetry.o"]);
+    assert_eq!(
+        (
+            row.nonvolatile.base,
+            row.nonvolatile.target,
+            row.nonvolatile.delta
+        ),
+        (Some(150), Some(140), Some(-10))
+    );
+    assert_eq!(row.runtime_ram.delta, Some(0));
+    assert_eq!(
+        diff.attribution.unchanged_objects, 2,
+        "startup.o and the library member"
+    );
+    let lto = diff.lto_target.expect("the target carries partitions");
+    assert_eq!((lto.partitions, lto.objects_outside), (3, Some(2)));
+    assert!(diff.lto_base.is_none());
+    assert!(diff.warnings.iter().any(|warning| warning.code == "LTO"));
+}
+
+#[test]
+fn application_code_from_a_static_library_also_folds_into_the_partitions() {
+    use crate::domain::attribution::LTO_PARTITIONS_KEY;
+    // The FalconFOC shape: CMake links the firmware's own code as `libapp.a`, so its members carry an
+    // archive. LTO absorbs them all; libgcc's member stays outside and pairs with itself.
+    let mut base = simple_side("snap-a");
+    base.attribution = Some(attributed(
+        vec![
+            usage(
+                "libapp.a(control.c.obj)",
+                Some("libapp.a"),
+                Some(100),
+                Some(8),
+            ),
+            usage(
+                "libapp.a(serial.c.obj)",
+                Some("libapp.a"),
+                Some(60),
+                Some(4),
+            ),
+            usage("startup.o", None, Some(10), Some(0)),
+            usage(
+                "libgcc.a(_arm_muldf3.o)",
+                Some("libgcc.a"),
+                Some(30),
+                Some(0),
+            ),
+        ],
+        vec![
+            usage("libapp.a", None, Some(160), Some(12)),
+            usage("libgcc.a", None, Some(30), Some(0)),
+        ],
+    ));
+    let mut target = simple_side("snap-b");
+    let mut summary = attributed(
+        vec![
+            usage(LTO_PARTITIONS_KEY, None, Some(150), Some(12)),
+            usage("startup.o", None, Some(10), Some(0)),
+            usage(
+                "libgcc.a(_arm_muldf3.o)",
+                Some("libgcc.a"),
+                Some(30),
+                Some(0),
+            ),
+        ],
+        vec![usage("libgcc.a", None, Some(30), Some(0))],
+    );
+    summary.lto_partitions = 3;
+    target.attribution = Some(summary);
+
+    let diff = compare(&base, &target).expect("comparable");
+    let objects = &diff.attribution.objects;
+    assert_eq!(objects.len(), 1, "{objects:?}");
+    assert_eq!(
+        objects[0].folded,
+        ["libapp.a(control.c.obj)", "libapp.a(serial.c.obj)"]
+    );
+    assert_eq!(objects[0].nonvolatile.delta, Some(-10));
+    assert!(
+        diff.attribution.libraries.is_empty(),
+        "libapp.a is not a removed library: {:?}",
+        diff.attribution.libraries
+    );
+    assert_eq!(diff.attribution.libraries_in_lto, ["libapp.a"]);
+    assert_eq!(diff.attribution.unchanged_libraries, 1, "libgcc.a");
+}
+
+#[test]
+fn partitions_on_both_sides_pair_by_their_one_key() {
+    use crate::domain::attribution::LTO_PARTITIONS_KEY;
+    let side = |id: &str, flash: u64| {
+        let mut side = simple_side(id);
+        let mut summary = attributed(
+            vec![
+                usage(LTO_PARTITIONS_KEY, None, Some(flash), Some(0)),
+                usage("anchor.o", None, Some(8), Some(0)),
+            ],
+            vec![],
+        );
+        summary.lto_partitions = 2;
+        side.attribution = Some(summary);
+        side
+    };
+    let diff = compare(&side("snap-a", 100), &side("snap-b", 96)).expect("comparable");
+    assert_eq!(diff.attribution.objects.len(), 1);
+    assert_eq!(diff.attribution.objects[0].nonvolatile.delta, Some(-4));
+    assert!(diff.attribution.objects[0].folded.is_empty());
 }
 
 #[test]

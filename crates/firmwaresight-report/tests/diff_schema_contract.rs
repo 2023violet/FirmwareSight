@@ -140,6 +140,7 @@ fn input(
         sections,
         symbols,
         attribution: None,
+        regions: None,
     }
 }
 
@@ -231,14 +232,14 @@ fn the_portable_diff_validates_against_the_published_schema() {
 }
 
 #[test]
-fn schema_identity_is_the_stable_urn_and_major_one() {
+fn schema_identity_is_the_stable_urn_and_major_two() {
     let doc = document(&rich_diff());
     assert_eq!(doc["schema"], DIFF_SCHEMA_ID);
     assert_eq!(doc["schemaVersion"], DIFF_SCHEMA_VERSION);
-    assert_eq!(DIFF_SCHEMA_VERSION, 1);
+    assert_eq!(DIFF_SCHEMA_VERSION, 2, "ADR-0043 D6");
     let schema = diff_schema();
     assert_eq!(schema["$id"], DIFF_SCHEMA_ID);
-    assert_eq!(schema["properties"]["schemaVersion"]["const"], 1);
+    assert_eq!(schema["properties"]["schemaVersion"]["const"], 2);
     assert_eq!(schema["additionalProperties"], false);
 }
 
@@ -509,10 +510,10 @@ fn the_validator_rejects_documents_that_break_the_contract() {
     assert!(!validate(&dropped).is_empty(), "base is required");
 
     let mut wrong_major = good.clone();
-    wrong_major["schemaVersion"] = serde_json::json!(2);
+    wrong_major["schemaVersion"] = serde_json::json!(1);
     assert!(
         !validate(&wrong_major).is_empty(),
-        "a v2 document must not validate against v1"
+        "a document labelled major 1 must not validate against major 2"
     );
 
     let mut zero_for_absence = good.clone();
@@ -675,7 +676,7 @@ fn the_html_is_self_contained_deterministic_and_escape_checked() {
         html.contains(&format!("FirmwareSight {}", env!("CARGO_PKG_VERSION"))),
         "the version must be visible"
     );
-    assert!(html.contains("urn:firmwaresight:schema:diff:1"));
+    assert!(html.contains("urn:firmwaresight:schema:diff:2"));
     assert!(html.contains("Added") && html.contains("Removed") && html.contains("Changed"));
     assert!(html.contains("Base (old)") && html.contains("Target (new)"));
     assert!(
@@ -786,6 +787,7 @@ fn the_human_report_escapes_control_characters_taken_from_user_files() {
                 firmwaresight_core::domain::diff::Comparability::Exact,
             ),
             ambiguous: false,
+            folded: Vec::new(),
         });
     let text = diff_render::render_human(&result);
     assert!(

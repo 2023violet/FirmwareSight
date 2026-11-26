@@ -10,6 +10,16 @@ last_updated: "2026-09-28"
 
 # Changelog
 
+## Unreleased
+
+- **Comparisons of GCC builds with link-time optimization (ADR-0043).** Built from the first real user report (Arm GNU Toolchain 14.3, partial LTO):
+  - ARM mapping symbols (`$t`, `$d`), FILE and SECTION entries no longer enter the symbol comparison. They were most of the "ambiguous" rows: 1,616 in the reported build. The snapshot still keeps them, and the report counts them.
+  - Symbols pair in three rounds: by name, kind and binding; then by name and kind when only the binding changed (reported as localized or globalized); then by the name before an LTO rename (`foo` and `foo.lto_priv.0`). A clone (`.isra`, `.constprop`) is never paired with the function it was cloned from, and fragments (`.part`, `.cold`) count with their parent.
+  - GNU ld's LTO partitions (`ccXXXXXX.ltrans0.ltrans.o`) fold into one "LTO partitions" row. A build without LTO compared with one that uses it shows one group delta, not every source object removed and every partition added.
+  - A build with LTO evidence says so, with the fact that a per-function delta then includes inlining.
+  - Each memory region shows its span beside its section sum, so the RAM figure the linker prints (`--print-memory-usage`) and the one FirmwareSight counts can be reconciled: the difference is the alignment gaps, listed with their addresses.
+- **diff JSON is schema major 2** (`urn:firmwaresight:schema:diff:2`): symbol counts and rows follow the rules above, with new `symbolComparison`, `lto`, per-row pairing fields and per-side region spans. Release bundles written by earlier versions (`diff:1`) still verify.
+
 ## 0.9.0 — 2026-11-10 (public release)
 
 [GitHub release v0.9.0](https://github.com/2023violet/FirmwareSight/releases/tag/v0.9.0).

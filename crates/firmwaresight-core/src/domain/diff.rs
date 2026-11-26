@@ -369,7 +369,26 @@ pub struct DiffSnapshotInput {
     /// Per-object and per-library usage (ADR-0033). `None` when the build stored no object rows:
     /// no MAP, a MAP without rows, or a build stored before the rows were kept.
     pub attribution: Option<crate::domain::attribution::AttributionSummary>,
+    /// Each memory region's section sum, span and gaps (ADR-0043 D5). `None` when the input no longer holds
+    /// section intervals: storage keeps per-region totals, not the intervals a span is derived from.
+    pub regions: Option<Vec<DiffRegion>>,
 }
+
+/// One memory region of one side, with the two figures a reader may compare against the linker (ADR-0043 D5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffRegion {
+    pub name: String,
+    /// `Nonvolatile`, `VolatileRam` or `Unknown`.
+    pub kind: String,
+    /// The section sum the budgets use; `None` when the region's occupancy is not exact.
+    pub used_bytes: Option<u64>,
+    /// `None` when the occupancy is not exact or nothing is charged to the region.
+    pub span: Option<crate::domain::memory::RegionSpan>,
+}
+
+/// Why a side carries no regions, for the reports.
+pub const REGIONS_NOT_STORED_REASON: &str =
+    "a stored build keeps per-region totals, not the section intervals a span is derived from";
 
 impl DiffSnapshotInput {
     /// Project a freshly analyzed snapshot into a diff input.
@@ -420,22 +439,24 @@ impl DiffSnapshotInput {
                 .enumerate()
                 .map(|(ordinal, symbol)| diff_symbol(symbol, ordinal as i64))
                 .collect(),
-            attribution: attribution_of(snapshot),
+            attribution: snapshot.attribution_summary(),
+            // A fresh snapshot always holds its section intervals; without a footprint it simply has no regions.
+            regions: Some(snapshot.memory().map_or_else(Vec::new, |footprint| {
+                footprint
+                    .region_usage
+                    .iter()
+                    .map(|usage| DiffRegion {
+                        name: usage.name.clone(),
+                        kind: format!("{:?}", usage.kind),
+                        used_bytes: (usage.state == crate::domain::memory::RegionUsageState::Exact)
+                            .then_some(usage.used_bytes)
+                            .flatten(),
+                        span: usage.span(),
+                    })
+                    .collect()
+            })),
         }
     }
-}
-
-fn attribution_of(
-    snapshot: &crate::domain::build_snapshot::BuildSnapshot,
-) -> Option<crate::domain::attribution::AttributionSummary> {
-    use crate::domain::attribution::{aggregate, charged, summarize};
-    if snapshot.objects().is_empty() {
-        return None;
-    }
-    Some(match snapshot.memory() {
-        Some(footprint) => summarize(snapshot.objects(), footprint),
-        None => aggregate(&charged(snapshot.objects(), None), None, None),
-    })
 }
 
 /// The last component of a stored or supplied path, on either separator.
@@ -516,6 +537,9 @@ pub struct ObjectAttribution {
     pub libraries: Vec<ObjectChange>,
     pub unchanged_objects: usize,
     pub unchanged_libraries: usize,
+    /// Library archives whose every unpaired member went into the other build's LTO partitions (ADR-0043 D4):
+    /// left out of `libraries`, where they would read as removed or added, and named here.
+    pub libraries_in_lto: Vec<String>,
 }
 
 /// One object's or library's change between the two builds.
@@ -531,6 +555,9 @@ pub struct ObjectChange {
     /// unpaired: the `#N` order follows the link order, and pairing by it could match two unrelated
     /// files. The same rule as an ambiguous section name.
     pub ambiguous: bool,
+    /// For the `LTO partitions` row when only one build has partitions: the other build's object keys
+    /// compared as one group against it (ADR-0043 D4). Empty otherwise.
+    pub folded: Vec<String>,
 }
 
 impl ObjectAttribution {
@@ -551,11 +578,14 @@ impl ObjectAttribution {
                 libraries: Vec::new(),
                 unchanged_objects: 0,
                 unchanged_libraries: 0,
+                libraries_in_lto: Vec::new(),
             };
         };
         let (objects, unchanged_objects) = diff_usages(&from.objects, &to.objects);
-        let (libraries, unchanged_libraries) = diff_usages(&from.libraries, &to.libraries);
+        let (mut libraries, unchanged_libraries) = diff_usages(&from.libraries, &to.libraries);
+        let libraries_in_lto = libraries_inside_partitions(&objects, &mut libraries);
         Self {
+            libraries_in_lto,
             available: true,
             reason: "both builds stored object rows from a linker MAP, each charged like its output section; the per-object and per-library rows are listed by the desktop Compare view, and the CLI text report gives their counts and largest changes; this portable document carries neither (ADR-0033 D7)".to_owned(),
             objects,
@@ -564,6 +594,45 @@ impl ObjectAttribution {
             unchanged_libraries,
         }
     }
+}
+
+/// The archive of a library-member key (`libapp.a(control.o)` -> `libapp.a`).
+fn archive_of(key: &str) -> Option<&str> {
+    let open = key.rfind('(')?;
+    (open > 0 && key.ends_with(')')).then(|| &key[..open])
+}
+
+/// ADR-0043 D4, the library table: an archive that is unpaired on the side without partitions, and whose members
+/// were folded into the partition group, is not a removed (or added) library. It is taken out of the table and
+/// named. Returns the names, sorted.
+fn libraries_inside_partitions(
+    objects: &[ObjectChange],
+    libraries: &mut Vec<ObjectChange>,
+) -> Vec<String> {
+    use crate::domain::attribution::LTO_PARTITIONS_KEY;
+    let Some(group) = objects
+        .iter()
+        .find(|row| row.key == LTO_PARTITIONS_KEY && !row.folded.is_empty())
+    else {
+        return Vec::new();
+    };
+    let folded: std::collections::BTreeSet<&str> = group
+        .folded
+        .iter()
+        .filter_map(|key| archive_of(key))
+        .collect();
+    let mut moved = Vec::new();
+    libraries.retain(|row| {
+        let inside = row.change != ChangeKind::Changed
+            && !row.ambiguous
+            && folded.contains(row.key.as_str());
+        if inside {
+            moved.push(row.key.clone());
+        }
+        !inside
+    });
+    moved.sort();
+    moved
 }
 
 fn usage_change(base: Option<u64>, target: Option<u64>, budget: &str) -> ByteChange {
@@ -622,6 +691,7 @@ fn diff_usages(
                 nonvolatile: ByteChange::removed(from.nonvolatile),
                 runtime_ram: ByteChange::removed(from.runtime_ram),
                 ambiguous: true,
+                folded: Vec::new(),
             });
             continue;
         }
@@ -639,6 +709,7 @@ fn diff_usages(
                         nonvolatile,
                         runtime_ram,
                         ambiguous: false,
+                        folded: Vec::new(),
                     });
                 }
             }
@@ -649,6 +720,7 @@ fn diff_usages(
                 nonvolatile: ByteChange::removed(from.nonvolatile),
                 runtime_ram: ByteChange::removed(from.runtime_ram),
                 ambiguous: false,
+                folded: Vec::new(),
             }),
         }
     }
@@ -663,10 +735,81 @@ fn diff_usages(
             nonvolatile: ByteChange::added(to.nonvolatile),
             runtime_ram: ByteChange::added(to.runtime_ram),
             ambiguous: ambiguous(&to.key),
+            folded: Vec::new(),
         });
     }
+    fold_into_partitions(&mut rows);
     rows.sort_by(|a, b| a.key.cmp(&b.key).then_with(|| a.change.cmp(&b.change)));
     (rows, unchanged)
+}
+
+/// ADR-0043 D4: when only one build has an `LTO partitions` row, the other build's unpaired objects are where
+/// those bytes came from, as far as the MAP can say. Library members count too: a project that links its own
+/// code from a static library (`libapp.a(control.o)`) has that code absorbed into partitions as well. They are
+/// compared with the partition row as one group, so the reader sees one Derived delta instead of every source
+/// object "removed" and every partition "added". A member LTO left alone (a runtime library's) pairs with
+/// itself and is never unpaired, so it is not folded; ambiguous rows keep their own rows.
+fn fold_into_partitions(rows: &mut Vec<ObjectChange>) {
+    use crate::domain::attribution::LTO_PARTITIONS_KEY;
+    let Some(at) = rows
+        .iter()
+        .position(|row| row.key == LTO_PARTITIONS_KEY && row.change != ChangeKind::Changed)
+    else {
+        return;
+    };
+    let partition_side = rows[at].change;
+    let other_side = match partition_side {
+        ChangeKind::Added => ChangeKind::Removed,
+        _ => ChangeKind::Added,
+    };
+    let foldable = |row: &ObjectChange| {
+        row.change == other_side && !row.ambiguous && row.key != LTO_PARTITIONS_KEY
+    };
+    if !rows.iter().any(foldable) {
+        return;
+    }
+    fn sum(values: impl Iterator<Item = Option<u64>>) -> Option<u64> {
+        let mut total = 0_u64;
+        for value in values {
+            total = total.saturating_add(value?);
+        }
+        Some(total)
+    }
+    let group: Vec<&ObjectChange> = rows.iter().filter(|row| foldable(row)).collect();
+    let side_value = |row: &ObjectChange, flash: bool| {
+        let change = if flash {
+            &row.nonvolatile
+        } else {
+            &row.runtime_ram
+        };
+        match other_side {
+            ChangeKind::Removed => change.base,
+            _ => change.target,
+        }
+    };
+    let group_flash = sum(group.iter().map(|row| side_value(row, true)));
+    let group_ram = sum(group.iter().map(|row| side_value(row, false)));
+    let folded: Vec<String> = group.iter().map(|row| row.key.clone()).collect();
+    let partition = &rows[at];
+    let (partition_flash, partition_ram) = match partition_side {
+        ChangeKind::Added => (partition.nonvolatile.target, partition.runtime_ram.target),
+        _ => (partition.nonvolatile.base, partition.runtime_ram.base),
+    };
+    let (base_flash, target_flash, base_ram, target_ram) = match partition_side {
+        ChangeKind::Added => (group_flash, partition_flash, group_ram, partition_ram),
+        _ => (partition_flash, group_flash, partition_ram, group_ram),
+    };
+    let combined = ObjectChange {
+        change: ChangeKind::Changed,
+        key: LTO_PARTITIONS_KEY.to_owned(),
+        archive: None,
+        nonvolatile: usage_change(base_flash, target_flash, "Flash"),
+        runtime_ram: usage_change(base_ram, target_ram, "RAM"),
+        ambiguous: false,
+        folded,
+    };
+    rows.retain(|row| !foldable(row) && row.key != LTO_PARTITIONS_KEY);
+    rows.push(combined);
 }
 
 /// A section row in the diff, with both sides visible wherever both exist.
@@ -767,16 +910,102 @@ impl SectionRankingExclusions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SymbolChange {
     pub change: ChangeKind,
+    /// The row's name: the symbol's name, or for a `Renamed` pair the name before `.lto_priv.N`.
     pub name: String,
     pub name_known: bool,
     pub ambiguous: bool,
     pub kind: String,
+    /// The target side's binding for a pair, the present side's otherwise.
     pub binding: String,
+    /// Each side's row. When fragments were folded (`base_fragments`, `target_fragments`), its size is the
+    /// parent's plus the fragments'.
     pub base: Option<DiffSymbol>,
     pub target: Option<DiffSymbol>,
     pub size: ByteChange,
     pub differing_fields: Vec<String>,
     pub indeterminate_fields: Vec<String>,
+    /// How the row was paired (ADR-0043 D2, Derived). `Clone` marks an unpaired clone; `None` an ordinary
+    /// unpaired row.
+    pub pairing: Option<SymbolPairing>,
+    pub binding_change: BindingChange,
+    /// Each side's own name, where that side is present.
+    pub base_name: Option<String>,
+    pub target_name: Option<String>,
+    /// For a clone, the function it was cloned from.
+    pub clone_of: Option<String>,
+    /// Fragments (`.part.N`, `.cold`) folded into this row on each side, sorted.
+    pub base_fragments: Vec<String>,
+    pub target_fragments: Vec<String>,
+}
+
+/// How a symbol row was paired (ADR-0043 D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SymbolPairing {
+    /// Same name and kind; the binding may differ (`binding_change`).
+    Exact,
+    /// Same name once `.lto_priv.N` is removed from either side.
+    Renamed,
+    /// An unpaired `.isra.N` or `.constprop.N` copy of another function (`clone_of`).
+    Clone,
+    /// A pair whose size includes fragments folded on one side or both.
+    WithFragments,
+}
+
+/// A binding that moved between the two builds, as LTO does to symbols it can see whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BindingChange {
+    None,
+    /// Global or weak in the base, local in the target.
+    Localized,
+    /// Local in the base, global or weak in the target.
+    Globalized,
+}
+
+/// Bookkeeping symbols one side holds and the comparison leaves out (ADR-0043 D1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BookkeepingCounts {
+    pub mapping: usize,
+    pub file: usize,
+    pub section: usize,
+}
+
+impl BookkeepingCounts {
+    #[must_use]
+    pub const fn total(&self) -> usize {
+        self.mapping + self.file + self.section
+    }
+}
+
+/// What the symbol comparison covered and how its pairs were made (ADR-0043 D6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SymbolComparison {
+    /// Every symbol-table row of each side, bookkeeping included.
+    pub raw_total_base: usize,
+    pub raw_total_target: usize,
+    pub excluded_base: BookkeepingCounts,
+    pub excluded_target: BookkeepingCounts,
+    /// Pairs by how they were made, identical pairs included.
+    pub exact: usize,
+    pub renamed: usize,
+    /// Unpaired clones.
+    pub clone: usize,
+    /// Pairs with fragments folded on either side.
+    pub with_fragments: usize,
+    pub localized: usize,
+    pub globalized: usize,
+}
+
+/// How many bytes moved between functions, as a fact beside the per-function deltas (ADR-0043 D3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FunctionMovement {
+    /// Known sizes of functions present only in the base.
+    pub removed_bytes: u64,
+    /// Removed functions whose size is unknown, left out of `removed_bytes`.
+    pub removed_unknown: usize,
+    /// The sum of positive deltas of paired functions.
+    pub grown_bytes: u64,
+    /// Paired functions whose size delta is unknown, left out of `grown_bytes`.
+    pub changed_unknown: usize,
 }
 
 /// The two budget deltas, plus what caps their confidence.
@@ -833,6 +1062,23 @@ pub struct DiffResult {
     pub unchanged: UnchangedCounts,
     pub attribution: ObjectAttribution,
     pub warnings: Vec<DiffWarning>,
+    pub symbol_comparison: SymbolComparison,
+    /// Each side's LTO evidence (ADR-0043 D3), `None` where the side carries none.
+    pub lto_base: Option<crate::domain::lto::LtoEvidence>,
+    pub lto_target: Option<crate::domain::lto::LtoEvidence>,
+    pub function_movement: FunctionMovement,
+    /// Each side's regions as the input carried them (ADR-0043 D5); `None` with
+    /// [`REGIONS_NOT_STORED_REASON`].
+    pub regions_base: Option<Vec<DiffRegion>>,
+    pub regions_target: Option<Vec<DiffRegion>>,
+}
+
+impl DiffResult {
+    /// Whether either side carries LTO evidence, so per-function deltas include inlining.
+    #[must_use]
+    pub const fn involves_lto(&self) -> bool {
+        self.lto_base.is_some() || self.lto_target.is_some()
+    }
 }
 
 /// The ways a comparison is refused rather than answered.
@@ -864,13 +1110,28 @@ pub fn compare(
     }
 
     let (section_changes, sections_unchanged) = diff_sections(base, target);
-    let (symbol_changes, symbols_unchanged) = diff_symbols(base, target);
+    let (symbol_changes, symbols_unchanged, symbol_comparison) =
+        symbol_match::diff_symbols(&base.symbols, &target.symbols);
     let counts = count_changes(&section_changes, &symbol_changes);
+    let lto_base = lto_of(base);
+    let lto_target = lto_of(target);
 
     let memory = diff_memory(base, target);
-    let warnings = build_warnings(&memory, &counts, &section_changes);
+    let mut warnings = build_warnings(&memory, &counts, &section_changes);
+    if lto_base.is_some() || lto_target.is_some() {
+        warnings.push(DiffWarning {
+            code: "LTO".to_owned(),
+            message: "at least one build was linked with link-time optimization, which moves bytes between functions (inlining): a per-function delta is not code growth, and attributing it per function needs DWARF".to_owned(),
+        });
+    }
 
     Ok(DiffResult {
+        function_movement: function_movement(&symbol_changes),
+        regions_base: base.regions.clone(),
+        regions_target: target.regions.clone(),
+        symbol_comparison,
+        lto_base,
+        lto_target,
         base_snapshot_id: base.snapshot_id.clone(),
         target_snapshot_id: target.snapshot_id.clone(),
         base_artifact: base.artifact.clone(),
@@ -886,6 +1147,39 @@ pub fn compare(
         attribution: ObjectAttribution::from_inputs(base, target),
         warnings,
     })
+}
+
+fn lto_of(side: &DiffSnapshotInput) -> Option<crate::domain::lto::LtoEvidence> {
+    crate::domain::lto::LtoEvidence::detect(
+        side.symbols
+            .iter()
+            .filter_map(|symbol| symbol.name.value().map(String::as_str)),
+        side.attribution.as_ref(),
+    )
+}
+
+fn function_movement(rows: &[SymbolChange]) -> FunctionMovement {
+    let mut movement = FunctionMovement::default();
+    for row in rows.iter().filter(|row| row.kind == "Function") {
+        match row.change {
+            ChangeKind::Removed => match row.size.base {
+                Some(bytes) => {
+                    movement.removed_bytes = movement.removed_bytes.saturating_add(bytes)
+                }
+                None => movement.removed_unknown += 1,
+            },
+            ChangeKind::Changed => match row.size.delta {
+                Some(delta) if delta > 0 => {
+                    movement.grown_bytes =
+                        movement.grown_bytes.saturating_add(delta.unsigned_abs());
+                }
+                Some(_) => {}
+                None => movement.changed_unknown += 1,
+            },
+            ChangeKind::Added => {}
+        }
+    }
+    movement
 }
 
 fn build_warnings(
@@ -920,7 +1214,7 @@ fn build_warnings(
         warnings.push(DiffWarning {
             code: "SYMBOL-AMBIGUOUS".to_owned(),
             message: format!(
-                "{} symbol row(s) repeat a name, kind and binding combination on one or both sides and were left unpaired; a row position is not an identity",
+                "{} symbol row(s) repeat a name, kind and binding combination, or a name before a rename, on one or both sides and were left unpaired; a row position is not an identity",
                 counts.symbols_ambiguous
             ),
         });
@@ -1262,173 +1556,6 @@ fn row_index(section: &Option<DiffSection>) -> i64 {
     section.as_ref().map_or(i64::MIN, |row| row.index)
 }
 
-fn symbol_ordinal(symbol: &Option<DiffSymbol>) -> i64 {
-    symbol.as_ref().map_or(i64::MIN, |row| row.ordinal)
-}
-
-/// A symbol's matching key: known name plus kind plus binding. Address is never part of it,
-/// because a moved address is itself a change the diff has to be able to report.
-fn symbol_key(symbol: &DiffSymbol) -> Option<(String, String, String)> {
-    symbol
-        .name
-        .value()
-        .map(|name| (name.clone(), symbol.kind.clone(), symbol.binding.clone()))
-}
-
-fn group_symbols(rows: &[DiffSymbol]) -> BTreeMap<(String, String, String), Vec<DiffSymbol>> {
-    let mut groups: BTreeMap<(String, String, String), Vec<DiffSymbol>> = BTreeMap::new();
-    for row in rows {
-        if let Some(key) = symbol_key(row) {
-            groups.entry(key).or_default().push(row.clone());
-        }
-    }
-    groups
-}
-
-fn diff_symbols(
-    base: &DiffSnapshotInput,
-    target: &DiffSnapshotInput,
-) -> (Vec<SymbolChange>, usize) {
-    let base_groups = group_symbols(&base.symbols);
-    let target_groups = group_symbols(&target.symbols);
-
-    let mut rows = Vec::new();
-    let mut unchanged = 0_usize;
-
-    for (key, base_rows) in &base_groups {
-        let target_rows = target_groups.get(key).map_or(&[][..], Vec::as_slice);
-        match (base_rows.len(), target_rows.len()) {
-            (1, 1) => {
-                let row = symbol_pair(&base_rows[0], &target_rows[0]);
-                if row.differing_fields.is_empty() && row.indeterminate_fields.is_empty() {
-                    unchanged += 1;
-                } else {
-                    rows.push(row);
-                }
-            }
-            // A key that occurs once, on one side only, is a clean removal (§11). Ambiguity is
-            // reserved for a key that repeats, because that is the case with no honest pairing.
-            (1, 0) => rows.push(unpaired_symbol(ChangeKind::Removed, &base_rows[0], false)),
-            _ => {
-                for symbol in base_rows {
-                    rows.push(unpaired_symbol(ChangeKind::Removed, symbol, true));
-                }
-                for symbol in target_rows {
-                    rows.push(unpaired_symbol(ChangeKind::Added, symbol, true));
-                }
-            }
-        }
-    }
-
-    for (key, target_rows) in &target_groups {
-        if base_groups.contains_key(key) {
-            continue;
-        }
-        for symbol in target_rows {
-            rows.push(unpaired_symbol(ChangeKind::Added, symbol, false));
-        }
-    }
-
-    for symbol in base.symbols.iter().filter(|s| symbol_key(s).is_none()) {
-        rows.push(unpaired_symbol(ChangeKind::Removed, symbol, true));
-    }
-    for symbol in target.symbols.iter().filter(|s| symbol_key(s).is_none()) {
-        rows.push(unpaired_symbol(ChangeKind::Added, symbol, true));
-    }
-
-    sort_symbols(&mut rows);
-    (rows, unchanged)
-}
-
-fn symbol_pair(base: &DiffSymbol, target: &DiffSymbol) -> SymbolChange {
-    let (differing, indeterminate) = compare_symbol_fields(base, target);
-    SymbolChange {
-        change: ChangeKind::Changed,
-        name: base.name.value().cloned().unwrap_or_default(),
-        name_known: true,
-        ambiguous: false,
-        kind: base.kind.clone(),
-        binding: base.binding.clone(),
-        base: Some(base.clone()),
-        target: Some(target.clone()),
-        size: match (base.size.value(), target.size.value()) {
-            (Some(from), Some(to)) => {
-                ByteChange::between(Some(*from), Some(*to), Comparability::Exact)
-            }
-            (from, to) => ByteChange::unknown(
-                from.copied(),
-                to.copied(),
-                "at least one side records no size for this symbol",
-            ),
-        },
-        differing_fields: differing,
-        indeterminate_fields: indeterminate,
-    }
-}
-
-fn compare_symbol_fields(base: &DiffSymbol, target: &DiffSymbol) -> (Vec<String>, Vec<String>) {
-    let mut differing = Vec::new();
-    let mut indeterminate = Vec::new();
-
-    compare_values(
-        "address",
-        base.address,
-        target.address,
-        &mut differing,
-        &mut indeterminate,
-    );
-    compare_values(
-        "size",
-        base.size.value().copied(),
-        target.size.value().copied(),
-        &mut differing,
-        &mut indeterminate,
-    );
-    if base.section_ref != target.section_ref {
-        differing.push("section".to_owned());
-    }
-
-    (differing, indeterminate)
-}
-
-fn unpaired_symbol(change: ChangeKind, symbol: &DiffSymbol, ambiguous: bool) -> SymbolChange {
-    let bytes = symbol.size.value().copied();
-    let size = match change {
-        ChangeKind::Added => ByteChange::added(bytes),
-        ChangeKind::Removed => ByteChange::removed(bytes),
-        ChangeKind::Changed => ByteChange::between(None, None, Comparability::Unknown),
-    };
-    SymbolChange {
-        change,
-        name: symbol
-            .name
-            .value()
-            .cloned()
-            .unwrap_or_else(|| format!("unnamed symbol {}", symbol.ordinal)),
-        name_known: symbol.name.is_known(),
-        ambiguous,
-        kind: symbol.kind.clone(),
-        binding: symbol.binding.clone(),
-        base: (change == ChangeKind::Removed).then(|| symbol.clone()),
-        target: (change == ChangeKind::Added).then(|| symbol.clone()),
-        size,
-        differing_fields: Vec::new(),
-        indeterminate_fields: Vec::new(),
-    }
-}
-
-fn sort_symbols(rows: &mut [SymbolChange]) {
-    rows.sort_by(|a, b| {
-        a.name
-            .cmp(&b.name)
-            .then_with(|| a.kind.cmp(&b.kind))
-            .then_with(|| a.binding.cmp(&b.binding))
-            .then_with(|| a.change.cmp(&b.change))
-            .then_with(|| symbol_ordinal(&a.base).cmp(&symbol_ordinal(&b.base)))
-            .then_with(|| symbol_ordinal(&a.target).cmp(&symbol_ordinal(&b.target)))
-    });
-}
-
 fn diff_memory(base: &DiffSnapshotInput, target: &DiffSnapshotInput) -> MemoryDiff {
     let base_totals = DiffSideMemory::side(base);
     let target_totals = DiffSideMemory::side(target);
@@ -1638,12 +1765,15 @@ impl DiffResult {
         )
     }
 
+    /// Symbols present only in the target, by size. A row left unpaired because its key repeats (or its name
+    /// before a rename does) is not an addition the evidence supports, so it is not listed, as for sections
+    /// and objects; it stays in the full table with its note.
     #[must_use]
     pub fn largest_added_symbols(&self, limit: usize) -> Vec<Contributor> {
         additions(
             self.symbol_changes
                 .iter()
-                .filter(|row| row.change == ChangeKind::Added)
+                .filter(|row| row.change == ChangeKind::Added && !row.ambiguous)
                 .map(|row| Contributor {
                     key: row.name.clone(),
                     change: ChangeKind::Added,
@@ -1698,6 +1828,8 @@ fn by_size_desc(a: Option<u64>, b: Option<u64>) -> Ordering {
         (None, None) => Ordering::Equal,
     }
 }
+
+mod symbol_match;
 
 #[cfg(test)]
 mod tests;

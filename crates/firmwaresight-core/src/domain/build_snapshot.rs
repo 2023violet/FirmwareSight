@@ -245,6 +245,31 @@ impl BuildSnapshot {
         self.sections.len()
     }
 
+    /// The per-object and per-library view of this build (ADR-0033), `None` when the snapshot holds no MAP
+    /// rows. Charged against the footprint when there is one; without it every charge is Unknown.
+    #[must_use]
+    pub fn attribution_summary(&self) -> Option<crate::domain::attribution::AttributionSummary> {
+        use crate::domain::attribution::{aggregate, charged, summarize};
+        if self.objects().is_empty() {
+            return None;
+        }
+        Some(match self.memory() {
+            Some(footprint) => summarize(self.objects(), footprint),
+            None => aggregate(&charged(self.objects(), None), None, None),
+        })
+    }
+
+    /// What says this build was linked with LTO (ADR-0043 D3), or `None` when nothing does.
+    #[must_use]
+    pub fn lto_evidence(&self) -> Option<crate::domain::lto::LtoEvidence> {
+        crate::domain::lto::LtoEvidence::detect(
+            self.symbols()
+                .iter()
+                .filter_map(|symbol| symbol.name.value().map(String::as_str)),
+            self.attribution_summary().as_ref(),
+        )
+    }
+
     #[must_use]
     pub fn symbol_count(&self) -> usize {
         self.symbols.len()

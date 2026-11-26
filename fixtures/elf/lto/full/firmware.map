@@ -1,0 +1,137 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ROM              0x08000000         0x00010000         xr
+RAM              0x20000000         0x00004000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD anchor.o
+LOAD tmp\cc7i3uhq.ltrans0.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans1.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans2.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans3.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans4.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans5.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans6.ltrans.o
+LOAD tmp\cc7i3uhq.ltrans7.ltrans.o
+LOAD control.o
+LOAD telemetry.o
+
+.text           0x08000000      0x120
+ *(.text*)
+ .text          0x08000000        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+ .text.gain_of.isra.0
+                0x08000000       0x18 tmp\cc7i3uhq.ltrans0.ltrans.o
+                0x08000000                gain_of.isra.0
+ .text          0x08000018        0x0 tmp\cc7i3uhq.ltrans1.ltrans.o
+ .text.shaped.constprop.0
+                0x08000018        0x8 tmp\cc7i3uhq.ltrans1.ltrans.o
+                0x08000018                shaped.constprop.0
+ .text          0x08000020        0x0 tmp\cc7i3uhq.ltrans2.ltrans.o
+ .text          0x08000020        0x0 tmp\cc7i3uhq.ltrans3.ltrans.o
+ .text.trip_resolve.part.0.lto_priv.0
+                0x08000020       0x64 tmp\cc7i3uhq.ltrans3.ltrans.o
+                0x08000020                trip_resolve.part.0.lto_priv.0
+ .text          0x08000084        0x0 tmp\cc7i3uhq.ltrans4.ltrans.o
+ .text          0x08000084        0x0 tmp\cc7i3uhq.ltrans5.ltrans.o
+ .text.scale.lto_priv.0
+                0x08000084       0x10 tmp\cc7i3uhq.ltrans5.ltrans.o
+                0x08000084                scale.lto_priv.0
+ .text          0x08000094        0x0 tmp\cc7i3uhq.ltrans6.ltrans.o
+ .text          0x08000094        0x0 tmp\cc7i3uhq.ltrans7.ltrans.o
+ .text.startup.main
+                0x08000094       0x8c tmp\cc7i3uhq.ltrans7.ltrans.o
+                0x08000094                main
+
+.glue_7         0x08000120        0x0
+ .glue_7        0x08000120        0x0 linker stubs
+
+.glue_7t        0x08000120        0x0
+ .glue_7t       0x08000120        0x0 linker stubs
+
+.vfp11_veneer   0x08000120        0x0
+ .vfp11_veneer  0x08000120        0x0 linker stubs
+
+.v4_bx          0x08000120        0x0
+ .v4_bx         0x08000120        0x0 linker stubs
+
+.iplt           0x08000120        0x0
+ .iplt          0x08000120        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+
+.rodata         0x08000120       0x44
+ *(.rodata*)
+ .rodata.filter_table
+                0x08000120       0x40 tmp\cc7i3uhq.ltrans4.ltrans.o
+                0x08000120                filter_table
+ .rodata.boot_flags
+                0x08000160        0x4 tmp\cc7i3uhq.ltrans6.ltrans.o
+                0x08000160                boot_flags
+
+.rel.dyn        0x08000164        0x0
+ .rel.iplt      0x08000164        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+
+.data           0x20000000        0x0 load address 0x08000164
+ *(.data*)
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans1.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans2.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans3.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans4.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans5.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans6.ltrans.o
+ .data          0x20000000        0x0 tmp\cc7i3uhq.ltrans7.ltrans.o
+
+.igot.plt       0x20000000        0x0 load address 0x08000164
+ .igot.plt      0x20000000        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+
+.bss            0x20000000       0xc0 load address 0x08000168
+ *(.bss*)
+ .bss           0x20000000        0x0 tmp\cc7i3uhq.ltrans0.ltrans.o
+ .bss           0x20000000        0x0 tmp\cc7i3uhq.ltrans1.ltrans.o
+ .bss           0x20000000        0x0 tmp\cc7i3uhq.ltrans2.ltrans.o
+ .bss.frames.lto_priv.0
+                0x20000000       0xc0 tmp\cc7i3uhq.ltrans2.ltrans.o
+                0x20000000                frames.lto_priv.0
+ .bss           0x200000c0        0x0 tmp\cc7i3uhq.ltrans3.ltrans.o
+ .bss           0x200000c0        0x0 tmp\cc7i3uhq.ltrans4.ltrans.o
+ .bss           0x200000c0        0x0 tmp\cc7i3uhq.ltrans5.ltrans.o
+ .bss           0x200000c0        0x0 tmp\cc7i3uhq.ltrans6.ltrans.o
+ .bss           0x200000c0        0x0 tmp\cc7i3uhq.ltrans7.ltrans.o
+ *(COMMON)
+OUTPUT(../firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.comment        0x00000000       0x46
+ .comment       0x00000000       0x46 tmp\cc7i3uhq.ltrans0.ltrans.o
+                                 0x47 (size before relaxing)
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans1.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans2.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans3.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans4.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans5.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans6.ltrans.o
+ .comment       0x00000046       0x47 tmp\cc7i3uhq.ltrans7.ltrans.o
+
+.ARM.attributes
+                0x00000000       0x2c
+ .ARM.attributes
+                0x00000000       0x2c tmp\cc7i3uhq.ltrans0.ltrans.o
+ .ARM.attributes
+                0x0000002c       0x2c tmp\cc7i3uhq.ltrans1.ltrans.o
+ .ARM.attributes
+                0x00000058       0x2c tmp\cc7i3uhq.ltrans2.ltrans.o
+ .ARM.attributes
+                0x00000084       0x2c tmp\cc7i3uhq.ltrans3.ltrans.o
+ .ARM.attributes
+                0x000000b0       0x2c tmp\cc7i3uhq.ltrans4.ltrans.o
+ .ARM.attributes
+                0x000000dc       0x2c tmp\cc7i3uhq.ltrans5.ltrans.o
+ .ARM.attributes
+                0x00000108       0x2c tmp\cc7i3uhq.ltrans6.ltrans.o
+ .ARM.attributes
+                0x00000134       0x2c tmp\cc7i3uhq.ltrans7.ltrans.o

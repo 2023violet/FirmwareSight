@@ -112,7 +112,7 @@ Components: 377 Rust crates, 4 npm packages.
 | Rust crate `foreign-types` | 0.5.0 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | [LICENSE-APACHE](#text-6dc0e068dcf3), [LICENSE-MIT](#text-c9067b1cc20b) |
 | Rust crate `foreign-types-macros` | 0.2.4 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | [LICENSE-APACHE](#text-6dc0e068dcf3), [LICENSE-MIT](#text-c9067b1cc20b) |
 | Rust crate `foreign-types-shared` | 0.3.1 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | [LICENSE-APACHE](#text-6dc0e068dcf3), [LICENSE-MIT](#text-c9067b1cc20b) |
-| Rust crate `form_urlencoded` | 1.2.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-33ed9a8ecf55) |
+| Rust crate `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 | https://github.com/servo/rust-url | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-33ed9a8ecf55) |
 | Rust crate `fs-set-times` | 0.20.3 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/fs-set-times | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-Apache-2.0_WITH_LLVM-exception](#text-2f213ec6b135), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `futures-channel` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | [LICENSE-APACHE](#text-27480f391bd9), [LICENSE-MIT](#text-b420d8add23b) |
 | Rust crate `futures-core` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | [LICENSE-APACHE](#text-27480f391bd9), [LICENSE-MIT](#text-b420d8add23b) |
@@ -246,7 +246,7 @@ Components: 377 Rust crates, 4 npm packages.
 | Rust crate `roxmltree` | 0.21.1 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/roxmltree | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-92f2a160c78f) |
 | Rust crate `rusqlite` | 0.41.1 | MIT | https://github.com/rusqlite/rusqlite | [LICENSE](#text-6061b8ea5b16) |
 | Rust crate `rustc-hash` | 2.1.3 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
-| Rust crate `rustix` | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/rustix | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-Apache-2.0_WITH_LLVM-exception](#text-2f213ec6b135), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/rustix | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-Apache-2.0_WITH_LLVM-exception](#text-2f213ec6b135), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `rustix-linux-procfs` | 0.1.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/sunfishcode/rustix-linux-procfs | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-Apache-2.0_WITH_LLVM-exception](#text-2f213ec6b135), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `ruzstd` | 0.9.1 | MIT | https://github.com/KillingSpark/zstd-rs | [LICENSE](#text-4a02f4ce5599) |
 | Rust crate `same-file` | 1.0.6 | Unlicense/MIT | https://github.com/BurntSushi/same-file | [COPYING](#text-65314a6c9668), [LICENSE-MIT](#text-739620ea44ad), [UNLICENSE](#text-ca2abdf69588) |
@@ -337,7 +337,7 @@ Components: 377 Rust crates, 4 npm packages.
 | Rust crate `unicode-script` | 0.5.8 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script | [LICENSE-APACHE](#text-a570e450131b), [LICENSE-MIT](#text-66a2ea9ed607) |
 | Rust crate `unicode-segmentation` | 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-033a9383ff21) |
 | Rust crate `unicode-vo` | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-c1ecaa7721a2) |
-| Rust crate `url` | 2.5.8 | MIT OR Apache-2.0 | https://github.com/servo/rust-url | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-7a8093fb4a93) |
+| Rust crate `url` | 2.5.9 | MIT OR Apache-2.0 | https://github.com/servo/rust-url | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-7a8093fb4a93) |
 | Rust crate `urlpattern` | 0.6.0 | MIT | https://github.com/denoland/rust-urlpattern | [LICENSE](#text-f2459c4b106b) |
 | Rust crate `usvg` | 0.48.1 | Apache-2.0 OR MIT | https://github.com/linebender/resvg | [LICENSE-APACHE](#text-4bf96504d6e8), [LICENSE-MIT](#text-bf23df5f4fa1) |
 | Rust crate `utf8_iter` | 1.0.4 | Apache-2.0 OR MIT | https://github.com/hsivonen/utf8_iter | [LICENSE-APACHE](#text-283ea6cc2997), [LICENSE-MIT](#text-7dc2f6402447) |

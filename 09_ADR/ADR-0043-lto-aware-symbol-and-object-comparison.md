@@ -1,0 +1,115 @@
+---
+title: "ADR-0043: LTO-aware symbol and object comparison"
+doc_id: "FS-ADR-0043"
+product: "FirmwareSight"
+version: "0.9.0"
+status: "BASELINE"
+owner: "Engineering"
+last_updated: "2026-11-26"
+---
+
+# ADR-0043: LTO-aware symbol and object comparison
+
+## Status
+
+**BASELINE** (2026-11-26). Batch D10a (`.ai/DECISIONS.md` G1). D10a-1 implements it in Core and the CLI; D10a-2 presents the same facts in the desktop and HTML.
+
+## Context
+
+The first real user report came from a GCC project: Arm GNU Toolchain 14.3.Rel1, `-Os`, and partial LTO, where one anchor file is built with `-fno-lto`. Its maintainer re-checked every claim twice against the project's own builds. One of those comparisons, a build without LTO (109,916 B) against a build with LTO (103,920 B), showed five defects in 0.9.0:
+
+| # | What the user saw | Why |
+|---|---|---|
+| 1 | 1,616 symbol rows "ambiguous" | ARM mapping symbols (`$t` 540 → 444, `$d` 315 → 277) and FILE symbols (83 → 45) repeat their key by design and were compared like functions |
+| 2 | `foc_parameter_table` "added"; `foc_current_step_internal.lto_priv.0` "added" | A symbol was paired only by exact (name, kind, binding). LTO localizes globals (`R` → `r`), globalizes and renames locals (`t foo` → `T foo.lto_priv.0`), and stacks suffixes (`f.part.0` → `f.part.0.lto_priv.0`) |
+| 3 | `foc_board_calibration_poll` +5,416 B | Inlining moved bytes between functions. Without DWARF this cannot be attributed, and the report did not say the build used LTO |
+| 4 | 41 objects "removed", 3 `cccIVI6e.ltrans{0,1,2}.ltrans.o` "added" | GNU ld's MAP charges LTO code to temporary partition files whose names change on every link |
+| 5 | RAM 14,036 B against the linker's 14,040 B | FirmwareSight sums section sizes; `--print-memory-usage` measures the span from the first section to the end of the last, including a 4 B alignment gap between `.data` and `.bss` |
+
+GCC clones exist without LTO too: the non-LTO build already has 7 `.isra` and 2 `.part` symbols.
+
+## Decision
+
+### D1. Bookkeeping symbols leave the comparison
+
+- A symbol is **bookkeeping** when:
+  - it is an AAELF mapping symbol, meaning its name is `$a`, `$t`, `$d` or `$x`, alone or followed by `.` and anything (`$d.realdata`). `$foo` is not one;
+  - or its kind is FILE or SECTION.
+- The snapshot keeps every symbol (Observed), so snapshot ids and stored rows do not change.
+- The symbol comparison, its rankings and its counts exclude bookkeeping symbols. Their raw numbers are reported per side as `excluded { mapping, file, section }`.
+
+### D2. Three pairing rounds
+
+Each round sees only what the rounds before it left unpaired. A round pairs a key only when it is unique on both sides; otherwise the rows stay unpaired and ambiguous, as before.
+
+1. **Exact:** (name, kind, binding), unchanged. A global `foo` and another file's `static foo` still pair separately.
+2. **Binding change:** (name, kind). The row records `bindingChange`: `localized` (global or weak to local) or `globalized` (local to global or weak).
+3. **Suffix class:** the name is reduced in a fixed order.
+   - First the **rename** suffix `.lto_priv.N` is stripped from the outside, repeatedly. What remains is the pre-rename name. If that name is unique on each side's whole comparable symbol set, the pair is `renamed`. A binding change is recorded beside it: `t foo` → `T foo.lto_priv.0` is `pairing = renamed, bindingChange = globalized`.
+   - Then the outermost remaining suffix is classified:
+     - **clone** (`.isra.N`, `.constprop.N`): a specialized copy, not the same function. An unpaired clone is reported as `clone` with the name of the function it was cloned from. It is never paired with that function; the original, if still present, pairs with itself.
+     - **fragment** (`.part.N`, `.cold`, `.cold.N`): split off from a parent. Fragments are never paired on their own. Each side adds its fragments' bytes to the parent's, and the parent row compares "parent with fragments" as `withFragments`, listing the fragment names and how many there are. A fragment whose parent is absent on that side stays a row of its own.
+- The fields are independent: `pairing` is one of `exact`, `renamed`, `clone`, `withFragments`; `bindingChange` is one of `none`, `localized`, `globalized`. Both are Derived; the rows keep both original names.
+- A row left unpaired and ambiguous is not listed among the largest added symbols, the rule sections and objects already follow; it stays in the full table.
+
+### D3. LTO evidence and what a per-function delta means
+
+- A build carries LTO evidence (Observed) when its MAP lists GNU ld partition objects (`*.ltransN.ltrans.o` or `*.ltransN.o`), or its symbol table holds `.lto_priv.` names. The evidence records:
+  - which of the two it is;
+  - the partition count;
+  - how many objects stayed outside LTO.
+- When either side carries it, the diff states a fact: link-time optimization moves bytes between functions (inlining), so a per-function delta is not code growth, and attributing it per function needs DWARF.
+- It adds one summary line: functions that disappeared total X B; functions that grew total Y B. No claim is made about where bytes were inlined.
+
+### D4. LTO partitions are one row
+
+- Partition objects fold into a single object row keyed `LTO partitions`, so the random prefix never reaches a key.
+  - Its bytes are Observed.
+  - Which source objects they came from is Unknown, with the reason: the MAP records partitions, not sources.
+- Objects outside LTO (anchor files with `-fno-lto`, libraries, startup assembly) are attributed and compared one by one, as before.
+- When only one side has partitions, the other side's unpaired objects that are not ambiguous are compared as one group against the partition row.
+  - Library members count too. The reported project links its own code from a CMake static library (`libfalconfoc-board1.a(foc_runtime.c.obj)`), and LTO absorbs those members like any other object. A member LTO left alone, such as a runtime library's, pairs with itself, so it is never folded.
+  - The row is `Changed`, its delta is Derived, and it lists the folded object keys.
+  - They are no longer reported as removed or added objects. An archive whose members were folded is not reported as a removed or added library either; it is named as a library that went into the partitions.
+- Composition and the growth waterfall read the same Core rows.
+- The portable diff document carries no object rows (ADR-0033 D7), so the fold is visible in the text, the desktop and the summary; the document's `lto` block says the partitions exist.
+
+### D5. Two RAM figures
+
+- Each memory region gains:
+  - `spanBytes`, the end of the last charged section minus the start of the first;
+  - `gaps`, each hole between consecutive sections, with its address and size.
+  Both are Derived from the section intervals the region already holds.
+- The diff carries them per side when its input still holds the sections (the CLI). A stored build keeps no section intervals, so there they are Unknown with that reason.
+- Budgets and Gate rules keep using the section sum.
+
+### D6. diff schema major 2
+
+`urn:firmwaresight:schema:diff:2`, `schemaVersion: 2`. Counts and rows change meaning, so the major changes (`04_TECH/26`).
+
+| Field | Major 1 | Major 2 |
+|---|---|---|
+| `counts.symbolsAdded / symbolsRemoved / symbolsChanged` | Every symbol, bookkeeping included, paired by (name, kind, binding) | Comparable symbols only, after D2: added and removed are rows no round paired; changed are pairs that differ |
+| `counts.symbolsAmbiguous` | Unpaired rows of a repeated key | The same, over comparable symbols only |
+| `unchanged.symbols` | Identical pairs | The same, over comparable symbols only |
+| `symbolComparison` (new) | — | `rawTotal { base, target }`, `excluded { base, target }` each `{ mapping, file, section }`, `pairing { exact, renamed, clone, withFragments }`, `bindingChange { localized, globalized }` |
+| `symbolChanges[].pairing`, `.bindingChange`, `.baseName`, `.targetName`, `.fragments` (new) | — | D2 |
+| `lto` (new) | — | Per-side LTO evidence (D3) |
+| `base.memory.regions`, `target.memory.regions` (new) | — | Span and gaps per region (D5), or Unknown with a reason |
+
+- A release bundle written by an earlier version carries `diff:1`. Bundle verification keeps the frozen `schemas/diff-v1.schema.json` and accepts major 1 or 2 for `diff.json` only, so every published bundle still verifies.
+- A bundle written from now on carries major 2, and the manifest records `diff_schema_version: 2`.
+- The release id records the schema majors (`schemas=…,diff:N,…`). It records the major of the `diff.json` the bundle carries; a bundle without one keeps recording `diff:1`, the value every id has recorded for it, so no published bundle stops re-deriving its own id. A verifier reads the major from the bundle's own `diff.json`.
+- `fwsight analyze --json` (`p0-internal`) gains an `lto` object, omitted when the build carries no LTO evidence. The portable `analysis:1` document does not change. Region spans appear in the analyze text and in the diff document.
+
+## Consequences
+
+- The goldens that hold a diff (`p2-diff`, the `p4-release` bundle) change on purpose. The p4 release id moves because `diff.json` is part of the bundle.
+- A consumer of diff JSON must read the major. The Action and its summary are this repository's only consumers and move with this change.
+- DWARF inline attribution and struct layout remain D11 candidates (`.ai/DECISIONS.md` G3).
+
+## Alternatives rejected
+
+- **Keep major 1 and add fields:** the existing counts and rows would silently change meaning for every consumer.
+- **Pair clones with their originals:** it reads as "the same function grew". It is a different function.
+- **Hide partition rows:** their bytes are real. Only their source objects are unknown.

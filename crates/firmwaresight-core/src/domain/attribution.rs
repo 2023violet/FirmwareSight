@@ -9,6 +9,41 @@
 
 use super::memory::MemoryFootprint;
 
+/// The one key every GNU ld LTO partition object is folded under (ADR-0043 D4). Partition files are named
+/// by the compiler driver at random (`ccXXXXXX.ltrans0.ltrans.o`) and change on every link, so no partition
+/// name may reach a key, a comparison or a chart.
+pub const LTO_PARTITIONS_KEY: &str = "LTO partitions";
+
+/// Whether an object file name is a GNU ld LTO partition: `<prefix>.ltransN.ltrans.o` (GCC 5 and later) or
+/// `<prefix>.ltransN.o`, with `N` decimal. A directory part is ignored.
+#[must_use]
+pub fn is_lto_partition(object: &str) -> bool {
+    let name = object.rsplit(['/', '\\']).next().unwrap_or(object);
+    let Some(stem) = name
+        .strip_suffix(".ltrans.o")
+        .or_else(|| name.strip_suffix(".o"))
+    else {
+        return false;
+    };
+    let Some((prefix, digits)) = stem.rsplit_once("ltrans") else {
+        return false;
+    };
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (prefix.is_empty() || prefix.ends_with('.'))
+}
+
+/// The key a MAP row is grouped under: its object key, or [`LTO_PARTITIONS_KEY`] for a partition row. A
+/// library member is never a partition.
+#[must_use]
+pub fn grouping_key(row: &ObjectContribution) -> &str {
+    if row.archive.is_none() && is_lto_partition(&row.member) {
+        LTO_PARTITIONS_KEY
+    } else {
+        &row.object
+    }
+}
+
 /// One input-section row attributed to an object (ADR-0033 D1, D2). `object` is the normalized key,
 /// never a host path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +89,9 @@ pub struct AttributionSummary {
     /// `None` when either side of the subtraction is not exact.
     pub unattributed_nonvolatile: Option<u64>,
     pub unattributed_runtime_ram: Option<u64>,
+    /// How many distinct LTO partition objects were folded into the [`LTO_PARTITIONS_KEY`] row (ADR-0043
+    /// D4); 0 when the build has none.
+    pub lto_partitions: usize,
 }
 
 fn side(section_charge: Option<Option<u64>>, size: u64) -> Option<u64> {
@@ -206,10 +244,15 @@ pub fn aggregate(
         runtime_ram: Some(0),
     };
 
+    let mut partitions: Vec<&str> = Vec::new();
     for (row, cost) in rows {
         attributed.nonvolatile = add(attributed.nonvolatile, cost.nonvolatile);
         attributed.runtime_ram = add(attributed.runtime_ram, cost.runtime_ram);
-        accumulate(&mut objects, &row.object, row.archive.as_ref(), *cost);
+        let key = grouping_key(row);
+        if key == LTO_PARTITIONS_KEY && !partitions.contains(&row.object.as_str()) {
+            partitions.push(&row.object);
+        }
+        accumulate(&mut objects, key, row.archive.as_ref(), *cost);
         if let Some(archive) = &row.archive {
             accumulate(&mut libraries, archive, None, *cost);
         }
@@ -226,6 +269,7 @@ pub fn aggregate(
         libraries,
         unattributed_nonvolatile: remainder(exact_nonvolatile, attributed.nonvolatile),
         unattributed_runtime_ram: remainder(exact_runtime_ram, attributed.runtime_ram),
+        lto_partitions: partitions.len(),
     }
 }
 
@@ -454,6 +498,53 @@ mod tests {
         assert_eq!(summary.libraries[0].nonvolatile, Some(0x70));
         assert_eq!(summary.unattributed_nonvolatile, Some(0x110 - 0xa0));
         assert_eq!(summary.unattributed_runtime_ram, Some(0x50 - 0x30));
+    }
+
+    #[test]
+    fn lto_partition_names_are_recognized_and_nothing_else() {
+        for name in [
+            "cc5PRUX5.ltrans0.ltrans.o",
+            "tmp\\cccIVI6e.ltrans12.ltrans.o",
+            "C:/Temp/ccA.ltrans3.ltrans.o",
+            "firmware.ltrans0.o",
+            "ltrans0.ltrans.o",
+        ] {
+            assert!(is_lto_partition(name), "{name}");
+        }
+        for name in [
+            "main.o",
+            "ltrans.o",
+            "myltrans3.o",
+            "x.ltrans.ltrans.o",
+            "x.ltransA.o",
+            "x.ltrans0.c",
+        ] {
+            assert!(!is_lto_partition(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn lto_partitions_fold_into_one_row_and_ordinary_objects_stay() {
+        let mut rows = vec![
+            row("tmp/ccAB.ltrans0.ltrans.o", None, ".text", 0x40),
+            row("tmp/ccAB.ltrans1.ltrans.o", None, ".text", 0x20),
+            row("tmp/ccAB.ltrans1.ltrans.o", None, ".data", 0x08),
+            row("anchor.o", None, ".text", 0x10),
+            row("libgcc.a(_arm_muldf3.o)", Some("libgcc.a"), ".text", 0x30),
+        ];
+        rows[4].member = "_arm_muldf3.o".to_owned();
+        let summary = summarize(&rows, &sample());
+        let keys: Vec<&str> = summary.objects.iter().map(|u| u.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [LTO_PARTITIONS_KEY, "libgcc.a(_arm_muldf3.o)", "anchor.o"]
+        );
+        assert_eq!(summary.objects[0].nonvolatile, Some(0x68));
+        assert_eq!(summary.objects[0].rows, 3);
+        assert_eq!(summary.lto_partitions, 2);
+        assert_eq!(summary.libraries[0].key, "libgcc.a");
+        let plain = summarize(&rows[3..], &sample());
+        assert_eq!(plain.lto_partitions, 0);
     }
 
     #[test]

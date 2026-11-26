@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:firmwaresight:schema:diff:1",
-  "title": "FirmwareSight Portable Build Diff v1",
-  "description": "The JSON document `fwsight diff --json` writes and `fwsight diff --html` is derived from. Produced by the Core diff engine and projected by the report layer; no consumer recomputes a delta. Keys are camelCase, matching the CLI/DTO convention of the document itself (`04_TECH/26_PORTABLE_SCHEMA_POLICY.md` fixes semantics and strictness, not key case). Absence is always `null`, never `0`: a row present on one side only has the other side as `null` with a reason. No field carries a wall-clock timestamp or a host path.",
+  "$id": "urn:firmwaresight:schema:diff:2",
+  "title": "FirmwareSight Portable Build Diff v2",
+  "description": "The JSON document `fwsight diff --json` writes and `fwsight diff --html` is derived from. Produced by the Core diff engine and projected by the report layer; no consumer recomputes a delta. Keys are camelCase, matching the CLI/DTO convention of the document itself (`04_TECH/26_PORTABLE_SCHEMA_POLICY.md` fixes semantics and strictness, not key case). Absence is always `null`, never `0`: a row present on one side only has the other side as `null` with a reason. No field carries a wall-clock timestamp or a host path. Major 2 (ADR-0043): bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries) are counted in `symbolComparison` and left out of the symbol comparison; symbols pair in three rounds (exact, binding change, LTO rename); `lto` carries each side's LTO evidence; each side's memory carries region spans.",
   "type": "object",
   "required": [
     "schema",
@@ -12,6 +12,8 @@
     "memory",
     "counts",
     "unchanged",
+    "lto",
+    "symbolComparison",
     "sectionChanges",
     "symbolChanges",
     "objectChanges",
@@ -20,10 +22,10 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "const": "urn:firmwaresight:schema:diff:1"
+      "const": "urn:firmwaresight:schema:diff:2"
     },
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "base": {
       "$ref": "#/$defs/side",
@@ -41,6 +43,12 @@
     },
     "unchanged": {
       "$ref": "#/$defs/unchangedCounts"
+    },
+    "symbolComparison": {
+      "$ref": "#/$defs/symbolComparison"
+    },
+    "lto": {
+      "$ref": "#/$defs/lto"
     },
     "sectionChanges": {
       "type": "array",
@@ -123,7 +131,9 @@
         "nonvolatile",
         "runtimeRam",
         "excludedMetadataBytes",
-        "evidence"
+        "evidence",
+        "regions",
+        "regionsUnknownReason"
       ],
       "additionalProperties": false,
       "properties": {
@@ -147,6 +157,26 @@
         },
         "evidence": {
           "$ref": "#/$defs/sideEvidence"
+        },
+        "regions": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/region"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Each memory region's section sum, span and gaps (ADR-0043 D5). Null for a stored build, which keeps no section intervals."
+        },
+        "regionsUnknownReason": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -639,7 +669,14 @@
         "target",
         "size",
         "differingFields",
-        "indeterminateFields"
+        "indeterminateFields",
+        "pairing",
+        "bindingChange",
+        "baseName",
+        "targetName",
+        "cloneOf",
+        "baseFragments",
+        "targetFragments"
       ],
       "additionalProperties": false,
       "properties": {
@@ -653,7 +690,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "Match key is name + kind + binding. An address or row position is never an identity."
+          "description": "The symbol name, or for a renamed pair the name before `.lto_priv.N`. Pairing is exact (name, kind, binding), then (name, kind), then the pre-rename name, each only when unique on both sides (ADR-0043 D2). An address or row position is never an identity."
         },
         "nameKnown": {
           "type": "boolean"
@@ -702,6 +739,54 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "pairing": {
+          "enum": [
+            "exact",
+            "renamed",
+            "clone",
+            "withFragments",
+            null
+          ]
+        },
+        "bindingChange": {
+          "enum": [
+            "none",
+            "localized",
+            "globalized"
+          ]
+        },
+        "baseName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cloneOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseFragments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "targetFragments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -865,6 +950,289 @@
         "message": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "usedBytes",
+        "spanBytes",
+        "spanStart",
+        "spanEnd",
+        "gaps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "Nonvolatile",
+            "VolatileRam",
+            "Unknown"
+          ]
+        },
+        "usedBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The section sum the budgets use. Null when the occupancy is not exact."
+        },
+        "spanBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "From the first charged section to the end of the last, as --print-memory-usage counts. Null when the occupancy is not exact or nothing is charged."
+        },
+        "spanStart": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^0x[0-9a-f]+$"
+        },
+        "spanEnd": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^0x[0-9a-f]+$"
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/regionGap"
+          }
+        }
+      }
+    },
+    "regionGap": {
+      "type": "object",
+      "required": [
+        "address",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]+$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "bookkeeping": {
+      "type": "object",
+      "required": [
+        "mapping",
+        "file",
+        "section"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mapping": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "section": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "symbolComparison": {
+      "type": "object",
+      "required": [
+        "rawTotal",
+        "excluded",
+        "pairing",
+        "bindingChange"
+      ],
+      "additionalProperties": false,
+      "description": "What the symbol comparison covered and how its pairs were made (ADR-0043 D6).",
+      "properties": {
+        "rawTotal": {
+          "type": "object",
+          "required": [
+            "base",
+            "target"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "target": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "Every symbol-table row of each side, bookkeeping included."
+        },
+        "excluded": {
+          "type": "object",
+          "required": [
+            "base",
+            "target"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/bookkeeping"
+            },
+            "target": {
+              "$ref": "#/$defs/bookkeeping"
+            }
+          }
+        },
+        "pairing": {
+          "type": "object",
+          "required": [
+            "exact",
+            "renamed",
+            "clone",
+            "withFragments"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "exact": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "renamed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "clone": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "withFragments": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "bindingChange": {
+          "type": "object",
+          "required": [
+            "localized",
+            "globalized"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "localized": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "globalized": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "ltoEvidence": {
+      "type": "object",
+      "required": [
+        "partitions",
+        "renamedSymbols",
+        "objectsOutside"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "partitions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "renamedSymbols": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "objectsOutside": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "lto": {
+      "type": "object",
+      "required": [
+        "base",
+        "target",
+        "functionMovement"
+      ],
+      "additionalProperties": false,
+      "description": "Each side's LTO evidence (null where it carries none) and the bytes that moved between functions (ADR-0043 D3).",
+      "properties": {
+        "base": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ltoEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ltoEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "functionMovement": {
+          "type": "object",
+          "required": [
+            "removedBytes",
+            "removedUnknown",
+            "grownBytes",
+            "changedUnknown"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "removedBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "removedUnknown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "grownBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "changedUnknown": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         }
       }
     }

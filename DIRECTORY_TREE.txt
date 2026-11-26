@@ -193,7 +193,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ADR-0039-composition-tree-and-growth-waterfall.md
 │   ├── ADR-0040-ci-integration-junit-summary-action.md
 │   ├── ADR-0041-region-usage-history-and-trends.md
-│   └── ADR-0042-cli-records-to-local-store.md
+│   ├── ADR-0042-cli-records-to-local-store.md
+│   └── ADR-0043-lto-aware-symbol-and-object-comparison.md
 ├── 10_AUDIT/
 │   ├── SOURCE_PROMPTS/
 │   │   ├── FirmwareSight_A0_Truthfulness_Corrective_v1.0.txt
@@ -302,6 +303,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── export_privacy.rs
 │   │   │   ├── gate_cli.rs
 │   │   │   ├── golden.rs
+│   │   │   ├── lto_cli.rs
 │   │   │   ├── markdown_cli.rs
 │   │   │   ├── objects_cli.rs
 │   │   │   ├── p2_golden.rs
@@ -707,6 +709,9 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── composition/
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── diff/
+│   │   │   │   │   ├── symbol_match/
+│   │   │   │   │   │   └── tests.rs
+│   │   │   │   │   ├── symbol_match.rs
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── artifact.rs
 │   │   │   │   ├── attribution.rs
@@ -717,6 +722,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── evidence.rs
 │   │   │   │   ├── gate.rs
 │   │   │   │   ├── identity.rs
+│   │   │   │   ├── lto.rs
 │   │   │   │   ├── memory.rs
 │   │   │   │   ├── mod.rs
 │   │   │   │   ├── release.rs
@@ -830,6 +836,9 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       ├── compare-zh.png
 │       └── launch-film-poster.jpg
 ├── evidence/
+│   ├── D10-LTO/
+│   │   ├── D10-LTO-outputs.zip
+│   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── D2C_NATIVE_QA_EVIDENCE.zip
@@ -951,6 +960,29 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── fixture.c
 │   │   │   ├── provenance.json
 │   │   │   └── README.md
+│   │   ├── lto/
+│   │   │   ├── full/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── nolto/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── one/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── partial/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   └── source/
+│   │   │       ├── anchor.c
+│   │   │       ├── control.c
+│   │   │       ├── firmware.ld
+│   │   │       ├── fixture.h
+│   │   │       └── telemetry.c
 │   │   ├── m2-objects/
 │   │   │   ├── base/
 │   │   │   │   ├── source/
@@ -1074,6 +1106,16 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── cli/
 │   │   ├── p0-basic-analyze.json
 │   │   └── p0-dual-region-analyze.json
+│   ├── compat/
+│   │   └── p4-release-0.9.0/
+│   │       ├── accepted-reviews.json
+│   │       ├── analysis.json
+│   │       ├── diff.json
+│   │       ├── gate-results.json
+│   │       ├── release-manifest.json
+│   │       ├── release-notes.md
+│   │       ├── release-report.html
+│   │       └── SHA256SUMS
 │   ├── core/
 │   │   ├── p0-basic-memory.json
 │   │   ├── p0-dual-region-memory.json
@@ -1208,6 +1250,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── schemas/
 │   ├── accepted-reviews.schema.json
 │   ├── analysis.schema.json
+│   ├── diff-v1.schema.json
 │   ├── diff.schema.json
 │   ├── gate-results.schema.json
 │   ├── project-config.schema.json
@@ -1221,6 +1264,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_d4_armlink_fixtures.py
 │   ├── gen_desktop_icons.py
 │   ├── gen_interop_fixtures.py
+│   ├── gen_lto_fixtures.py
 │   ├── gen_m2_object_fixtures.py
 │   ├── gen_p0_fixtures.py
 │   ├── gen_p0_workload.py

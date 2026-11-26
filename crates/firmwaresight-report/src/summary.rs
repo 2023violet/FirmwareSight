@@ -118,6 +118,14 @@ pub fn comparison(result: &DiffResult) -> String {
         }
     }
 
+    if result.involves_lto() {
+        // ADR-0043 D3: the one sentence a reviewer needs before reading a per-function or per-object delta.
+        out.push_str(
+            "\n> Link-time optimization: bytes move between functions, so a per-function delta is not code \
+             growth, and LTO partitions do not name their source objects.\n",
+        );
+    }
+
     if !result.warnings.is_empty() {
         let codes: Vec<String> = result
             .warnings

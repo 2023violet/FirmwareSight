@@ -89,8 +89,10 @@ const TAG: &str = "v1.2.3";
 /// hand; gate and diff identities did not move because neither input carries the app version.
 ///
 /// v0.7.0, v0.8.0 and v0.9.0 moved it again for the same reason (0.6.0's id was `release-e400a8ac…`, 0.7.0's
-/// `release-63f3c34a…`, 0.8.0's `release-d0dd8975…`); the value below is read from the golden the 0.9.0 build wrote.
-const RELEASE_ID: &str = "release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a";
+/// `release-63f3c34a…`, 0.8.0's `release-d0dd8975…`, 0.9.0's `release-e7f7aed3…`). ADR-0043 moved it once more:
+/// `diff.json` is now major 2 and compares symbols without bookkeeping entries, and the id records both. The value
+/// below is read from the golden this build wrote; `golden/compat/p4-release-0.9.0` keeps the 0.9.0 bundle.
+const RELEASE_ID: &str = "release-e622bb6c009e3e93fd40aa18a660f64372735c59a072d150dc8a6ac279a66c62";
 const EXPECTED_HEAD: &str = "585dafd3eb59592563923818cdfec4e9a370a83b";
 
 fn repo_root() -> PathBuf {

@@ -204,6 +204,7 @@ fn diff_input(
             })
             .unwrap_or_default(),
         attribution: None,
+        regions: None,
     }
 }
 

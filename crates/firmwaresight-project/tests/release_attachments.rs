@@ -806,8 +806,13 @@ fn repo_root() -> PathBuf {
 /// The JSON documents the frozen P4 bundle carries, found by listing the directory. `T-C1-06` says *every*
 /// pre-C1 document, so the corpus is measured here rather than transcribed: a sixth document dropped into
 /// that bundle would be validated by this test instead of silently unlisted.
+/// The frozen 0.9.0 P4 bundle (`golden/compat/p4-release-0.9.0`): a bundle an earlier version published, with
+/// every document at major 1, `diff.json` included. ADR-0043 moved the live golden to diff major 2; this copy
+/// is never regenerated, so it keeps proving that what was published still reads.
+const FROZEN_BUNDLE: &str = "golden/compat/p4-release-0.9.0";
+
 fn golden_json_documents() -> Vec<(String, PathBuf)> {
-    let dir = repo_root().join("golden/reports/p4-release");
+    let dir = repo_root().join(FROZEN_BUNDLE);
     let mut found = std::fs::read_dir(&dir)
         .unwrap_or_else(|error| panic!("{} must be readable: {error}", dir.display()))
         .filter_map(|entry| entry.ok())
@@ -870,7 +875,12 @@ fn every_pre_c1_bundle_document_still_validates_against_the_schema_it_names() {
     );
 
     for (name, path) in &documents {
-        let schema_name = schema_for(name).expect("every bundle document names a contract");
+        // The frozen major 1 diff contract, kept beside major 2 for exactly this corpus (ADR-0043 D6).
+        let schema_name = if *name == "diff.json" {
+            "diff-v1.schema.json"
+        } else {
+            schema_for(name).expect("every bundle document names a contract")
+        };
         let text = std::fs::read_to_string(path).expect("the golden document reads");
         let document: serde_json::Value =
             serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -950,6 +960,42 @@ fn the_frozen_bundle_indexes_the_bytes_it_holds_and_names_the_two_it_does_not() 
 }
 
 #[test]
+fn the_frozen_0_9_0_bundle_with_a_major_1_diff_still_verifies_and_keeps_its_id() {
+    // ADR-0043 D6: diff major 2 must not orphan a bundle already published. The 0.9.0 bundle carries
+    // `diff.json` at major 1; this build checks it against the frozen major 1 contract and re-derives the
+    // release id with the diff major the bundle itself declares.
+    let scratch = temp_root("frozen-0-9-0");
+    copy_dir(&repo_root().join(FROZEN_BUNDLE), &scratch);
+    let artifacts = scratch.join("artifacts");
+    std::fs::create_dir_all(&artifacts).expect("the artifacts folder is made");
+    for name in ["firmware.elf", "firmware.map"] {
+        std::fs::copy(
+            repo_root().join("fixtures/elf/p2-diff/target").join(name),
+            artifacts.join(name),
+        )
+        .expect("the committed fixture the index names is copied in");
+    }
+    let diff: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(scratch.join("diff.json")).expect("the diff reads"),
+    )
+    .expect("the diff is JSON");
+    assert_eq!(
+        diff["schemaVersion"], 1,
+        "the frozen bundle predates diff major 2"
+    );
+
+    let verification = firmwaresight_project::bundle::verify_bundle(&scratch)
+        .expect("a bundle 0.9.0 published verifies under this build");
+    assert_eq!(
+        verification.release_id,
+        "release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a",
+        "the id 0.9.0 published, re-derived unchanged"
+    );
+    assert!(verification.carries_comparison);
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+#[test]
 fn the_relocated_golden_bundle_verifies_and_re_derives_the_release_id_it_claims() {
     // `T-C1-14`'s read-back on the immutable corpus: the P4 bundle, moved into scratch, given the two
     // committed fixtures its own index already names, and verified by this build's `verify_bundle` — which
@@ -982,10 +1028,11 @@ fn the_relocated_golden_bundle_verifies_and_re_derives_the_release_id_it_claims(
     );
     // The bundle's `analysis.json` records the FirmwareSight version, so the id moves with an intentional
     // version change and with nothing else: 0.6.0 froze `release-e400a8ac…`, 0.7.0 `release-63f3c34a…`,
-    // 0.8.0 `release-d0dd8975…`, 0.9.0 is the id below.
+    // 0.8.0 `release-d0dd8975…`, 0.9.0 `release-e7f7aed3…` (kept by `golden/compat/p4-release-0.9.0`); ADR-0043's
+    // diff major 2 is the id below.
     assert_eq!(
         verification.release_id,
-        "release-e7f7aed3b089a62b9400058ad8035c9724fffeec32076b114f20b5b28fb9502a",
+        "release-e622bb6c009e3e93fd40aa18a660f64372735c59a072d150dc8a6ac279a66c62",
         "and that id is the one the committed golden froze, not one regenerated to suit this code"
     );
     assert_eq!(

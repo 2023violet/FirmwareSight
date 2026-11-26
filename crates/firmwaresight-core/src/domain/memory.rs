@@ -334,6 +334,74 @@ pub struct MemoryRegionUsage {
     pub reasons: Vec<String>,
 }
 
+/// A region's occupied span and the holes inside it (ADR-0043 D5), Derived from its section intervals.
+///
+/// `--print-memory-usage` reports the span: from the start of the first charged section to the end of the
+/// last. The budgets count section sizes, so the two figures differ by exactly the gaps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionSpan {
+    pub start: u64,
+    pub end: u64,
+    pub gaps: Vec<RegionGap>,
+}
+
+/// One hole between two charged sections of a region: alignment padding, or memory nothing claims.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionGap {
+    pub address: u64,
+    pub bytes: u64,
+}
+
+impl RegionSpan {
+    #[must_use]
+    pub const fn bytes(&self) -> u64 {
+        self.end - self.start
+    }
+
+    #[must_use]
+    pub fn gap_bytes(&self) -> u64 {
+        self.gaps
+            .iter()
+            .fold(0_u64, |total, gap| total.saturating_add(gap.bytes))
+    }
+}
+
+impl MemoryRegionUsage {
+    /// The span and gaps of this region's charged sections, or `None` when the occupancy is not exact (an
+    /// unresolved section would make any span a guess) or nothing is charged to it.
+    #[must_use]
+    pub fn span(&self) -> Option<RegionSpan> {
+        if self.state != RegionUsageState::Exact {
+            return None;
+        }
+        let mut intervals: Vec<(u64, u64)> = self
+            .sections
+            .iter()
+            .filter(|section| section.bytes > 0)
+            .map(|section| {
+                (
+                    section.address,
+                    section.address.saturating_add(section.bytes),
+                )
+            })
+            .collect();
+        intervals.sort_unstable();
+        let (&(start, first_end), rest) = intervals.split_first()?;
+        let mut end = first_end;
+        let mut gaps = Vec::new();
+        for &(from, to) in rest {
+            if from > end {
+                gaps.push(RegionGap {
+                    address: end,
+                    bytes: from - end,
+                });
+            }
+            end = end.max(to);
+        }
+        Some(RegionSpan { start, end, gaps })
+    }
+}
+
 /// The two separate budgets of ADR-0021.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryFootprint {
@@ -1018,6 +1086,61 @@ mod tests {
         }));
         assert_eq!(flash.remaining_bytes, None);
         assert_eq!(ram.remaining_bytes, None);
+    }
+
+    #[test]
+    fn a_region_span_counts_the_alignment_gap_the_section_sum_leaves_out() {
+        // The user report's shape: 4 bytes of .data, then .bss aligned to 8, so 4 bytes lie between them.
+        let sections = [
+            make(
+                1,
+                ".data",
+                SectionRole::InitializedData,
+                Fact::known(0x2000_0000),
+                Fact::known(0x0800_0060),
+                4,
+                Fact::known(4),
+                true,
+            ),
+            make(
+                2,
+                ".bss",
+                SectionRole::UninitializedData,
+                Fact::known(0x2000_0008),
+                Fact::unknown("NOBITS"),
+                0,
+                Fact::known(0x10),
+                true,
+            ),
+        ];
+        let footprint = MemoryFootprint::compute(&sections, &layout());
+        let ram = footprint
+            .region_usage
+            .iter()
+            .find(|region| region.name == "RAM")
+            .expect("RAM usage");
+        assert_eq!(ram.used_bytes, Some(0x14), "the sum: 4 + 16");
+        let span = ram.span().expect("an exact region has a span");
+        assert_eq!(
+            (span.start, span.end, span.bytes()),
+            (0x2000_0000, 0x2000_0018, 0x18)
+        );
+        assert_eq!(
+            span.gaps,
+            vec![RegionGap {
+                address: 0x2000_0004,
+                bytes: 4
+            }]
+        );
+        assert_eq!(span.gap_bytes() + ram.used_bytes.unwrap(), span.bytes());
+        // A region nothing is charged to has no span, rather than a span of zero.
+        let rom_only = MemoryFootprint::compute(&sections[1..], &layout());
+        let flash = rom_only
+            .region_usage
+            .iter()
+            .find(|region| region.name == "ROM")
+            .expect("ROM usage");
+        assert_eq!(flash.span(), None);
     }
 
     #[test]

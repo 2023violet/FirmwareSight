@@ -1,0 +1,551 @@
+//! Pairing the symbols of two builds (ADR-0043 D1, D2).
+//!
+//! Bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries) are counted and left out. Each side's
+//! fragments (`f.part.0`, `f.cold`) are folded into their parent when the parent is on that side. What remains
+//! is paired in three rounds, each seeing only what the rounds before it left:
+//!
+//! 1. exact: (name, kind, binding);
+//! 2. binding change: (name, kind), unique on both sides' whole comparable set;
+//! 3. rename: (name before `.lto_priv.N`, kind), unique on both sides' whole comparable set.
+//!
+//! A key that repeats is never paired by guesswork: its rows stay unpaired and ambiguous. A clone
+//! (`.isra.N`, `.constprop.N`) is never paired with the function it was cloned from.
+
+use std::collections::BTreeMap;
+
+use crate::domain::identity::Fact;
+use crate::domain::symbol::{SuffixClass, is_mapping_symbol_name, read_suffixes};
+
+use super::{
+    BindingChange, BookkeepingCounts, ByteChange, ChangeKind, Comparability, DiffSymbol,
+    SymbolChange, SymbolComparison, SymbolPairing, compare_values,
+};
+
+/// One comparable symbol of one side, with any fragments folded into it.
+#[derive(Debug, Clone)]
+struct Entry {
+    /// The parent row, its size replaced by parent plus fragments when fragments were folded.
+    symbol: DiffSymbol,
+    name: String,
+    fragments: Vec<String>,
+}
+
+impl Entry {
+    fn reading(&self) -> crate::domain::symbol::SuffixReading<'_> {
+        read_suffixes(&self.name)
+    }
+}
+
+/// What one side contributes after bookkeeping is removed.
+struct Side {
+    entries: Vec<Entry>,
+    nameless: Vec<DiffSymbol>,
+    excluded: BookkeepingCounts,
+    raw_total: usize,
+}
+
+fn bookkeeping(symbol: &DiffSymbol) -> Option<fn(&mut BookkeepingCounts)> {
+    match symbol.kind.as_str() {
+        "File" => Some(|counts| counts.file += 1),
+        "Section" => Some(|counts| counts.section += 1),
+        _ if symbol
+            .name
+            .value()
+            .is_some_and(|name| is_mapping_symbol_name(name)) =>
+        {
+            Some(|counts| counts.mapping += 1)
+        }
+        _ => None,
+    }
+}
+
+fn split(rows: &[DiffSymbol]) -> Side {
+    let mut excluded = BookkeepingCounts::default();
+    let mut named = Vec::new();
+    let mut nameless = Vec::new();
+    for row in rows {
+        if let Some(count) = bookkeeping(row) {
+            count(&mut excluded);
+            continue;
+        }
+        match row.name.value() {
+            Some(name) => named.push((name.clone(), row.clone())),
+            None => nameless.push(row.clone()),
+        }
+    }
+    Side {
+        entries: fold_fragments(named),
+        nameless,
+        excluded,
+        raw_total: rows.len(),
+    }
+}
+
+/// Fold each fragment into its parent on the same side, when exactly one non-fragment symbol of the same
+/// kind carries the parent's name (before any rename). A fragment with no such parent stays a row of its own.
+fn fold_fragments(named: Vec<(String, DiffSymbol)>) -> Vec<Entry> {
+    let mut parents: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (index, (name, symbol)) in named.iter().enumerate() {
+        let reading = read_suffixes(name);
+        if reading.class != SuffixClass::Fragment {
+            parents
+                .entry((reading.pre_rename.to_owned(), symbol.kind.clone()))
+                .or_default()
+                .push(index);
+        }
+    }
+    let mut folded_into: Vec<Option<usize>> = vec![None; named.len()];
+    for (index, (name, symbol)) in named.iter().enumerate() {
+        let reading = read_suffixes(name);
+        if reading.class != SuffixClass::Fragment {
+            continue;
+        }
+        if let Some([parent]) = parents
+            .get(&(reading.stem.to_owned(), symbol.kind.clone()))
+            .map(Vec::as_slice)
+        {
+            folded_into[index] = Some(*parent);
+        }
+    }
+    let mut entries: Vec<Option<Entry>> = named
+        .iter()
+        .map(|(name, symbol)| {
+            Some(Entry {
+                symbol: symbol.clone(),
+                name: name.clone(),
+                fragments: Vec::new(),
+            })
+        })
+        .collect();
+    for (index, parent) in folded_into.iter().enumerate() {
+        let Some(parent) = *parent else { continue };
+        let fragment = entries[index].take().expect("a fragment is folded once");
+        let target = entries[parent]
+            .as_mut()
+            .expect("a parent is never a fragment");
+        target.symbol.size = match (target.symbol.size.value(), fragment.symbol.size.value()) {
+            (Some(a), Some(b)) => Fact::known(a.saturating_add(*b)),
+            _ => Fact::unknown("the function or one of its fragments records no size"),
+        };
+        target.fragments.push(fragment.name);
+    }
+    entries
+        .into_iter()
+        .flatten()
+        .map(|mut entry| {
+            entry.fragments.sort();
+            entry
+        })
+        .collect()
+}
+
+fn count_by<K: Ord>(entries: &[Entry], key: impl Fn(&Entry) -> K) -> BTreeMap<K, usize> {
+    let mut counts = BTreeMap::new();
+    for entry in entries {
+        *counts.entry(key(entry)).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn exact_key(entry: &Entry) -> (String, String, String) {
+    (
+        entry.name.clone(),
+        entry.symbol.kind.clone(),
+        entry.symbol.binding.clone(),
+    )
+}
+
+fn name_key(entry: &Entry) -> (String, String) {
+    (entry.name.clone(), entry.symbol.kind.clone())
+}
+
+fn rename_key(entry: &Entry) -> (String, String) {
+    (
+        entry.reading().pre_rename.to_owned(),
+        entry.symbol.kind.clone(),
+    )
+}
+
+/// Compare the symbols of two builds. Returns the changed rows, how many pairs were identical, and the
+/// accounting of what was compared.
+pub(super) fn diff_symbols(
+    base: &[DiffSymbol],
+    target: &[DiffSymbol],
+) -> (Vec<SymbolChange>, usize, SymbolComparison) {
+    let base = split(base);
+    let target = split(target);
+    let mut comparison = SymbolComparison {
+        raw_total_base: base.raw_total,
+        raw_total_target: target.raw_total,
+        excluded_base: base.excluded,
+        excluded_target: target.excluded,
+        ..SymbolComparison::default()
+    };
+    let mut rows = Vec::new();
+    let mut unchanged = 0_usize;
+    let mut pairs: Vec<(usize, usize, SymbolPairing)> = Vec::new();
+    let mut base_open = vec![true; base.entries.len()];
+    let mut target_open = vec![true; target.entries.len()];
+    let mut base_ambiguous = vec![false; base.entries.len()];
+    let mut target_ambiguous = vec![false; target.entries.len()];
+
+    // Round 1: (name, kind, binding). A repeated key is ambiguous and goes no further.
+    let base_exact = count_by(&base.entries, exact_key);
+    let target_exact = count_by(&target.entries, exact_key);
+    let target_at: BTreeMap<(String, String, String), usize> = target
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(t, entry)| (exact_key(entry), t))
+        .collect();
+    for (b, entry) in base.entries.iter().enumerate() {
+        let key = exact_key(entry);
+        let in_base = base_exact[&key];
+        let in_target = target_exact.get(&key).copied().unwrap_or(0);
+        if in_base == 1 && in_target == 1 {
+            let t = target_at[&key];
+            pairs.push((b, t, SymbolPairing::Exact));
+            base_open[b] = false;
+            target_open[t] = false;
+        } else if in_base > 1 || in_target > 1 {
+            base_ambiguous[b] = true;
+            base_open[b] = false;
+        }
+    }
+    for (t, entry) in target.entries.iter().enumerate() {
+        // A key repeated on either side leaves every row of it ambiguous.
+        let key = exact_key(entry);
+        let repeats = target_exact[&key] > 1 || base_exact.get(&key).copied().unwrap_or(0) > 1;
+        if target_open[t] && repeats {
+            target_ambiguous[t] = true;
+            target_open[t] = false;
+        }
+    }
+
+    // Round 2: (name, kind), unique on both whole sets; the binding differs, or round 1 would have paired it.
+    let binding_ambiguity = pair_round(
+        &base.entries,
+        &target.entries,
+        &mut base_open,
+        &mut target_open,
+        name_key,
+        |_, _| true,
+        SymbolPairing::Exact,
+        &mut pairs,
+    );
+    for b in binding_ambiguity.0 {
+        base_ambiguous[b] = true;
+        base_open[b] = false;
+    }
+    for t in binding_ambiguity.1 {
+        target_ambiguous[t] = true;
+        target_open[t] = false;
+    }
+
+    // Round 3: the name before `.lto_priv.N`, unique on both whole sets, at least one side renamed.
+    let rename_ambiguity = pair_round(
+        &base.entries,
+        &target.entries,
+        &mut base_open,
+        &mut target_open,
+        rename_key,
+        |b, t| b.reading().renamed || t.reading().renamed,
+        SymbolPairing::Renamed,
+        &mut pairs,
+    );
+    for b in rename_ambiguity.0 {
+        base_ambiguous[b] = true;
+        base_open[b] = false;
+    }
+    for t in rename_ambiguity.1 {
+        target_ambiguous[t] = true;
+        target_open[t] = false;
+    }
+
+    // Review of D10a-1: ambiguity is symmetric. A row left open whose (name, kind) or pre-rename name is held by
+    // an ambiguous row on the other side may be that row's counterpart, so "added" or "removed" would claim more
+    // than the evidence does. It is ambiguous too.
+    let ambiguous_keys = |entries: &[Entry], ambiguous: &[bool]| {
+        let mut keys = std::collections::BTreeSet::new();
+        for (entry, flagged) in entries.iter().zip(ambiguous) {
+            if *flagged {
+                keys.insert(name_key(entry));
+                keys.insert(rename_key(entry));
+            }
+        }
+        keys
+    };
+    let base_keys = ambiguous_keys(&base.entries, &base_ambiguous);
+    let target_keys = ambiguous_keys(&target.entries, &target_ambiguous);
+    for (b, entry) in base.entries.iter().enumerate() {
+        if base_open[b]
+            && (target_keys.contains(&name_key(entry)) || target_keys.contains(&rename_key(entry)))
+        {
+            base_ambiguous[b] = true;
+            base_open[b] = false;
+        }
+    }
+    for (t, entry) in target.entries.iter().enumerate() {
+        if target_open[t]
+            && (base_keys.contains(&name_key(entry)) || base_keys.contains(&rename_key(entry)))
+        {
+            target_ambiguous[t] = true;
+            target_open[t] = false;
+        }
+    }
+
+    for (b, t, round) in pairs {
+        let row = pair(&base.entries[b], &target.entries[t], round);
+        match row.pairing {
+            Some(SymbolPairing::Renamed) => comparison.renamed += 1,
+            _ => comparison.exact += 1,
+        }
+        if !row.base_fragments.is_empty() || !row.target_fragments.is_empty() {
+            comparison.with_fragments += 1;
+        }
+        match row.binding_change {
+            BindingChange::Localized => comparison.localized += 1,
+            BindingChange::Globalized => comparison.globalized += 1,
+            BindingChange::None => {}
+        }
+        if row.differing_fields.is_empty() && row.indeterminate_fields.is_empty() {
+            unchanged += 1;
+        } else {
+            rows.push(row);
+        }
+    }
+
+    for (b, entry) in base.entries.iter().enumerate() {
+        if base_open[b] || base_ambiguous[b] {
+            let row = unpaired(ChangeKind::Removed, entry, base_ambiguous[b]);
+            if row.pairing == Some(SymbolPairing::Clone) {
+                comparison.clone += 1;
+            }
+            rows.push(row);
+        }
+    }
+    for (t, entry) in target.entries.iter().enumerate() {
+        if target_open[t] || target_ambiguous[t] {
+            let row = unpaired(ChangeKind::Added, entry, target_ambiguous[t]);
+            if row.pairing == Some(SymbolPairing::Clone) {
+                comparison.clone += 1;
+            }
+            rows.push(row);
+        }
+    }
+    for symbol in &base.nameless {
+        rows.push(unnamed(ChangeKind::Removed, symbol));
+    }
+    for symbol in &target.nameless {
+        rows.push(unnamed(ChangeKind::Added, symbol));
+    }
+
+    sort_symbols(&mut rows);
+    (rows, unchanged, comparison)
+}
+
+/// Pair the still-open rows whose `key` is unique on each side's whole comparable set and still open on both.
+/// Returns the open rows whose key the other side also has open but which could not be paired because the key
+/// repeats: those are ambiguous, not added or removed.
+#[allow(clippy::too_many_arguments)]
+fn pair_round<K: Ord + Clone>(
+    base: &[Entry],
+    target: &[Entry],
+    base_open: &mut [bool],
+    target_open: &mut [bool],
+    key: impl Fn(&Entry) -> K,
+    admit: impl Fn(&Entry, &Entry) -> bool,
+    round: SymbolPairing,
+    pairs: &mut Vec<(usize, usize, SymbolPairing)>,
+) -> (Vec<usize>, Vec<usize>) {
+    let base_counts = count_by(base, &key);
+    let target_counts = count_by(target, &key);
+    let mut open_target: BTreeMap<K, Vec<usize>> = BTreeMap::new();
+    for (t, entry) in target.iter().enumerate() {
+        if target_open[t] {
+            open_target.entry(key(entry)).or_default().push(t);
+        }
+    }
+    let mut ambiguous_base = Vec::new();
+    let mut ambiguous_target = Vec::new();
+    for (b, entry) in base.iter().enumerate() {
+        if !base_open[b] {
+            continue;
+        }
+        let k = key(entry);
+        let Some(candidates) = open_target.get(&k) else {
+            continue;
+        };
+        let unique = base_counts[&k] == 1 && target_counts[&k] == 1 && candidates.len() == 1;
+        if unique {
+            let t = candidates[0];
+            if target_open[t] && admit(entry, &target[t]) {
+                pairs.push((b, t, round));
+                base_open[b] = false;
+                target_open[t] = false;
+            }
+        } else if candidates.iter().any(|&t| admit(entry, &target[t])) {
+            ambiguous_base.push(b);
+            ambiguous_target.extend(candidates.iter().copied().filter(|&t| target_open[t]));
+        }
+    }
+    ambiguous_target.sort_unstable();
+    ambiguous_target.dedup();
+    (ambiguous_base, ambiguous_target)
+}
+
+fn binding_change(base: &str, target: &str) -> BindingChange {
+    let exported = |binding: &str| binding == "Global" || binding == "Weak";
+    match (base, target) {
+        (from, "Local") if exported(from) => BindingChange::Localized,
+        ("Local", to) if exported(to) => BindingChange::Globalized,
+        _ => BindingChange::None,
+    }
+}
+
+fn pair(base: &Entry, target: &Entry, round: SymbolPairing) -> SymbolChange {
+    let (from, to) = (&base.symbol, &target.symbol);
+    let mut differing = Vec::new();
+    let mut indeterminate = Vec::new();
+    if base.name != target.name {
+        differing.push("name".to_owned());
+    }
+    if from.binding != to.binding {
+        differing.push("binding".to_owned());
+    }
+    compare_values(
+        "address",
+        from.address,
+        to.address,
+        &mut differing,
+        &mut indeterminate,
+    );
+    compare_values(
+        "size",
+        from.size.value().copied(),
+        to.size.value().copied(),
+        &mut differing,
+        &mut indeterminate,
+    );
+    if from.section_ref != to.section_ref {
+        differing.push("section".to_owned());
+    }
+    let with_fragments = !base.fragments.is_empty() || !target.fragments.is_empty();
+    let pairing = match round {
+        SymbolPairing::Renamed => SymbolPairing::Renamed,
+        _ if with_fragments => SymbolPairing::WithFragments,
+        other => other,
+    };
+    let name = match round {
+        SymbolPairing::Renamed => base.reading().pre_rename.to_owned(),
+        _ => base.name.clone(),
+    };
+    SymbolChange {
+        change: ChangeKind::Changed,
+        name,
+        name_known: true,
+        ambiguous: false,
+        kind: from.kind.clone(),
+        binding: to.binding.clone(),
+        base: Some(from.clone()),
+        target: Some(to.clone()),
+        size: match (from.size.value(), to.size.value()) {
+            (Some(a), Some(b)) => ByteChange::between(Some(*a), Some(*b), Comparability::Exact),
+            (a, b) => ByteChange::unknown(
+                a.copied(),
+                b.copied(),
+                "at least one side records no size for this symbol",
+            ),
+        },
+        differing_fields: differing,
+        indeterminate_fields: indeterminate,
+        pairing: Some(pairing),
+        binding_change: binding_change(&from.binding, &to.binding),
+        base_name: Some(base.name.clone()),
+        target_name: Some(target.name.clone()),
+        clone_of: None,
+        base_fragments: base.fragments.clone(),
+        target_fragments: target.fragments.clone(),
+    }
+}
+
+fn unpaired(change: ChangeKind, entry: &Entry, ambiguous: bool) -> SymbolChange {
+    let symbol = &entry.symbol;
+    let bytes = symbol.size.value().copied();
+    let reading = entry.reading();
+    let clone_of = (reading.class == SuffixClass::Clone).then(|| reading.stem.to_owned());
+    let (base_fragments, target_fragments) = match change {
+        ChangeKind::Removed => (entry.fragments.clone(), Vec::new()),
+        _ => (Vec::new(), entry.fragments.clone()),
+    };
+    SymbolChange {
+        change,
+        name: entry.name.clone(),
+        name_known: true,
+        ambiguous,
+        kind: symbol.kind.clone(),
+        binding: symbol.binding.clone(),
+        base: (change == ChangeKind::Removed).then(|| symbol.clone()),
+        target: (change == ChangeKind::Added).then(|| symbol.clone()),
+        size: match change {
+            ChangeKind::Removed => ByteChange::removed(bytes),
+            _ => ByteChange::added(bytes),
+        },
+        differing_fields: Vec::new(),
+        indeterminate_fields: Vec::new(),
+        pairing: clone_of.as_ref().map(|_| SymbolPairing::Clone),
+        binding_change: BindingChange::None,
+        base_name: (change == ChangeKind::Removed).then(|| entry.name.clone()),
+        target_name: (change == ChangeKind::Added).then(|| entry.name.clone()),
+        clone_of,
+        base_fragments,
+        target_fragments,
+    }
+}
+
+/// A row with no name cannot be matched at all: it is reported unpaired and ambiguous, as before.
+fn unnamed(change: ChangeKind, symbol: &DiffSymbol) -> SymbolChange {
+    let bytes = symbol.size.value().copied();
+    SymbolChange {
+        change,
+        name: format!("unnamed symbol {}", symbol.ordinal),
+        name_known: false,
+        ambiguous: true,
+        kind: symbol.kind.clone(),
+        binding: symbol.binding.clone(),
+        base: (change == ChangeKind::Removed).then(|| symbol.clone()),
+        target: (change == ChangeKind::Added).then(|| symbol.clone()),
+        size: match change {
+            ChangeKind::Removed => ByteChange::removed(bytes),
+            _ => ByteChange::added(bytes),
+        },
+        differing_fields: Vec::new(),
+        indeterminate_fields: Vec::new(),
+        pairing: None,
+        binding_change: BindingChange::None,
+        base_name: None,
+        target_name: None,
+        clone_of: None,
+        base_fragments: Vec::new(),
+        target_fragments: Vec::new(),
+    }
+}
+
+fn ordinal(symbol: &Option<DiffSymbol>) -> i64 {
+    symbol.as_ref().map_or(i64::MIN, |row| row.ordinal)
+}
+
+fn sort_symbols(rows: &mut [SymbolChange]) {
+    rows.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| a.kind.cmp(&b.kind))
+            .then_with(|| a.binding.cmp(&b.binding))
+            .then_with(|| a.change.cmp(&b.change))
+            .then_with(|| ordinal(&a.base).cmp(&ordinal(&b.base)))
+            .then_with(|| ordinal(&a.target).cmp(&ordinal(&b.target)))
+    });
+}
+
+#[cfg(test)]
+mod tests;

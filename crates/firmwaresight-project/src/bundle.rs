@@ -971,7 +971,9 @@ fn observe(
             exact_tag: request.git.facts.exact_tag.value().cloned(),
             dirty: request.git.facts.dirty.value().copied(),
         },
-        schema_majors: SchemaMajors::CURRENT,
+        schema_majors: SchemaMajors::for_release(
+            request.comparison.map(|_| SchemaMajors::CURRENT.diff),
+        ),
         fwsight_version: request.fwsight_version.to_owned(),
     }
     .validated()?;
@@ -2025,10 +2027,16 @@ pub fn verify_bundle(root: &Path) -> Result<BundleVerification, BundleError> {
     check_document_contract(ANALYSIS_DOC_NAME, &analysis)?;
     check_document_contract(GATE_RESULTS_DOC_NAME, &gate)?;
     check_document_contract(ACCEPTED_REVIEWS_DOC_NAME, &reviews)?;
-    if names.contains(&DIFF_DOC_NAME) {
+    // The diff major the release id recorded is the one the bundle's own `diff.json` declares (ADR-0043 D6).
+    let diff_major = if names.contains(&DIFF_DOC_NAME) {
         let diff = read_json(root, DIFF_DOC_NAME)?;
         check_document_contract(DIFF_DOC_NAME, &diff)?;
-    }
+        diff.get("schemaVersion")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|major| u32::try_from(major).ok())
+    } else {
+        None
+    };
     let report_html = read_text(root, REPORT_DOC_NAME)?;
     if report_html.contains("<script")
         || report_html.contains("http://")
@@ -2063,7 +2071,14 @@ pub fn verify_bundle(root: &Path) -> Result<BundleVerification, BundleError> {
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| fail("`release-manifest.json` carries no release id".to_owned()))?;
     let reviews_bytes = read_bytes(root, ACCEPTED_REVIEWS_DOC_NAME)?;
-    let rebuilt = model_from_documents(&manifest, &analysis, &reviews, &indexed, &reviews_bytes)?;
+    let rebuilt = model_from_documents(
+        &manifest,
+        &analysis,
+        &reviews,
+        &indexed,
+        &reviews_bytes,
+        diff_major,
+    )?;
     // The Gate document's own disclosure, read against the manifest beside it: the pair, the identity's
     // ordering, the set of bytes both documents describe, and the run this bundle gates. It runs *after*
     // `model_from_documents` on purpose: the manifest-side checks above name a broken disclosure more
@@ -2267,9 +2282,16 @@ fn check_schema_identity(value: &serde_json::Value, name: &str) -> Result<(), Bu
         .get(key)
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| fail(format!("`{name}` carries no `{key}`")))?;
-    if version != 1 {
+    // `diff.json` is read under major 2 (ADR-0043 D6) and, for bundles written before it, the frozen major 1.
+    let readable: &[u64] = if name == DIFF_DOC_NAME { &[1, 2] } else { &[1] };
+    if !readable.contains(&version) {
+        let majors = readable
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(" or ");
         return Err(fail(format!(
-            "`{name}` is major {version}, and this build reads major 1"
+            "`{name}` is major {version}, and this build reads major {majors}"
         )));
     }
     Ok(())
@@ -2604,6 +2626,7 @@ fn model_from_documents(
     reviews: &serde_json::Value,
     indexed: &[ManifestEntry],
     reviews_bytes: &[u8],
+    diff_major: Option<u32>,
 ) -> Result<ReleaseModel, BundleError> {
     let field = |pointer: &str| {
         manifest
@@ -2762,7 +2785,7 @@ fn model_from_documents(
                 .pointer("/build/git_dirty")
                 .and_then(serde_json::Value::as_bool),
         },
-        schema_majors: SchemaMajors::CURRENT,
+        schema_majors: SchemaMajors::for_release(diff_major),
         fwsight_version: required("/generated_by/version")?,
     };
     model.validated().map_err(BundleError::Release)

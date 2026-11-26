@@ -1,0 +1,159 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ROM              0x08000000         0x00010000         xr
+RAM              0x20000000         0x00004000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD anchor.o
+LOAD control.o
+LOAD tmp\ccH9ogwg.ltrans0.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans1.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans2.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans3.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans4.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans5.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans6.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans7.ltrans.o
+LOAD tmp\ccH9ogwg.ltrans8.ltrans.o
+LOAD telemetry.o
+
+.text           0x08000000      0x15c
+ *(.text*)
+ .text          0x08000000        0x0 anchor.o
+ .text.startup.main
+                0x08000000       0x44 anchor.o
+                0x08000000                main
+ .text          0x08000044        0x0 tmp\ccH9ogwg.ltrans0.ltrans.o
+ .text.gain_of.isra.0
+                0x08000044       0x18 tmp\ccH9ogwg.ltrans0.ltrans.o
+                0x08000044                gain_of.isra.0
+ .text          0x0800005c        0x0 tmp\ccH9ogwg.ltrans1.ltrans.o
+ .text.shaped.constprop.0
+                0x0800005c        0x8 tmp\ccH9ogwg.ltrans1.ltrans.o
+                0x0800005c                shaped.constprop.0
+ .text          0x08000064        0x0 tmp\ccH9ogwg.ltrans2.ltrans.o
+ .text          0x08000064        0x0 tmp\ccH9ogwg.ltrans3.ltrans.o
+ .text.telemetry_flush
+                0x08000064       0x48 tmp\ccH9ogwg.ltrans3.ltrans.o
+                0x08000064                telemetry_flush
+ .text          0x080000ac        0x0 tmp\ccH9ogwg.ltrans4.ltrans.o
+ .text.scale    0x080000ac        0x8 tmp\ccH9ogwg.ltrans4.ltrans.o
+                0x080000ac                scale
+ .text          0x080000b4        0x0 tmp\ccH9ogwg.ltrans5.ltrans.o
+ .text.control_step
+                0x080000b4       0x30 tmp\ccH9ogwg.ltrans5.ltrans.o
+                0x080000b4                control_step
+ .text          0x080000e4        0x0 tmp\ccH9ogwg.ltrans6.ltrans.o
+ .text.trip_resolve.part.0.lto_priv.0
+                0x080000e4       0x64 tmp\ccH9ogwg.ltrans6.ltrans.o
+                0x080000e4                trip_resolve.part.0.lto_priv.0
+ .text          0x08000148        0x0 tmp\ccH9ogwg.ltrans7.ltrans.o
+ .text          0x08000148        0x0 tmp\ccH9ogwg.ltrans8.ltrans.o
+ .text.scale.lto_priv.0
+                0x08000148       0x14 tmp\ccH9ogwg.ltrans8.ltrans.o
+                0x08000148                scale.lto_priv.0
+
+.glue_7         0x0800015c        0x0
+ .glue_7        0x0800015c        0x0 linker stubs
+
+.glue_7t        0x0800015c        0x0
+ .glue_7t       0x0800015c        0x0 linker stubs
+
+.vfp11_veneer   0x0800015c        0x0
+ .vfp11_veneer  0x0800015c        0x0 linker stubs
+
+.v4_bx          0x0800015c        0x0
+ .v4_bx         0x0800015c        0x0 linker stubs
+
+.iplt           0x0800015c        0x0
+ .iplt          0x0800015c        0x0 anchor.o
+
+.rodata         0x0800015c       0x4c
+ *(.rodata*)
+ .rodata        0x0800015c        0xc anchor.o
+ .rodata.filter_table
+                0x08000168       0x40 tmp\ccH9ogwg.ltrans7.ltrans.o
+                0x08000168                filter_table
+
+.rel.dyn        0x080001a8        0x0
+ .rel.iplt      0x080001a8        0x0 anchor.o
+
+.data           0x20000000        0x4 load address 0x080001a8
+ *(.data*)
+ .data          0x20000000        0x0 anchor.o
+ .data.boot_flags
+                0x20000000        0x4 anchor.o
+                0x20000000                boot_flags
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans0.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans1.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans2.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans3.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans4.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans5.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans6.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans7.ltrans.o
+ .data          0x20000004        0x0 tmp\ccH9ogwg.ltrans8.ltrans.o
+
+.igot.plt       0x20000004        0x0 load address 0x080001ac
+ .igot.plt      0x20000004        0x0 anchor.o
+
+.bss            0x20000008       0xc0 load address 0x080001b0
+ *(.bss*)
+ .bss           0x20000008        0x0 anchor.o
+ .bss           0x20000008        0x0 tmp\ccH9ogwg.ltrans0.ltrans.o
+ .bss           0x20000008        0x0 tmp\ccH9ogwg.ltrans1.ltrans.o
+ .bss           0x20000008        0x0 tmp\ccH9ogwg.ltrans2.ltrans.o
+ .bss.frames.lto_priv.0
+                0x20000008       0xc0 tmp\ccH9ogwg.ltrans2.ltrans.o
+                0x20000008                frames.lto_priv.0
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans3.ltrans.o
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans4.ltrans.o
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans5.ltrans.o
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans6.ltrans.o
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans7.ltrans.o
+ .bss           0x200000c8        0x0 tmp\ccH9ogwg.ltrans8.ltrans.o
+ *(COMMON)
+OUTPUT(../firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.comment        0x00000000       0x46
+ .comment       0x00000000       0x46 anchor.o
+                                 0x47 (size before relaxing)
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans0.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans1.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans2.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans3.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans4.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans5.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans6.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans7.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccH9ogwg.ltrans8.ltrans.o
+
+.ARM.attributes
+                0x00000000       0x2e
+ .ARM.attributes
+                0x00000000       0x2e anchor.o
+ .ARM.attributes
+                0x0000002e       0x2c tmp\ccH9ogwg.ltrans0.ltrans.o
+ .ARM.attributes
+                0x0000005a       0x2c tmp\ccH9ogwg.ltrans1.ltrans.o
+ .ARM.attributes
+                0x00000086       0x2c tmp\ccH9ogwg.ltrans2.ltrans.o
+ .ARM.attributes
+                0x000000b2       0x2c tmp\ccH9ogwg.ltrans3.ltrans.o
+ .ARM.attributes
+                0x000000de       0x2c tmp\ccH9ogwg.ltrans4.ltrans.o
+ .ARM.attributes
+                0x0000010a       0x2c tmp\ccH9ogwg.ltrans5.ltrans.o
+ .ARM.attributes
+                0x00000136       0x2c tmp\ccH9ogwg.ltrans6.ltrans.o
+ .ARM.attributes
+                0x00000162       0x2c tmp\ccH9ogwg.ltrans7.ltrans.o
+ .ARM.attributes
+                0x0000018e       0x2c tmp\ccH9ogwg.ltrans8.ltrans.o

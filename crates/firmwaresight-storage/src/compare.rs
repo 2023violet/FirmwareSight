@@ -306,6 +306,9 @@ impl Database {
             sections: self.read_diff_sections(&build_id)?,
             symbols: self.read_diff_symbols(&build_id)?,
             attribution,
+            // Storage keeps per-region totals (migration 0009), not the section intervals a span is derived
+            // from (ADR-0043 D5): the side carries no regions, and the reports say why.
+            regions: None,
         })
     }
 

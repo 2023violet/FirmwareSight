@@ -13,6 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
+use firmwaresight_core::domain::diff::REGIONS_NOT_STORED_REASON;
 use firmwaresight_core::domain::diff::{ChangeKind, Contributor};
 use firmwaresight_core::domain::gate::{EffectiveSeverity, GateStateCounts};
 use firmwaresight_core::domain::identity::{ArtifactKind, Sha256};
@@ -24,9 +25,9 @@ use firmwaresight_core::domain::release::{
 };
 use firmwaresight_report::analysis::{AnalysisDocumentDto, PortableArtifactDto, SnapshotDto};
 use firmwaresight_report::diff::{
-    ByteChangeDto, ChangeCountsDto, DIFF_SCHEMA_ID, DiffArtifactDto, DiffResultDto, DiffSideDto,
-    DiffSideMemoryDto, DiffWarningDto, MemoryDiffDto, ObjectChangesDto, SideBudgetDto,
-    SideEvidenceDto, UnchangedCountsDto,
+    ByteChangeDto, ChangeCountsDto, DIFF_SCHEMA_ID, DIFF_SCHEMA_VERSION, DiffArtifactDto,
+    DiffResultDto, DiffSideDto, DiffSideMemoryDto, DiffWarningDto, MemoryDiffDto, ObjectChangesDto,
+    SideBudgetDto, SideEvidenceDto, UnchangedCountsDto,
 };
 use firmwaresight_report::dto::{
     BudgetDto, CapabilitiesDto, ContributionDto, EvidenceDto, MemoryDto,
@@ -272,6 +273,8 @@ fn side(snapshot: &str, name: &str, sha: &str, bytes: u64) -> DiffSideDto {
                 layout_source: "map+elf-load".to_owned(),
                 weakest_evidence_basis: None,
             },
+            regions: None,
+            regions_unknown_reason: Some(REGIONS_NOT_STORED_REASON),
         },
     }
 }
@@ -279,7 +282,7 @@ fn side(snapshot: &str, name: &str, sha: &str, bytes: u64) -> DiffSideDto {
 fn diff() -> DiffResultDto {
     DiffResultDto {
         schema: DIFF_SCHEMA_ID,
-        schema_version: 1,
+        schema_version: DIFF_SCHEMA_VERSION,
         base: side("snap-0000", "firmware-old.elf", MAP_HEX, 140_000),
         target: side("snap-0001", "firmware.elf", ELF_HEX, 148_240),
         memory: MemoryDiffDto {
@@ -313,6 +316,8 @@ fn diff() -> DiffResultDto {
             sections: 9,
             symbols: 400,
         },
+        symbol_comparison: Default::default(),
+        lto: Default::default(),
         section_changes: Vec::new(),
         symbol_changes: Vec::new(),
         object_changes: ObjectChangesDto {
@@ -724,7 +729,10 @@ fn the_integrity_model_states_the_rule_the_writer_follows() {
     );
     assert_eq!(manifest.extensions.gate_schema_version, 1);
     assert_eq!(manifest.extensions.accepted_reviews_schema_version, 1);
-    assert_eq!(manifest.extensions.diff_schema_version, Some(1));
+    assert_eq!(
+        manifest.extensions.diff_schema_version,
+        Some(DIFF_SCHEMA_VERSION)
+    );
 }
 
 #[test]

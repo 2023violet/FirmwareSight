@@ -21,8 +21,10 @@ use crate::schema_check::{self, Failure};
 
 /// The portable `analysis:1` contract (§14).
 pub const ANALYSIS: &str = include_str!("../../../schemas/analysis.schema.json");
-/// The portable `diff:1` contract (§16).
+/// The portable `diff:2` contract (§16, ADR-0043 D6): what this build writes.
 pub const DIFF: &str = include_str!("../../../schemas/diff.schema.json");
+/// The frozen `diff:1` contract. Release bundles written before ADR-0043 carry it, and they must keep verifying.
+pub const DIFF_V1: &str = include_str!("../../../schemas/diff-v1.schema.json");
 /// The portable `gate-results:1` contract (§17).
 pub const GATE_RESULTS: &str = include_str!("../../../schemas/gate-results.schema.json");
 /// The portable `accepted-reviews:1` contract (§18).
@@ -64,7 +66,14 @@ pub fn parse(text: &str) -> Value {
 /// Returns the subset checker's failures, each with the JSON pointer it was found at, when the document does
 /// not satisfy its contract. An empty list means it does.
 pub fn validate(name: &str, document: &Value) -> Result<Vec<Failure>, String> {
-    let schema = for_document(name).ok_or_else(|| format!("`{name}` has no portable contract"))?;
+    let mut schema =
+        for_document(name).ok_or_else(|| format!("`{name}` has no portable contract"))?;
+    // A `diff.json` names its own major; a major 1 document is checked against the contract it was written under.
+    if name == firmwaresight_core::domain::release::DIFF_DOC_NAME
+        && document.get("schemaVersion").and_then(Value::as_u64) == Some(1)
+    {
+        schema = DIFF_V1;
+    }
     let schema = parse(schema);
     Ok(schema_check::validate(&schema, document))
 }
@@ -87,6 +96,7 @@ mod tests {
         for (file, embedded) in [
             ("analysis.schema.json", ANALYSIS),
             ("diff.schema.json", DIFF),
+            ("diff-v1.schema.json", DIFF_V1),
             ("gate-results.schema.json", GATE_RESULTS),
             ("accepted-reviews.schema.json", ACCEPTED_REVIEWS),
             ("release-manifest.schema.json", RELEASE_MANIFEST),
@@ -104,19 +114,21 @@ mod tests {
 
     #[test]
     fn every_embedded_contract_parses_and_declares_its_identity() {
-        for (name, text) in [
-            ("analysis", ANALYSIS),
-            ("diff", DIFF),
-            ("gate-results", GATE_RESULTS),
-            ("accepted-reviews", ACCEPTED_REVIEWS),
-            ("release-manifest", RELEASE_MANIFEST),
+        for (name, text, major) in [
+            ("analysis", ANALYSIS, 1),
+            ("diff", DIFF, 2),
+            ("diff", DIFF_V1, 1),
+            ("gate-results", GATE_RESULTS, 1),
+            ("accepted-reviews", ACCEPTED_REVIEWS, 1),
+            ("release-manifest", RELEASE_MANIFEST, 1),
         ] {
             let schema = parse(text);
             let urn = schema["$id"]
                 .as_str()
                 .unwrap_or_else(|| panic!("{name} carries no $id"));
-            assert!(
-                urn.starts_with("urn:firmwaresight:schema:") && urn.ends_with(":1"),
+            assert_eq!(
+                urn,
+                format!("urn:firmwaresight:schema:{name}:{major}"),
                 "{name} identifies itself as {urn}"
             );
             assert!(
