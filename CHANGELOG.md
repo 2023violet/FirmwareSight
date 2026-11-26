@@ -18,6 +18,7 @@ last_updated: "2026-09-28"
   - GNU ld's LTO partitions (`ccXXXXXX.ltrans0.ltrans.o`) fold into one "LTO partitions" row. A build without LTO compared with one that uses it shows one group delta, not every source object removed and every partition added.
   - A build with LTO evidence says so, with the fact that a per-function delta then includes inlining.
   - Each memory region shows its span beside its section sum, so the RAM figure the linker prints (`--print-memory-usage`) and the one FirmwareSight counts can be reconciled: the difference is the alignment gaps, listed with their addresses.
+- **The desktop shows the same facts (D10a-2).** Compare gains a "Link-time optimization" block (each build's evidence, what a per-function delta then means, the bytes that moved between functions), a line on bookkeeping symbols and pairing under "What moved", a Pairing column in the symbol table with renames, clones and fragments noted, and the LTO partition group with the libraries absorbed into it in the object table. Analyze's region table gains a Span column with the gaps. The HTML and Markdown comparison reports carry the same lines, and the analysis Markdown carries each region's span.
 - **diff JSON is schema major 2** (`urn:firmwaresight:schema:diff:2`): symbol counts and rows follow the rules above, with new `symbolComparison`, `lto`, per-row pairing fields and per-side region spans. Release bundles written by earlier versions (`diff:1`) still verify.
 
 ## 0.9.0 — 2026-11-10 (public release)

@@ -938,6 +938,22 @@ pub struct SymbolChange {
     pub target_fragments: Vec<String>,
 }
 
+impl SymbolChange {
+    /// The distinct fragments folded into this row on either side: one definition for every surface.
+    #[must_use]
+    pub fn fragment_names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .base_fragments
+            .iter()
+            .chain(&self.target_fragments)
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+}
+
 /// How a symbol row was paired (ADR-0043 D2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SymbolPairing {

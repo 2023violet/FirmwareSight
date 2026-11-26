@@ -2,4 +2,17 @@
 import type { ByteDeltaDto } from "./ByteDeltaDto";
 import type { SymbolSideDto } from "./SymbolSideDto";
 
-export type SymbolChangeRowDto = { changeKind: string, name: string, kind: string, binding: string, ambiguous: boolean, size: ByteDeltaDto, base: SymbolSideDto | null, target: SymbolSideDto | null, differingFields: Array<string>, indeterminateFields: Array<string>, };
+export type SymbolChangeRowDto = { changeKind: string, name: string, kind: string, binding: string, ambiguous: boolean, size: ByteDeltaDto, base: SymbolSideDto | null, target: SymbolSideDto | null, differingFields: Array<string>, indeterminateFields: Array<string>, 
+/**
+ * `exact`, `renamed`, `clone` or `withFragments` (ADR-0043 D2, Derived); `None` for an ordinary unpaired
+ * row.
+ */
+pairing: string | null, 
+/**
+ * `none`, `localized` or `globalized`.
+ */
+bindingChange: string, baseName: string | null, targetName: string | null, cloneOf: string | null, baseFragments: Array<string>, targetFragments: Array<string>, 
+/**
+ * The distinct fragments of both sides (`SymbolChange::fragment_names`).
+ */
+fragmentNames: Array<string>, };

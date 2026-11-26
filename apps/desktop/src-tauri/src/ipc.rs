@@ -179,6 +179,22 @@ pub struct MemoryRegionDto {
     pub address_kind: String,
     pub sections: Vec<RegionSectionDto>,
     pub reasons: Vec<String>,
+    /// From the start of the first charged section to the end of the last, as `--print-memory-usage`
+    /// counts (ADR-0043 D5, Derived). `None` when the occupancy is not exact or nothing is charged.
+    pub span_bytes: Option<String>,
+    pub span_start: Option<String>,
+    pub span_end: Option<String>,
+    /// Holes between charged sections, and their total as Core computed it (`span_bytes - used_bytes`).
+    pub gaps: Vec<RegionGapDto>,
+    pub gap_bytes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RegionGapDto {
+    pub address: String,
+    pub bytes: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -641,6 +657,9 @@ pub struct ObjectAttributionDto {
     pub top_objects: Vec<ContributorDto>,
     pub added_objects: Vec<ContributorDto>,
     pub top_libraries: Vec<ContributorDto>,
+    /// Library archives whose members went into the other build's LTO partitions (ADR-0043 D4), left out of
+    /// the library table and named here.
+    pub libraries_in_lto: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, TS)]
@@ -702,6 +721,9 @@ pub struct ObjectChangeRowDto {
     pub runtime_ram: ByteDeltaDto,
     /// True when the name repeats in either build, so the row was left unpaired (never Changed).
     pub ambiguous: bool,
+    /// For the `LTO partitions` row when only one build has partitions: the other build's object keys
+    /// compared as one group with it (ADR-0043 D4). Empty otherwise.
+    pub folded: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -840,6 +862,84 @@ pub struct CompareSummaryDto {
     /// What the two section lists leave out, by reason. Every such row stays in the Sections table.
     pub section_ranking_exclusions: SectionRankingExclusionsDto,
     pub warnings: Vec<DiffWarningDto>,
+    /// What the symbol comparison left out and how its pairs were made (ADR-0043 D1, D2).
+    pub symbol_comparison: SymbolComparisonDto,
+    /// Each side's LTO evidence and the bytes that moved between functions (ADR-0043 D3).
+    pub lto: LtoComparisonDto,
+}
+
+/// Bookkeeping symbols of one side, left out of the comparison.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BookkeepingCountsDto {
+    #[ts(type = "number")]
+    pub mapping: usize,
+    #[ts(type = "number")]
+    pub file: usize,
+    #[ts(type = "number")]
+    pub section: usize,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SymbolComparisonDto {
+    pub excluded_base: BookkeepingCountsDto,
+    pub excluded_target: BookkeepingCountsDto,
+    #[ts(type = "number")]
+    pub exact: usize,
+    #[ts(type = "number")]
+    pub renamed: usize,
+    #[ts(type = "number")]
+    pub clone: usize,
+    #[ts(type = "number")]
+    pub with_fragments: usize,
+    #[ts(type = "number")]
+    pub localized: usize,
+    #[ts(type = "number")]
+    pub globalized: usize,
+    /// Both sides' bookkeeping symbols, and `localized + globalized`, summed here so the page does no arithmetic.
+    #[ts(type = "number")]
+    pub bookkeeping_total: usize,
+    #[ts(type = "number")]
+    pub binding_changes: usize,
+}
+
+/// What says one side was linked with LTO (Observed).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LtoEvidenceDto {
+    #[ts(type = "number")]
+    pub partitions: usize,
+    #[ts(type = "number")]
+    pub renamed_symbols: usize,
+    #[ts(type = "number | null")]
+    pub objects_outside: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LtoComparisonDto {
+    pub base: Option<LtoEvidenceDto>,
+    pub target: Option<LtoEvidenceDto>,
+    /// Known sizes of functions present only in the base; `removed_unknown` more have no size.
+    #[ts(type = "number")]
+    pub removed_function_bytes: u64,
+    #[ts(type = "number")]
+    pub removed_unknown: usize,
+    /// The sum of positive deltas of paired functions; `changed_unknown` more have no known delta.
+    #[ts(type = "number")]
+    pub grown_function_bytes: u64,
+    #[ts(type = "number")]
+    pub changed_unknown: usize,
+    /// `removed_unknown + changed_unknown`.
+    #[ts(type = "number")]
+    pub unknown_functions: usize,
+    /// Whether either side's MAP lists LTO partitions.
+    pub partitions_present: bool,
 }
 
 /// Counts of grown or added section rows the section lists leave out (`DiffResult::section_ranking_exclusions`).
@@ -1000,6 +1100,18 @@ pub struct SymbolChangeRowDto {
     pub target: Option<SymbolSideDto>,
     pub differing_fields: Vec<String>,
     pub indeterminate_fields: Vec<String>,
+    /// `exact`, `renamed`, `clone` or `withFragments` (ADR-0043 D2, Derived); `None` for an ordinary unpaired
+    /// row.
+    pub pairing: Option<String>,
+    /// `none`, `localized` or `globalized`.
+    pub binding_change: String,
+    pub base_name: Option<String>,
+    pub target_name: Option<String>,
+    pub clone_of: Option<String>,
+    pub base_fragments: Vec<String>,
+    pub target_fragments: Vec<String>,
+    /// The distinct fragments of both sides (`SymbolChange::fragment_names`).
+    pub fragment_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

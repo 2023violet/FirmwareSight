@@ -437,6 +437,12 @@ describe('P1-A0 intake screen', () => {
               },
             ],
             reasons: [],
+            // ADR-0043 D5: Core's span and gaps, printed as Rust sent them.
+            spanBytes: '164',
+            spanStart: '0x8000000',
+            spanEnd: '0x80000a4',
+            gaps: [{ address: '0x8000060', bytes: '4' }],
+            gapBytes: '4',
           },
         ],
       },
@@ -450,6 +456,9 @@ describe('P1-A0 intake screen', () => {
     expect(within(table).getByRole('columnheader', { name: 'Mapped ranges' })).toBeDefined();
     expect(within(table).getByText('1048576 bytes')).toBeDefined();
     expect(within(table).getByText('160 bytes')).toBeDefined();
+    expect(within(table).getByRole('columnheader', { name: 'Span' })).toBeDefined();
+    expect(within(table).getByText('164 bytes')).toBeDefined();
+    expect(within(table).getByText('4 bytes in gaps: 4 bytes at 0x8000060')).toBeDefined();
     expect(within(table).getByText(/Unknown/)).toBeDefined();
     expect(within(table).queryByText(/160 bytes free/)).toBeNull();
 
@@ -482,7 +491,7 @@ describe('P1-A0 intake screen', () => {
           usedBytes: '160', remainingBytes: null, remainingReason: 'not proven',
           usedPercent: { value: null, status: 'usage_unknown' }, state: 'partial',
           risk: 'within-capacity', evidenceSource: 'map', evidenceId: 'ev-partial', addressKind: 'load',
-          sections: [], reasons: ['one section has no load address'],
+          sections: [], reasons: ['one section has no load address'], spanBytes: null, spanStart: null, spanEnd: null, gaps: [], gapBytes: null,
         }],
       },
     } as AnalysisSummaryDto));
@@ -520,6 +529,11 @@ describe('P1-A0 intake screen', () => {
           addressKind: 'load',
           sections: [],
           reasons: [],
+          spanBytes: null,
+          spanStart: null,
+          spanEnd: null,
+          gaps: [],
+          gapBytes: null,
         }],
       },
     } as AnalysisSummaryDto;
@@ -557,7 +571,7 @@ describe('P1-A0 intake screen', () => {
           usedBytes: null, remainingBytes: null, remainingReason: 'unknown',
           usedPercent: { value: null, status: 'usage_unknown' }, state: 'unknown',
           risk: 'unknown', evidenceSource: 'map', evidenceId: 'old-region', addressKind: 'load',
-          sections: [], reasons: ['old evidence'],
+          sections: [], reasons: ['old evidence'], spanBytes: null, spanStart: null, spanEnd: null, gaps: [], gapBytes: null,
         }],
       },
     });

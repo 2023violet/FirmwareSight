@@ -11,4 +11,9 @@ export type ObjectAttributionDto = { available: boolean, reason: string, objects
  * sides, the largest additions, and library growth. Navigation only; the paged
  * `query_object_changes` table is the authoritative list.
  */
-topObjects: Array<ContributorDto>, addedObjects: Array<ContributorDto>, topLibraries: Array<ContributorDto>, };
+topObjects: Array<ContributorDto>, addedObjects: Array<ContributorDto>, topLibraries: Array<ContributorDto>, 
+/**
+ * Library archives whose members went into the other build's LTO partitions (ADR-0043 D4), left out of
+ * the library table and named here.
+ */
+librariesInLto: Array<string>, };

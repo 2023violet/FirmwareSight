@@ -176,7 +176,14 @@ fn growth_waterfall_of(
             delta: linker,
             total: running,
             folded: 0,
-            reason: Some(if linker.is_some() {
+            reason: Some(if linker.is_some() && libraries && !attribution.libraries_in_lto.is_empty() {
+                // Review of D10a-1: archives absorbed into LTO partitions leave the library table, so their
+                // bytes and the partitions' land here; say so instead of naming only fill and stubs.
+                format!(
+                    "fill, linker stubs, sections no library row names, and the LTO partitions that absorbed {}",
+                    attribution.libraries_in_lto.join(", ")
+                )
+            } else if linker.is_some() {
                 "fill, linker stubs and sections no object row names".to_owned()
             } else {
                 total.reason.clone().unwrap_or_else(|| "a total or an object delta is Unknown, so the remainder cannot be reconciled".to_owned())

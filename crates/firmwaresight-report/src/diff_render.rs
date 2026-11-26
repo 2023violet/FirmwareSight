@@ -313,6 +313,7 @@ pub fn render_html(dto: &DiffResultDto) -> String {
     ));
     render_memory(dto, &mut out);
     render_warnings(dto, &mut out);
+    render_lto(dto, &mut out);
     render_counts(dto, &mut out);
     render_sections(dto, &mut out);
     render_symbols(dto, &mut out);
@@ -513,7 +514,84 @@ fn render_counts(dto: &DiffResultDto, out: &mut String) {
         "Found identical and left out of the tables: {} section(s), {} symbol(s).",
         dto.unchanged.sections, dto.unchanged.symbols
     ));
-    out.push_str("</p></div>\n");
+    out.push_str("</p>");
+    // ADR-0043 D1, D2: what the symbol comparison left out, and how its pairs were made.
+    let comparison = &dto.symbol_comparison;
+    let excluded = |side: &crate::diff::BookkeepingDto| side.mapping + side.file + side.section;
+    let bookkeeping = excluded(&comparison.excluded.base) + excluded(&comparison.excluded.target);
+    if bookkeeping > 0 {
+        out.push_str(&format!(
+            "<p class=\"meta\">Not compared: {bookkeeping} bookkeeping symbol(s) (ARM mapping, FILE, SECTION).</p>"
+        ));
+    }
+    let binding = comparison.binding_change.localized + comparison.binding_change.globalized;
+    if comparison.pairing.renamed
+        + binding
+        + comparison.pairing.with_fragments
+        + comparison.pairing.clone
+        > 0
+    {
+        out.push_str(&format!(
+            "<p class=\"meta\">Paired by the name before an LTO rename: {}. Binding changed: {} ({} localized, {} \
+             globalized). With fragments folded: {}. Unpaired clones: {}.</p>",
+            comparison.pairing.renamed,
+            binding,
+            comparison.binding_change.localized,
+            comparison.binding_change.globalized,
+            comparison.pairing.with_fragments,
+            comparison.pairing.clone
+        ));
+    }
+    out.push_str("</div>\n");
+}
+
+/// ADR-0043 D3: each side's LTO evidence and what it means for a per-function delta.
+fn render_lto(dto: &DiffResultDto, out: &mut String) {
+    if dto.lto.base.is_none() && dto.lto.target.is_none() {
+        return;
+    }
+    let side = |evidence: &Option<crate::diff::LtoEvidenceDto>| match evidence {
+        None => "no LTO evidence".to_owned(),
+        Some(evidence) => {
+            let mut parts = Vec::new();
+            if evidence.partitions > 0 {
+                parts.push(format!(
+                    "{} ltrans partition(s) in the MAP",
+                    evidence.partitions
+                ));
+            }
+            if let Some(outside) = evidence.objects_outside {
+                parts.push(format!("{outside} object(s) outside LTO"));
+            }
+            if evidence.renamed_symbols > 0 {
+                parts.push(format!("{} .lto_priv symbol(s)", evidence.renamed_symbols));
+            }
+            parts.join(", ")
+        }
+    };
+    let movement = &dto.lto.function_movement;
+    out.push_str("<h2>Link-time optimization</h2>\n<div class=\"card\">");
+    out.push_str(&format!(
+        "<p class=\"meta\">Base: {}. Target: {}.</p>",
+        escape_html(&side(&dto.lto.base)),
+        escape_html(&side(&dto.lto.target))
+    ));
+    out.push_str(&format!(
+        "<p class=\"meta\">Functions that disappeared total {} bytes; functions that grew total {} bytes{}. \
+         LTO moves bytes between functions (inlining), so a per-function delta is not code growth; attributing \
+         it per function needs DWARF. Which source objects an LTO partition holds is Unknown.</p>",
+        movement.removed_bytes,
+        movement.grown_bytes,
+        if movement.removed_unknown + movement.changed_unknown > 0 {
+            format!(
+                " ({} more of unknown size or size change)",
+                movement.removed_unknown + movement.changed_unknown
+            )
+        } else {
+            String::new()
+        }
+    ));
+    out.push_str("</div>\n");
 }
 
 fn render_sections(dto: &DiffResultDto, out: &mut String) {
@@ -559,7 +637,7 @@ fn render_symbols(dto: &DiffResultDto, out: &mut String) {
             &row.size.base,
             &row.size.target,
             row.size.delta,
-            &fields_text(&row.differing_fields, &row.indeterminate_fields),
+            &symbol_fields_text(row),
             &locator_text(
                 row.base.as_ref().map(|s| s.ordinal),
                 row.target.as_ref().map(|s| s.ordinal),
@@ -605,6 +683,43 @@ fn change_row(
         escape_html(locator)
     ));
     row
+}
+
+/// The Fields column of a symbol row, plus how ADR-0043 D2 paired it when that is more than an exact name. Plain
+/// text: `change_row` escapes it.
+fn symbol_fields_text(row: &crate::diff::SymbolChangeDto) -> String {
+    let mut text = fields_text(&row.differing_fields, &row.indeterminate_fields);
+    let mut notes = Vec::new();
+    if row.pairing == Some("renamed")
+        && let (Some(from), Some(to)) = (&row.base_name, &row.target_name)
+    {
+        notes.push(format!("renamed {from} → {to}"));
+    }
+    match row.binding_change {
+        "localized" | "globalized" => notes.push(row.binding_change.to_owned()),
+        _ => {}
+    }
+    if let Some(of) = &row.clone_of {
+        notes.push(format!("clone of {of}"));
+    }
+    let mut names: Vec<&String> = row
+        .base_fragments
+        .iter()
+        .chain(&row.target_fragments)
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let fragments = names.len();
+    if fragments > 0 {
+        notes.push(format!("with {fragments} fragment(s)"));
+    }
+    if !notes.is_empty() {
+        if !text.is_empty() {
+            text.push_str("; ");
+        }
+        text.push_str(&notes.join("; "));
+    }
+    text
 }
 
 fn change_class(change: &str) -> &'static str {

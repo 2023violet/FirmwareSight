@@ -184,7 +184,7 @@ pub fn analysis_with_composition(
         ));
     } else {
         out.push_str(
-            "| Region | Capacity | Mapped section ranges | Evidence |\n|---|---:|---:|---|\n",
+            "| Region | Capacity | Mapped section ranges | Span (gaps) | Evidence |\n|---|---:|---:|---:|---|\n",
         );
         for region in regions {
             let used = match (region.used_bytes, region.state) {
@@ -192,8 +192,13 @@ pub fn analysis_with_composition(
                 (Some(bytes), RegionUsageState::Partial) => format!("at least {bytes} bytes"),
                 _ => "unknown".to_owned(),
             };
+            // ADR-0043 D5: the span `--print-memory-usage` reports, and the gaps it includes.
+            let span = region.span().map_or_else(
+                || "unknown".to_owned(),
+                |span| format!("{} bytes ({} in gaps)", span.bytes(), span.gap_bytes()),
+            );
             out.push_str(&format!(
-                "| {} | {} | {used} | {} |\n",
+                "| {} | {} | {used} | {span} | {} |\n",
                 escape(&region.name),
                 bytes(region.capacity_bytes),
                 code(&region.evidence_id)
@@ -436,6 +441,67 @@ pub fn comparison(result: &DiffResult) -> String {
         "\nIdentical, so left out: {} section(s), {} symbol(s). A row whose name repeats is never paired, and is never counted as a change.\n",
         result.unchanged.sections, result.unchanged.symbols
     ));
+    // ADR-0043 D1, D2.
+    let comparison = &result.symbol_comparison;
+    let bookkeeping = comparison.excluded_base.total() + comparison.excluded_target.total();
+    if bookkeeping > 0 {
+        out.push_str(&format!(
+            "\nNot compared: {bookkeeping} bookkeeping symbol(s) (ARM mapping, FILE, SECTION).\n"
+        ));
+    }
+    let binding = comparison.localized + comparison.globalized;
+    if comparison.renamed + binding + comparison.with_fragments + comparison.clone > 0 {
+        out.push_str(&format!(
+            "\nPaired by the name before an LTO rename: {}. Binding changed: {} ({} localized, {} globalized). \
+             With fragments folded: {}. Unpaired clones: {}.\n",
+            comparison.renamed,
+            binding,
+            comparison.localized,
+            comparison.globalized,
+            comparison.with_fragments,
+            comparison.clone
+        ));
+    }
+    if result.involves_lto() {
+        let movement = result.function_movement;
+        out.push_str(&format!(
+            "\n## Link-time optimization\n\nAt least one build was linked with LTO. Functions that disappeared total {} bytes; \
+             functions that grew total {} bytes{}. LTO moves bytes between functions (inlining), so a per-function delta is \
+             not code growth; attributing it per function needs DWARF. Which source objects an LTO partition holds is \
+             Unknown: the MAP records partitions, not sources.\n",
+            movement.removed_bytes,
+            movement.grown_bytes,
+            if movement.removed_unknown + movement.changed_unknown > 0 {
+                format!(
+                    " ({} more of unknown size or size change)",
+                    movement.removed_unknown + movement.changed_unknown
+                )
+            } else {
+                String::new()
+            }
+        ));
+        if let Some(group) = result.attribution.objects.iter().find(|row| {
+            row.key == firmwaresight_core::domain::attribution::LTO_PARTITIONS_KEY
+                && !row.folded.is_empty()
+        }) {
+            out.push_str(&format!(
+                "\n{} object(s) of the build without partitions are compared with the partitions as one group.\n",
+                group.folded.len()
+            ));
+        }
+        if !result.attribution.libraries_in_lto.is_empty() {
+            out.push_str(&format!(
+                "\nLibraries whose members went into the partitions, so not counted as removed or added: {}.\n",
+                result
+                    .attribution
+                    .libraries_in_lto
+                    .iter()
+                    .map(|name| code(name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+    }
 
     out.push_str("\n## Evidence\n");
     contributors(

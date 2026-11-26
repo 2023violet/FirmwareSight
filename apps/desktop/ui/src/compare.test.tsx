@@ -351,6 +351,14 @@ function symbolRow(overrides: Partial<SymbolChangeRowDto> = {}): SymbolChangeRow
     target: { ordinal: 24, address: '0x08001240', size: 640, sectionRef: 'Index(1)' },
     differingFields: ['address', 'size'],
     indeterminateFields: [],
+    pairing: 'exact',
+    bindingChange: 'none',
+    baseName: 'decode_packet',
+    targetName: 'decode_packet',
+    cloneOf: null,
+    baseFragments: [],
+    targetFragments: [],
+    fragmentNames: [],
   };
   return { ...base, ...overrides };
 }
@@ -434,6 +442,7 @@ function comparison(overrides: Partial<CompareSummaryDto> = {}): CompareSummaryD
       topObjects: [],
       addedObjects: [],
       topLibraries: [],
+      librariesInLto: [],
     },
     topSections: [{ key: '.text', changeKind: 'Changed', delta: 32, bytes: 92 }],
     topSymbols: [{ key: 'decode_packet', changeKind: 'Changed', delta: 128, bytes: 640 }],
@@ -441,6 +450,28 @@ function comparison(overrides: Partial<CompareSummaryDto> = {}): CompareSummaryD
     addedSections: [{ key: '.noinit', changeKind: 'Added', delta: null, bytes: 256 }],
     sectionRankingExclusions: { hostMetadata: 0, notLoaded: 0, undecided: 0, unpairedAdditions: 0 },
     warnings: [],
+    symbolComparison: {
+      excludedBase: { mapping: 0, file: 0, section: 0 },
+      excludedTarget: { mapping: 0, file: 0, section: 0 },
+      exact: 340,
+      renamed: 0,
+      clone: 0,
+      withFragments: 0,
+      localized: 0,
+      globalized: 0,
+      bookkeepingTotal: 0,
+      bindingChanges: 0,
+    },
+    lto: {
+      base: null,
+      target: null,
+      removedFunctionBytes: 0,
+      removedUnknown: 0,
+      grownFunctionBytes: 128,
+      changedUnknown: 0,
+      unknownFunctions: 0,
+      partitionsPresent: false,
+    },
   };
   return { ...base, ...overrides };
 }
@@ -997,6 +1028,7 @@ describe('the summary and its signs', () => {
         topObjects: [{ key: 'imu.o', changeKind: 'Changed', delta: 40, bytes: 120 }],
         addedObjects: [{ key: 'libdrv.a(spi.o)', changeKind: 'Added', delta: null, bytes: 56 }],
         topLibraries: [{ key: 'libdrv.a', changeKind: 'Changed', delta: 56, bytes: 96 }],
+        librariesInLto: [],
       },
     });
     const page: ObjectChangePageDto = {
@@ -1008,6 +1040,7 @@ describe('the summary and its signs', () => {
           nonvolatile: change(80, 120, 40),
           runtimeRam: change(16, 96, 80),
           ambiguous: false,
+          folded: [],
         },
         {
           changeKind: 'Added',
@@ -1016,6 +1049,7 @@ describe('the summary and its signs', () => {
           nonvolatile: { base: null, target: 56, delta: null, comparability: 'unknown', reason: 'present only in the target build' },
           runtimeRam: { base: null, target: 0, delta: null, comparability: 'unknown', reason: 'present only in the target build' },
           ambiguous: true,
+          folded: [],
         },
       ],
       total: 2,
@@ -1887,6 +1921,139 @@ describe('accessibility of the comparison', () => {
   });
 });
 
+describe('D10a-2 LTO-aware comparison (ADR-0043)', () => {
+  const ltoSummary = (): CompareSummaryDto =>
+    comparison({
+      symbolComparison: {
+        excludedBase: { mapping: 855, file: 83, section: 16 },
+        excludedTarget: { mapping: 721, file: 45, section: 16 },
+        exact: 525,
+        renamed: 38,
+        clone: 6,
+        withFragments: 0,
+        localized: 18,
+        globalized: 44,
+        bookkeepingTotal: 1736,
+        bindingChanges: 62,
+      },
+      lto: {
+        base: null,
+        target: { partitions: 3, renamedSymbols: 41, objectsOutside: 42 },
+        removedFunctionBytes: 30892,
+        removedUnknown: 0,
+        grownFunctionBytes: 18998,
+        changedUnknown: 3,
+        unknownFunctions: 3,
+        partitionsPresent: true,
+      },
+      objectChanges: {
+        available: true,
+        reason: 'both builds stored object rows from a linker MAP',
+        objects: { changed: 2, added: 0, removed: 0, unchanged: 41 },
+        libraries: { changed: 1, added: 0, removed: 0, unchanged: 4 },
+        topObjects: [],
+        addedObjects: [],
+        topLibraries: [],
+        librariesInLto: ['libfalconfoc-wire.a'],
+      },
+    });
+
+  it('states the LTO evidence of each side and what a per-function delta then means', async () => {
+    await openCompare(ltoSummary());
+    await runCompare();
+
+    const lto = await screen.findByRole('region', { name: 'Link-time optimization' });
+    expect(lto.textContent).toContain('no LTO evidence');
+    expect(lto.textContent).toContain('3 ltrans partition(s) in the MAP');
+    expect(lto.textContent).toContain('42 object(s) outside LTO');
+    expect(lto.textContent).toContain('41 .lto_priv symbol(s)');
+    expect(lto.textContent).toContain('a per-function delta is not code growth');
+    expect(lto.textContent).toContain('3 more have no known size or size change');
+    expect(lto.textContent).toContain('Unknown');
+
+    const moved = screen.getByRole('region', { name: 'What moved' });
+    expect(moved.textContent).toContain('1736 bookkeeping symbols not compared');
+    expect(moved.textContent).toContain('Paired by the name before an LTO rename: 38');
+    expect(moved.textContent).toContain('18 localized, 44 globalized');
+  });
+
+  it('shows no LTO block when neither build carries evidence', async () => {
+    await openCompare();
+    await runCompare();
+    await screen.findByRole('region', { name: 'What moved' });
+    expect(screen.queryByRole('region', { name: 'Link-time optimization' })).toBeNull();
+  });
+
+  it('says how each symbol row was paired, with the rename, clone or fragments it carries', async () => {
+    symbolChangesMock.mockImplementation(async () =>
+      ok(
+        symbolPage([
+          symbolRow({
+            name: 'foc_current_step_internal',
+            binding: 'Global',
+            pairing: 'renamed',
+            bindingChange: 'globalized',
+            baseName: 'foc_current_step_internal',
+            targetName: 'foc_current_step_internal.lto_priv.0',
+            differingFields: ['name', 'binding', 'size'],
+          }),
+          symbolRow({
+            changeKind: 'Added',
+            name: 'shaped.constprop.0',
+            pairing: 'clone',
+            cloneOf: 'shaped',
+            base: null,
+            size: { base: null, target: 16, delta: null, comparability: 'unknown', reason: 'present only in the target build' },
+          }),
+          symbolRow({
+            name: 'calibration_poll',
+            pairing: 'withFragments',
+            targetFragments: ['calibration_poll.cold', 'calibration_poll.part.0'],
+            fragmentNames: ['calibration_poll.cold', 'calibration_poll.part.0'],
+          }),
+        ]),
+      ),
+    );
+    await openCompare(ltoSummary());
+    await runCompare();
+    const table = await openView('Symbols', 'Symbol Changes');
+    await waitFor(() => expect(table.textContent).toContain('foc_current_step_internal'));
+    expect(within(table).getByRole('columnheader', { name: /Pairing/ })).toBeDefined();
+    expect(table.textContent).toContain('LTO rename · globalized');
+    expect(table.textContent).toContain('renamed foc_current_step_internal → foc_current_step_internal.lto_priv.0');
+    expect(table.textContent).toContain('a clone of shaped, not the same function');
+    expect(table.textContent).toContain('size includes 2 fragment(s): calibration_poll.cold, calibration_poll.part.0');
+  });
+
+  it('marks the LTO partition group and names the libraries that went into it', async () => {
+    objectChangesMock.mockResolvedValue(
+      ok({
+        rows: [
+          {
+            changeKind: 'Changed',
+            key: 'LTO partitions',
+            archive: null,
+            nonvolatile: change(93259, 87289, -5970),
+            runtimeRam: change(14000, 13900, -100),
+            ambiguous: false,
+            folded: ['libfalconfoc-board1.a(foc_runtime.c.obj)', 'libfalconfoc-wire.a(wire.c.obj)'],
+          },
+        ],
+        total: 1,
+        offset: 0,
+        limit: 100,
+        nextOffset: null,
+      }),
+    );
+    await openCompare(ltoSummary());
+    await runCompare();
+    const table = await openView('Objects', 'Changes by object and library');
+    await waitFor(() => expect(table.textContent).toContain('LTO partitions'));
+    expect(table.textContent).toContain('2 object(s) of the build without partitions are compared with these partitions as one group');
+    expect(table.textContent).toContain('Libraries whose members went into the LTO partitions, so not counted as removed or added: libfalconfoc-wire.a');
+  });
+});
+
 describe('the table layout contract', () => {
   // F2R-01 closed this defect class on the Analyze sections table; U1 §B.9 found the same shape still
   // live here, where both change tables carried `display: block` and a name column allowed to wrap.
@@ -1897,7 +2064,7 @@ describe('the table layout contract', () => {
     objectChangesMock.mockResolvedValue(
       ok({
         rows: [
-          { changeKind: 'Changed', key: 'imu.o', archive: null, nonvolatile: change(80, 120, 40), runtimeRam: change(16, 96, 80), ambiguous: false },
+          { changeKind: 'Changed', key: 'imu.o', archive: null, nonvolatile: change(80, 120, 40), runtimeRam: change(16, 96, 80), ambiguous: false, folded: [] },
         ],
         total: 1,
         offset: 0,
@@ -1915,6 +2082,7 @@ describe('the table layout contract', () => {
           topObjects: [],
           addedObjects: [],
           topLibraries: [],
+          librariesInLto: [],
         },
       }),
     );

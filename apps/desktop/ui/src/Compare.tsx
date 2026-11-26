@@ -79,6 +79,7 @@ import type {
   PercentageChangeDto,
   ErrorEnvelopeDto,
   ExportOutcomeDto,
+  LtoComparisonDto,
   ObjectChangeCountsDto,
   ObjectChangeRowDto,
   ObjectChangeSortDto,
@@ -88,6 +89,7 @@ import type {
   SortDirDto,
   SymbolChangeRowDto,
   SymbolChangeSortDto,
+  SymbolComparisonDto,
 } from './ipc/types';
 import { cx } from './styles/classnames';
 
@@ -120,6 +122,18 @@ const VIEW_LABEL: Readonly<Record<View, CompareKey>> = {
   sections: 'views.sections',
   symbols: 'views.symbols',
   objects: 'views.objects',
+};
+
+/** ADR-0043 D2: the words for Core's pairing and binding-change labels. */
+const PAIRING_LABEL: Readonly<Record<string, CompareKey>> = {
+  exact: 'pairing.exact',
+  renamed: 'pairing.renamed',
+  clone: 'pairing.clone',
+  withFragments: 'pairing.withFragments',
+};
+const BINDING_LABEL: Readonly<Record<string, CompareKey>> = {
+  localized: 'binding.localized',
+  globalized: 'binding.globalized',
 };
 
 /**
@@ -735,7 +749,8 @@ export function Compare({
               <div {...tabPanelProps('fs-compare', view)} className={styles['panel']}>
                 {view === 'summary' ? (
                   <>
-                    <WhatMoved counts={summary.counts} />
+                    <WhatMoved counts={summary.counts} comparison={summary.symbolComparison} />
+                    <LtoNotice lto={summary.lto} unit={unit} />
                     <MemoryComparison memory={summary.memory} unit={unit} />
                     <GrowthWaterfall key={summary.diffId} diffId={summary.diffId} unit={unit} />
                     <Ranking
@@ -1214,8 +1229,17 @@ function EvidenceNotice({ summary }: { readonly summary: CompareSummaryDto }) {
  * Added, Removed and Changed are not Gate states and borrow no Gate icon: each is a word with a
  * count, and the unpaired count says what the pairing could not decide (prompt §40).
  */
-function WhatMoved({ counts }: { readonly counts: DiffCountsDto }) {
+function WhatMoved({
+  counts,
+  comparison,
+}: {
+  readonly counts: DiffCountsDto;
+  readonly comparison: SymbolComparisonDto;
+}) {
   const { t } = useI18n();
+  const bookkeeping = comparison.bookkeepingTotal;
+  const binding = comparison.bindingChanges;
+  const paired = comparison.renamed > 0 || binding > 0 || comparison.withFragments > 0 || comparison.clone > 0;
   return (
     <section className={styles['section']} aria-label={t('compare', 'moved.region')}>
       <h2>{t('compare', 'moved.heading')}</h2>
@@ -1223,6 +1247,69 @@ function WhatMoved({ counts }: { readonly counts: DiffCountsDto }) {
         <CountRow term={t('compare', 'moved.sectionsTerm')} counts={counts.sections} unchanged={counts.unchangedSections} />
         <CountRow term={t('compare', 'moved.symbolsTerm')} counts={counts.symbols} unchanged={counts.unchangedSymbols} />
       </div>
+      {/* ADR-0043 D1, D2: what the symbol comparison left out, and the pairs it made beyond an exact name. */}
+      {bookkeeping === 0 ? null : (
+        <p className={styles['status']}>{t('compare', 'moved.bookkeeping', { count: bookkeeping })}</p>
+      )}
+      {paired ? (
+        <p className={styles['status']}>
+          {t('compare', 'moved.pairing', {
+            renamed: comparison.renamed,
+            binding,
+            localized: comparison.localized,
+            globalized: comparison.globalized,
+            fragments: comparison.withFragments,
+            clones: comparison.clone,
+          })}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * ADR-0043 D3: what says a build was linked with LTO, and what that means for every per-function or per-object
+ * figure on this page. Shown only when one side carries evidence. Every number is Core's.
+ */
+function LtoNotice({ lto, unit }: { readonly lto: LtoComparisonDto; readonly unit: SizeUnit }) {
+  const { t } = useI18n();
+  if (lto.base === null && lto.target === null) {
+    return null;
+  }
+  const evidence = (side: LtoComparisonDto['base']): string => {
+    if (side === null) {
+      return t('compare', 'lto.none');
+    }
+    return [
+      ...(side.partitions > 0 ? [t('compare', 'lto.partitions', { count: side.partitions })] : []),
+      ...(side.objectsOutside === null ? [] : [t('compare', 'lto.outside', { count: side.objectsOutside })]),
+      ...(side.renamedSymbols > 0 ? [t('compare', 'lto.renamed', { count: side.renamedSymbols })] : []),
+    ].join(t('compare', 'lto.separator'));
+  };
+  const unknown = lto.unknownFunctions;
+  const partitioned = lto.partitionsPresent;
+  return (
+    <section className={styles['section']} aria-label={t('compare', 'lto.region')}>
+      <h2>{t('compare', 'lto.heading')}</h2>
+      <div className={styles['rows']}>
+        <div className={styles['row']}>
+          <span className={styles['term']}>{t('compare', 'lto.base')}</span>
+          <span className={styles['value']}>{evidence(lto.base)}</span>
+        </div>
+        <div className={styles['row']}>
+          <span className={styles['term']}>{t('compare', 'lto.target')}</span>
+          <span className={styles['value']}>{evidence(lto.target)}</span>
+        </div>
+      </div>
+      <p className={styles['status']}>{t('compare', 'lto.fact')}</p>
+      <p className={styles['status']}>
+        {t('compare', 'lto.movement', {
+          removed: formatSize(lto.removedFunctionBytes, unit),
+          grown: formatSize(lto.grownFunctionBytes, unit),
+        })}
+        {unknown === 0 ? null : <> {t('compare', 'lto.movementUnknown', { count: unknown })}</>}
+      </p>
+      {partitioned ? <p className={styles['unknown']}>{t('compare', 'lto.partitionsUnknown')}</p> : null}
     </section>
   );
 }
@@ -1911,9 +1998,15 @@ function SymbolChanges({
         <span className={styles['wrap']}>
           {row.name}
           {row.ambiguous ? <span className={styles['note']}>{t('compare', 'symbol.ambiguousNote')}</span> : null}
+          {symbolNotes(row, t).map((note) => (
+            <span key={note} className={styles['note']}>
+              {note}
+            </span>
+          ))}
         </span>
       ),
     },
+    { key: 'pairing', header: t('compare', 'col.pairing'), cell: (row) => pairingText(row, t) },
     { key: 'kindBinding', header: t('compare', 'col.kindBinding'), cell: (row) => `${row.kind} / ${row.binding}` },
     { key: 'oldAddress', header: t('compare', 'col.oldAddress'), numeric: true, cell: (row) => sideAddress(row, 'base') },
     { key: 'newAddress', header: t('compare', 'col.newAddress'), numeric: true, cell: (row) => sideAddress(row, 'target') },
@@ -1963,7 +2056,11 @@ function SymbolChanges({
           row.name,
           row.changeKind,
           [[t('compare', 'row.size'), row.size]],
-          differsNotes(t, row, t('compare', 'symbol.ambiguousNote')),
+          [
+            ...differsNotes(t, row, t('compare', 'symbol.ambiguousNote')),
+            ...(row.pairing === null ? [] : [[t('compare', 'col.pairing'), pairingText(row, t)] as const]),
+            ...symbolNotes(row, t).map((note) => [t('compare', 'col.pairing'), note.trim()] as const),
+          ],
         )
       }
       onInspect={onInspect}
@@ -2034,6 +2131,9 @@ function ObjectChanges({
         <span className={cx(styles['mono'], styles['wrap'])}>
           {row.key}
           {row.ambiguous ? <span className={styles['note']}>{t('compare', 'objects.ambiguousNote')}</span> : null}
+          {row.folded.length === 0 ? null : (
+            <span className={styles['unknown']}>{t('compare', 'objects.partitionNote', { count: row.folded.length })}</span>
+          )}
         </span>
       ),
     },
@@ -2078,7 +2178,12 @@ function ObjectChanges({
             [t('compare', 'row.flash'), row.nonvolatile],
             [t('compare', 'row.ram'), row.runtimeRam],
           ],
-          row.ambiguous ? [[t('compare', 'row.pairing'), t('compare', 'objects.ambiguousNote').trim()]] : [],
+          [
+            ...(row.ambiguous ? [[t('compare', 'row.pairing'), t('compare', 'objects.ambiguousNote').trim()] as const] : []),
+            ...(row.folded.length === 0
+              ? []
+              : [[t('compare', 'row.pairing'), `${t('compare', 'objects.partitionNote', { count: row.folded.length }).trim()}: ${row.folded.join(', ')}`] as const]),
+          ],
         )
       }
       onInspect={onInspect}
@@ -2090,6 +2195,11 @@ function ObjectChanges({
             {' · '}
             {t('compare', 'objects.librariesLine', { tally: tally(attribution.libraries) })}
           </p>
+          {attribution.librariesInLto.length === 0 ? null : (
+            <p className={styles['status']}>
+              {t('compare', 'objects.librariesInLto', { names: attribution.librariesInLto.join(', ') })}
+            </p>
+          )}
           <div className={styles['ranking']}>
             <div className={styles['list']}>
               <h3>{t('compare', 'ranking.growthHeading')}</h3>
@@ -2190,6 +2300,37 @@ function SideValue({
       {change.reason === null ? null : <span className={styles['note']}> {change.reason}</span>}
     </span>
   );
+}
+
+/** ADR-0043 D2: how a symbol row was paired, in words; `—` for an ordinary unpaired row. */
+function pairingText(row: SymbolChangeRowDto, t: Translate): string {
+  if (row.pairing === null) {
+    // An ordinary unpaired row. "Not present" would say a side is absent, which is a different fact.
+    return t('compare', 'pairing.unpaired');
+  }
+  const pairingKey = PAIRING_LABEL[row.pairing];
+  const how = pairingKey === undefined ? row.pairing : t('compare', pairingKey);
+  const bindingKey = BINDING_LABEL[row.bindingChange];
+  const binding = bindingKey === undefined ? null : t('compare', bindingKey);
+  return binding === null ? how : `${how} · ${binding}`;
+}
+
+/** The facts a symbol row carries beyond its name: a rename, what it is a clone of, folded fragments. */
+function symbolNotes(row: SymbolChangeRowDto, t: Translate): string[] {
+  return [
+    ...(row.pairing === 'renamed' && row.baseName !== null && row.targetName !== null && row.baseName !== row.targetName
+      ? [t('compare', 'symbol.renamedNote', { from: row.baseName, to: row.targetName })]
+      : []),
+    ...(row.cloneOf === null ? [] : [t('compare', 'symbol.cloneNote', { name: row.cloneOf })]),
+    ...(row.fragmentNames.length === 0
+      ? []
+      : [
+          t('compare', 'symbol.fragmentsNote', {
+            count: row.fragmentNames.length,
+            names: row.fragmentNames.join(', '),
+          }),
+        ]),
+  ];
 }
 
 /** The row's own size, whichever side carries it: the quantity the size columns order by. */

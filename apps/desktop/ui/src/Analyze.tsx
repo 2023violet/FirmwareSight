@@ -807,6 +807,21 @@ function RegionUsageTable({
             : regionBytes(region.usedBytes, t),
     },
     {
+      // ADR-0043 D5: Core's span beside the section sum, so the linker's own figure can be reconciled.
+      key: 'span',
+      header: t('analyze', 'region.span'),
+      numeric: true,
+      cell: (region) =>
+        region.spanBytes === null ? (
+          t('analyze', 'region.unknown')
+        ) : (
+          <>
+            <span>{regionBytes(region.spanBytes, t)}</span>
+            <span className={styles['regionStatusDetail']}>{gapText(region, t)}</span>
+          </>
+        ),
+    },
+    {
       key: 'status',
       header: t('analyze', 'region.status'),
       cell: (region) => (
@@ -866,7 +881,16 @@ function regionEvidence(region: MemoryRegionDto, t: Translate): FactEvidence {
     source: region.evidenceSource,
     locator: region.evidenceId,
     rule: t('analyze', 'region.origin') + ' ' + region.origin,
-    details: region.sections.map((section): readonly [string, string] => [
+    details: [
+      ...(region.spanBytes === null
+        ? []
+        : [
+            [
+              t('analyze', 'region.span'),
+              `${regionBytes(region.spanBytes, t)} · ${region.spanStart ?? ''}..${region.spanEnd ?? ''} · ${gapText(region, t)} · ${t('analyze', 'region.spanNote')}`,
+            ] as const,
+          ]),
+      ...region.sections.map((section): readonly [string, string] => [
       section.name ?? t('analyze', 'region.unknown'),
       [
         t('analyze', 'region.sectionAddress', {
@@ -887,7 +911,19 @@ function regionEvidence(region: MemoryRegionDto, t: Translate): FactEvidence {
         `${section.locator} · ${section.evidenceBasis}`,
       ].join(' · '),
     ]),
+    ],
   };
+}
+
+/** The gaps Core found inside a region's span, as one line. Their sum is the span minus the mapped bytes. */
+function gapText(region: MemoryRegionDto, t: Translate): string {
+  if (region.gaps.length === 0) {
+    return t('analyze', 'region.noGaps');
+  }
+  return t('analyze', 'region.gaps', {
+    bytes: region.gapBytes ?? t('analyze', 'region.unknown'),
+    list: region.gaps.map((gap) => t('analyze', 'region.gap', { bytes: gap.bytes, address: gap.address })).join(', '),
+  });
 }
 
 function regionBytes(value: string | null, t: Translate): string {

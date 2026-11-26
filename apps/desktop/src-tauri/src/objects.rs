@@ -197,6 +197,7 @@ pub(crate) fn attribution_summary(result: &DiffResult) -> ObjectAttributionDto {
             .into_iter()
             .map(contributor)
             .collect(),
+        libraries_in_lto: attribution.libraries_in_lto.clone(),
     }
 }
 
@@ -238,6 +239,7 @@ fn change_row(row: &ObjectChange) -> ObjectChangeRowDto {
         nonvolatile: delta(&row.nonvolatile),
         runtime_ram: delta(&row.runtime_ram),
         ambiguous: row.ambiguous,
+        folded: row.folded.clone(),
     }
 }
 

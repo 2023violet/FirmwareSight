@@ -16,4 +16,9 @@ key: string, archive: string | null, nonvolatile: ByteDeltaDto, runtimeRam: Byte
 /**
  * True when the name repeats in either build, so the row was left unpaired (never Changed).
  */
-ambiguous: boolean, };
+ambiguous: boolean, 
+/**
+ * For the `LTO partitions` row when only one build has partitions: the other build's object keys
+ * compared as one group with it (ADR-0043 D4). Empty otherwise.
+ */
+folded: Array<string>, };

@@ -354,6 +354,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   │   ├── drop_intake.rs
 │       │   │   ├── history_reads.rs
 │       │   │   ├── history_trend_ipc.rs
+│       │   │   ├── lto_compare_ipc.rs
 │       │   │   ├── markdown_export.rs
 │       │   │   ├── object_attribution_ipc.rs
 │       │   │   ├── preferences.rs
@@ -460,6 +461,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │           │   │   │   ├── AppIdentityDto.ts
 │           │   │   │   ├── ArtifactDto.ts
 │           │   │   │   ├── BaselinePinDto.ts
+│           │   │   │   ├── BookkeepingCountsDto.ts
 │           │   │   │   ├── BudgetDto.ts
 │           │   │   │   ├── BudgetSideDto.ts
 │           │   │   │   ├── BundleDestinationDto.ts
@@ -526,6 +528,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │           │   │   │   ├── HistoryTrendDto.ts
 │           │   │   │   ├── HistoryTrendRequestDto.ts
 │           │   │   │   ├── IdentityDto.ts
+│           │   │   │   ├── LtoComparisonDto.ts
+│           │   │   │   ├── LtoEvidenceDto.ts
 │           │   │   │   ├── MainWindowPage.ts
 │           │   │   │   ├── MemoryRegionDto.ts
 │           │   │   │   ├── MemorySummaryDto.ts
@@ -547,6 +551,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │           │   │   │   ├── ProjectPolicyDto.ts
 │           │   │   │   ├── ProjectReadinessDto.ts
 │           │   │   │   ├── RegionCellDto.ts
+│           │   │   │   ├── RegionGapDto.ts
 │           │   │   │   ├── RegionSectionDto.ts
 │           │   │   │   ├── RegionTrendDto.ts
 │           │   │   │   ├── ReleaseAttachmentDto.ts
@@ -568,6 +573,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │           │   │   │   ├── SymbolChangeQueryDto.ts
 │           │   │   │   ├── SymbolChangeRowDto.ts
 │           │   │   │   ├── SymbolChangeSortDto.ts
+│           │   │   │   ├── SymbolComparisonDto.ts
 │           │   │   │   ├── SymbolPageDto.ts
 │           │   │   │   ├── SymbolRequestDto.ts
 │           │   │   │   ├── SymbolRowDto.ts
@@ -838,6 +844,9 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── evidence/
 │   ├── D10-LTO/
 │   │   ├── D10-LTO-outputs.zip
+│   │   └── README.md
+│   ├── D10A2-QA/
+│   │   ├── D10A2-QA-screens.zip
 │   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv

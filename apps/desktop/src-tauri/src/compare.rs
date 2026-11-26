@@ -920,6 +920,56 @@ fn summary(diff_id: &str, result: &DiffResult) -> CompareSummaryDto {
                 message: warning.message.clone(),
             })
             .collect(),
+        symbol_comparison: symbol_comparison(&result.symbol_comparison),
+        lto: crate::ipc::LtoComparisonDto {
+            base: result.lto_base.map(lto_evidence),
+            target: result.lto_target.map(lto_evidence),
+            removed_function_bytes: result.function_movement.removed_bytes,
+            removed_unknown: result.function_movement.removed_unknown,
+            grown_function_bytes: result.function_movement.grown_bytes,
+            changed_unknown: result.function_movement.changed_unknown,
+            unknown_functions: result.function_movement.removed_unknown
+                + result.function_movement.changed_unknown,
+            partitions_present: result.lto_base.is_some_and(|lto| lto.partitions > 0)
+                || result.lto_target.is_some_and(|lto| lto.partitions > 0),
+        },
+    }
+}
+
+fn bookkeeping(
+    counts: firmwaresight_core::domain::diff::BookkeepingCounts,
+) -> crate::ipc::BookkeepingCountsDto {
+    crate::ipc::BookkeepingCountsDto {
+        mapping: counts.mapping,
+        file: counts.file,
+        section: counts.section,
+    }
+}
+
+fn symbol_comparison(
+    comparison: &firmwaresight_core::domain::diff::SymbolComparison,
+) -> crate::ipc::SymbolComparisonDto {
+    crate::ipc::SymbolComparisonDto {
+        excluded_base: bookkeeping(comparison.excluded_base),
+        excluded_target: bookkeeping(comparison.excluded_target),
+        exact: comparison.exact,
+        renamed: comparison.renamed,
+        clone: comparison.clone,
+        with_fragments: comparison.with_fragments,
+        localized: comparison.localized,
+        globalized: comparison.globalized,
+        bookkeeping_total: comparison.excluded_base.total() + comparison.excluded_target.total(),
+        binding_changes: comparison.localized + comparison.globalized,
+    }
+}
+
+fn lto_evidence(
+    evidence: firmwaresight_core::domain::lto::LtoEvidence,
+) -> crate::ipc::LtoEvidenceDto {
+    crate::ipc::LtoEvidenceDto {
+        partitions: evidence.partitions,
+        renamed_symbols: evidence.renamed_symbols,
+        objects_outside: evidence.objects_outside,
     }
 }
 
@@ -1195,6 +1245,21 @@ fn symbol_row(row: &SymbolChange) -> SymbolChangeRowDto {
         target: row.target.as_ref().map(symbol_side),
         differing_fields: row.differing_fields.clone(),
         indeterminate_fields: row.indeterminate_fields.clone(),
+        pairing: row
+            .pairing
+            .map(|pairing| firmwaresight_report::diff::pairing_label(pairing).to_owned()),
+        binding_change: firmwaresight_report::diff::binding_change_label(row.binding_change)
+            .to_owned(),
+        base_name: row.base_name.clone(),
+        target_name: row.target_name.clone(),
+        clone_of: row.clone_of.clone(),
+        base_fragments: row.base_fragments.clone(),
+        target_fragments: row.target_fragments.clone(),
+        fragment_names: row
+            .fragment_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
     }
 }
 

@@ -4,8 +4,10 @@ import type { DiffCountsDto } from "./DiffCountsDto";
 import type { DiffMemoryDto } from "./DiffMemoryDto";
 import type { DiffSideDto } from "./DiffSideDto";
 import type { DiffWarningDto } from "./DiffWarningDto";
+import type { LtoComparisonDto } from "./LtoComparisonDto";
 import type { ObjectAttributionDto } from "./ObjectAttributionDto";
 import type { SectionRankingExclusionsDto } from "./SectionRankingExclusionsDto";
+import type { SymbolComparisonDto } from "./SymbolComparisonDto";
 
 /**
  * The bounded answer to `compare_snapshots`. It deliberately holds no full change table: a build
@@ -30,4 +32,12 @@ addedSections: Array<ContributorDto>,
 /**
  * What the two section lists leave out, by reason. Every such row stays in the Sections table.
  */
-sectionRankingExclusions: SectionRankingExclusionsDto, warnings: Array<DiffWarningDto>, };
+sectionRankingExclusions: SectionRankingExclusionsDto, warnings: Array<DiffWarningDto>, 
+/**
+ * What the symbol comparison left out and how its pairs were made (ADR-0043 D1, D2).
+ */
+symbolComparison: SymbolComparisonDto, 
+/**
+ * Each side's LTO evidence and the bytes that moved between functions (ADR-0043 D3).
+ */
+lto: LtoComparisonDto, };

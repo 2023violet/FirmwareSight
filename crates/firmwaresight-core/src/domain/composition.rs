@@ -398,6 +398,13 @@ fn object_node(
         );
         return node;
     }
+    if key == attribution::LTO_PARTITIONS_KEY {
+        // ADR-0043 D4: the bytes are Observed; the source objects inside the partitions are not.
+        node.reason = Some(
+            "link-time optimization partitions: the MAP records partitions, not the source objects in them"
+                .to_owned(),
+        );
+    }
     if ordinary {
         let mut seen: Vec<(u64, u64)> = Vec::new();
         for row in rows {

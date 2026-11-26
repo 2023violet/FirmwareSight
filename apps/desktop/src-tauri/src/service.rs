@@ -207,6 +207,8 @@ pub fn summarize(
 }
 
 fn region(source: &MemoryRegionUsage) -> MemoryRegionDto {
+    // ADR-0043 D5: Core derives the span from the section intervals; the UI only prints it.
+    let span = source.span();
     MemoryRegionDto {
         name: source.name.clone(),
         kind: match source.kind {
@@ -239,6 +241,22 @@ fn region(source: &MemoryRegionUsage) -> MemoryRegionDto {
         address_kind: address_kind(source.address_kind).to_owned(),
         sections: source.sections.iter().map(region_section).collect(),
         reasons: source.reasons.clone(),
+        span_bytes: span.as_ref().map(|span| span.bytes().to_string()),
+        span_start: span.as_ref().map(|span| format!("0x{:x}", span.start)),
+        span_end: span.as_ref().map(|span| format!("0x{:x}", span.end)),
+        gaps: span
+            .as_ref()
+            .map(|span| {
+                span.gaps
+                    .iter()
+                    .map(|gap| crate::ipc::RegionGapDto {
+                        address: format!("0x{:x}", gap.address),
+                        bytes: gap.bytes.to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        gap_bytes: span.as_ref().map(|span| span.gap_bytes().to_string()),
     }
 }
 

@@ -1460,6 +1460,11 @@ describe('M1 memory usage bars', () => {
       addressKind: 'load',
       sections: [],
       reasons: [],
+      spanBytes: null,
+      spanStart: null,
+      spanEnd: null,
+      gaps: [],
+      gapBytes: null,
       ...over,
     };
   }
