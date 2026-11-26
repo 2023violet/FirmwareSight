@@ -39,11 +39,11 @@ version = 2
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-# Two advisories, both in the informational class (no vulnerability advisory applies to this tree:
-# `cargo deny check advisories` reports zero vulnerabilities). Neither can be resolved without
-# changing the frozen Tauri 2.12.0 dependency architecture, so each is recorded here with the
-# evidence rather than silenced by widening the scope. `unused-ignored-advisory` stays at its
-# default `warn`, so an entry that stops matching is itself reported.
+# Two informational advisories and one vulnerability advisory whose affected code this build does
+# not compile. None can be resolved without changing the frozen Tauri 2.12.0 dependency
+# architecture, so each is recorded here with the evidence rather than silenced by widening the
+# scope. `unused-ignored-advisory` stays at its default `warn`, so an entry that stops matching is
+# itself reported.
 ignore = [
     { id = "RUSTSEC-2024-0429", reason = """
 unsound in glib::VariantStrIter, glib 0.18.5, reached only through the Linux WebView chain
@@ -58,6 +58,15 @@ proc-macro-error 1.0.4 is unmaintained and the advisory states no safe upgrade e
 as a build-time dependency of glib-macros 0.18.5, which is again pinned by the gtk-rs 0.18 line the
 frozen Tauri 2.12.0 requires. It is a proc macro: it runs during `cargo build` on the host and is
 not linked into the shipped binary, and it is not in the graph for the Windows or macOS targets."""
+    },
+    { id = "RUSTSEC-2026-0594", reason = """
+cookie 0.18.2: private-cookie AES-GCM nonces can repeat after fork() (Owner-approved exception,
+2026-11-26, batch D10a-1). The affected code is not in this build: tauri 2.12.0 and tauri-runtime
+depend on cookie with default features only, so the `private` feature that holds it is not compiled
+(`cargo tree -e features -i cookie` shows `default` only; aes-gcm is absent from Cargo.lock).
+FirmwareSight never forks and adds no private cookies. No fixed release exists: the advisory names
+none for 0.18, the only newer cookie is 0.19.0-rc.0, and tauri requires ^0.18. Remove this entry
+when tauri moves to a fixed cookie."""
     },
 ]
 
