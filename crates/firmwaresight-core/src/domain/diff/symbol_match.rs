@@ -18,7 +18,7 @@ use crate::domain::symbol::{SuffixClass, is_mapping_symbol_name, read_suffixes};
 
 use super::{
     BindingChange, BookkeepingCounts, ByteChange, ChangeKind, Comparability, DiffSymbol,
-    SymbolChange, SymbolComparison, SymbolPairing, compare_values,
+    ParentAbsent, SymbolChange, SymbolComparison, SymbolPairing, compare_values,
 };
 
 /// One comparable symbol of one side, with any fragments folded into it.
@@ -28,6 +28,9 @@ struct Entry {
     symbol: DiffSymbol,
     name: String,
     fragments: Vec<String>,
+    /// The name this side's symbol table actually holds for the row. A round-4 group without a plain parent
+    /// has none: its row is named by the stem, and its symbols are listed as fragments (review of D10a-3).
+    own_name: Option<String>,
 }
 
 impl Entry {
@@ -114,6 +117,7 @@ fn fold_fragments(named: Vec<(String, DiffSymbol)>) -> Vec<Entry> {
                 symbol: symbol.clone(),
                 name: name.clone(),
                 fragments: Vec::new(),
+                own_name: Some(name.clone()),
             })
         })
         .collect();
@@ -294,10 +298,78 @@ pub(super) fn diff_symbols(
         }
     }
 
-    for (b, t, round) in pairs {
-        let row = pair(&base.entries[b], &target.entries[t], round);
-        match row.pairing {
-            Some(SymbolPairing::Renamed) => comparison.renamed += 1,
+    // Round 4 (ADR-0043 A1): a function and its fragments, paired across sides when one side lost the parent.
+    // LTO can inline a parent away and keep only its split-off body (`f` in the base, only `f.part.0` in the
+    // target). Each side's still-open rows are grouped by parent stem and merged into "parent with fragments";
+    // the groups pair only when one side lacks its parent and neither side holds more than one plain `f`.
+    let mut merged: Vec<(Entry, Entry, ParentAbsent)> = Vec::new();
+    {
+        let base_plain = count_by(&base.entries, plain_key);
+        let target_plain = count_by(&target.entries, plain_key);
+        let base_groups = open_groups(&base.entries, &base_open);
+        let target_groups = open_groups(&target.entries, &target_open);
+        for (key, b_rows) in &base_groups {
+            let Some(t_rows) = target_groups.get(key) else {
+                continue;
+            };
+            let plain_in = |entries: &[Entry], rows: &[usize]| {
+                rows.iter()
+                    .filter(|&&i| entries[i].reading().class == SuffixClass::Plain)
+                    .count()
+            };
+            let (b_plain, t_plain) = (
+                plain_in(&base.entries, b_rows),
+                plain_in(&target.entries, t_rows),
+            );
+            let whole = |counts: &BTreeMap<Option<(String, String)>, usize>| {
+                counts.get(&Some(key.clone())).copied().unwrap_or(0)
+            };
+            if b_plain > 1 || t_plain > 1 || whole(&base_plain) > 1 || whole(&target_plain) > 1 {
+                continue;
+            }
+            if b_plain == 1 && t_plain == 1 {
+                continue;
+            }
+            let absent = match (b_plain, t_plain) {
+                (0, 0) => ParentAbsent::Both,
+                (0, _) => ParentAbsent::Base,
+                _ => ParentAbsent::Target,
+            };
+            merged.push((
+                merge_group(&base.entries, b_rows, &key.0),
+                merge_group(&target.entries, t_rows, &key.0),
+                absent,
+            ));
+            for &b in b_rows {
+                base_open[b] = false;
+            }
+            for &t in t_rows {
+                target_open[t] = false;
+            }
+        }
+    }
+
+    let paired = pairs
+        .into_iter()
+        .map(|(b, t, round)| {
+            (
+                base.entries[b].clone(),
+                target.entries[t].clone(),
+                round,
+                ParentAbsent::None,
+            )
+        })
+        .chain(
+            merged
+                .into_iter()
+                .map(|(b, t, absent)| (b, t, SymbolPairing::WithFragments, absent)),
+        );
+    for (base_entry, target_entry, round, absent) in paired {
+        let row = pair(&base_entry, &target_entry, round, absent);
+        // A round-4 pair was not made by name: it counts only under "with fragments".
+        match (row.pairing, absent) {
+            (_, ParentAbsent::Base | ParentAbsent::Target | ParentAbsent::Both) => {}
+            (Some(SymbolPairing::Renamed), _) => comparison.renamed += 1,
             _ => comparison.exact += 1,
         }
         if !row.base_fragments.is_empty() || !row.target_fragments.is_empty() {
@@ -403,14 +475,83 @@ fn binding_change(base: &str, target: &str) -> BindingChange {
     }
 }
 
-fn pair(base: &Entry, target: &Entry, round: SymbolPairing) -> SymbolChange {
+/// Plain functions per (pre-rename name, kind) on a whole side: `None` for any other row.
+fn plain_key(entry: &Entry) -> Option<(String, String)> {
+    let reading = entry.reading();
+    (reading.class == SuffixClass::Plain)
+        .then(|| (reading.pre_rename.to_owned(), entry.symbol.kind.clone()))
+}
+
+/// Open rows grouped by parent stem: a plain function's pre-rename name, a fragment's stem. Clones never group.
+fn open_groups(entries: &[Entry], open: &[bool]) -> BTreeMap<(String, String), Vec<usize>> {
+    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        if !open[index] {
+            continue;
+        }
+        let reading = entry.reading();
+        let stem = match reading.class {
+            SuffixClass::Plain => reading.pre_rename,
+            SuffixClass::Fragment => reading.stem,
+            SuffixClass::Clone => continue,
+        };
+        groups
+            .entry((stem.to_owned(), entry.symbol.kind.clone()))
+            .or_default()
+            .push(index);
+    }
+    groups
+}
+
+/// One side of a round-4 pair: the parent (or, without one, the first fragment's row) with every fragment's
+/// size added and every fragment named. A size Unknown anywhere makes the whole Unknown.
+fn merge_group(entries: &[Entry], rows: &[usize], stem: &str) -> Entry {
+    let mut members: Vec<&Entry> = rows.iter().map(|&i| &entries[i]).collect();
+    members.sort_by_key(|entry| {
+        (
+            entry.reading().class != SuffixClass::Plain,
+            entry.name.clone(),
+        )
+    });
+    let mut merged = members[0].clone();
+    merged.name = stem.to_owned();
+    merged.own_name = members
+        .iter()
+        .find(|member| member.reading().class == SuffixClass::Plain)
+        .map(|member| member.name.clone());
+    let mut fragments: Vec<String> = Vec::new();
+    let mut size = Some(0_u64);
+    for member in &members {
+        size = match (size, member.symbol.size.value()) {
+            (Some(total), Some(bytes)) => Some(total.saturating_add(*bytes)),
+            _ => None,
+        };
+        fragments.extend(member.fragments.iter().cloned());
+        if member.reading().class == SuffixClass::Fragment {
+            fragments.push(member.name.clone());
+        }
+    }
+    merged.symbol.size = match size {
+        Some(bytes) => Fact::known(bytes),
+        None => Fact::unknown("the function or one of its fragments records no size"),
+    };
+    fragments.sort();
+    fragments.dedup();
+    merged.fragments = fragments;
+    merged
+}
+
+fn pair(base: &Entry, target: &Entry, round: SymbolPairing, absent: ParentAbsent) -> SymbolChange {
     let (from, to) = (&base.symbol, &target.symbol);
     let mut differing = Vec::new();
     let mut indeterminate = Vec::new();
     if base.name != target.name {
         differing.push("name".to_owned());
     }
-    if from.binding != to.binding {
+    // A round-4 pair sets a parent against a fragment: two different symbols, whose bindings say nothing about
+    // a binding change (review of D10a-3).
+    let across = absent != ParentAbsent::None;
+    if from.binding != to.binding && !across {
         differing.push("binding".to_owned());
     }
     compare_values(
@@ -460,12 +601,17 @@ fn pair(base: &Entry, target: &Entry, round: SymbolPairing) -> SymbolChange {
         differing_fields: differing,
         indeterminate_fields: indeterminate,
         pairing: Some(pairing),
-        binding_change: binding_change(&from.binding, &to.binding),
-        base_name: Some(base.name.clone()),
-        target_name: Some(target.name.clone()),
+        binding_change: if across {
+            BindingChange::None
+        } else {
+            binding_change(&from.binding, &to.binding)
+        },
+        base_name: base.own_name.clone(),
+        target_name: target.own_name.clone(),
         clone_of: None,
         base_fragments: base.fragments.clone(),
         target_fragments: target.fragments.clone(),
+        parent_absent: absent,
     }
 }
 
@@ -500,6 +646,7 @@ fn unpaired(change: ChangeKind, entry: &Entry, ambiguous: bool) -> SymbolChange 
         clone_of,
         base_fragments,
         target_fragments,
+        parent_absent: ParentAbsent::None,
     }
 }
 
@@ -528,6 +675,7 @@ fn unnamed(change: ChangeKind, symbol: &DiffSymbol) -> SymbolChange {
         clone_of: None,
         base_fragments: Vec::new(),
         target_fragments: Vec::new(),
+        parent_absent: ParentAbsent::None,
     }
 }
 

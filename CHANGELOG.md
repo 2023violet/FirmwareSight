@@ -12,6 +12,8 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **A function whose parent was inlined away still pairs (ADR-0043 A1).** When one build holds `f` and the other only its split-off fragment `f.part.0`, the comparison now shows one "with fragments" row that names the side holding no parent, instead of a removed and an added function. Found on the reporting project's real builds (`foc_board_encoder_lut_fit`, 1,068 → 932 B).
+
 - **Comparisons of GCC builds with link-time optimization (ADR-0043).** Built from the first real user report (Arm GNU Toolchain 14.3, partial LTO):
   - ARM mapping symbols (`$t`, `$d`), FILE and SECTION entries no longer enter the symbol comparison. They were most of the "ambiguous" rows: 1,616 in the reported build. The snapshot still keeps them, and the report counts them.
   - Symbols pair in three rounds: by name, kind and binding; then by name and kind when only the binding changed (reported as localized or globalized); then by the name before an LTO rename (`foo` and `foo.lto_priv.0`). A clone (`.isra`, `.constprop`) is never paired with the function it was cloned from, and fragments (`.part`, `.cold`) count with their parent.

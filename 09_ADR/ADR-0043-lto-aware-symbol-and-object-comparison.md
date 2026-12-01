@@ -102,6 +102,24 @@ Each round sees only what the rounds before it left unpaired. A round pairs a ke
 - The release id records the schema majors (`schemas=…,diff:N,…`). It records the major of the `diff.json` the bundle carries; a bundle without one keeps recording `diff:1`, the value every id has recorded for it, so no published bundle stops re-deriving its own id. A verifier reads the major from the bundle's own `diff.json`.
 - `fwsight analyze --json` (`p0-internal`) gains an `lto` object, omitted when the build carries no LTO evidence. The portable `analysis:1` document does not change. Region spans appear in the analyze text and in the diff document.
 
+## Amendment A1 (2026-12-01, batch D10a-3): fragments pair across sides
+
+The reporting project checked D10a on its real builds and found one case D2 left open. The base build holds `foc_board_encoder_lut_fit` (1,068 B). In the target, LTO inlined that parent away and kept only its split-off body `foc_board_encoder_lut_fit.part.0` (932 B). D2 folds a fragment only into a parent on its own side, so the pair read as one removed and one added function.
+
+- **Round 4.** After rounds 1–3 and the symmetric ambiguity pass, each side's still-open rows are grouped by parent stem: a plain function's pre-rename name, a fragment's stem. Clones never group. A base group and a target group of the same (stem, kind) pair when:
+  - at least one side lacks the plain parent;
+  - neither side holds more than one plain function with that stem, counted over the whole side.
+- **The pair.**
+  - Each side is merged as "parent with fragments". Its size is the members' sum, and an Unknown member makes it Unknown.
+  - The row's pairing is `withFragments`. It counts under "with fragments", not under "paired by name".
+  - A parent set against a fragment is two different symbols. Their bindings are not compared, and no localized or globalized change is recorded.
+  - The row is named by the stem. `baseName` and `targetName` hold the plain function each side actually has, or `null` for a side with only fragments; those are listed in `baseFragments` and `targetFragments`.
+- **The absence is recorded.**
+  - `parentAbsent` is `base`, `target`, `both` or `none`: the side, or sides, holding fragments but no parent. The fact is the absence; that the parent was inlined is not claimed.
+  - In the portable document, `symbolChanges[].parentAbsent` is an optional key inside diff major 2 (`04_TECH/26`: additive, with a contract test). Documents written before A1 omit it and still validate.
+- **Unchanged.** A stacked rename with no parent on either side (`f.part.0` ↔ `f.part.0.lto_priv.0`) is still decided by round 3 as `renamed`. Same-side folding and the clone rule do not change.
+- **On the reported pair.** `foc_board_encoder_lut_fit` is one row, 1,068 → 932 B (−136), `parentAbsent: target`. Symbols move from +18 −116 ~451 to +17 −115 ~452, and the 4 ambiguous rows do not change.
+
 ## Consequences
 
 - The goldens that hold a diff (`p2-diff`, the `p4-release` bundle) change on purpose. The p4 release id moves because `diff.json` is part of the bundle.

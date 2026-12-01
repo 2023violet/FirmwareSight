@@ -15,4 +15,8 @@ bindingChange: string, baseName: string | null, targetName: string | null, clone
 /**
  * The distinct fragments of both sides (`SymbolChange::fragment_names`).
  */
-fragmentNames: Array<string>, };
+fragmentNames: Array<string>, 
+/**
+ * `none`, `base`, `target` or `both`: the side holding fragments but no parent (ADR-0043 A1).
+ */
+parentAbsent: string, };

@@ -699,6 +699,12 @@ fn symbol_fields_text(row: &crate::diff::SymbolChangeDto) -> String {
         "localized" | "globalized" => notes.push(row.binding_change.to_owned()),
         _ => {}
     }
+    match row.parent_absent {
+        "base" => notes.push("parent absent in the base build".to_owned()),
+        "target" => notes.push("parent absent in the target build".to_owned()),
+        "both" => notes.push("parent absent in both builds".to_owned()),
+        _ => {}
+    }
     if let Some(of) = &row.clone_of {
         notes.push(format!("clone of {of}"));
     }

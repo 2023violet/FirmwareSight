@@ -1260,6 +1260,8 @@ fn symbol_row(row: &SymbolChange) -> SymbolChangeRowDto {
             .into_iter()
             .map(str::to_owned)
             .collect(),
+        parent_absent: firmwaresight_report::diff::parent_absent_label(row.parent_absent)
+            .to_owned(),
     }
 }
 

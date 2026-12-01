@@ -18,7 +18,7 @@ use firmwaresight_core::domain::identity::Fact;
 
 use firmwaresight_core::domain::diff::{
     BindingChange, BookkeepingCounts, BudgetState, ByteChange, ChangeCounts, DiffArtifact,
-    DiffBudget, DiffRegion, DiffResult, DiffSection, DiffSideMemory, DiffSymbol,
+    DiffBudget, DiffRegion, DiffResult, DiffSection, DiffSideMemory, DiffSymbol, ParentAbsent,
     REGIONS_NOT_STORED_REASON, SectionChange, SymbolChange, SymbolPairing,
 };
 use firmwaresight_core::domain::lto::LtoEvidence;
@@ -312,6 +312,8 @@ pub struct SymbolChangeDto {
     pub clone_of: Option<String>,
     pub base_fragments: Vec<String>,
     pub target_fragments: Vec<String>,
+    /// `none`, `base`, `target` or `both`: the side holding fragments but no parent function (ADR-0043 A1).
+    pub parent_absent: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -424,6 +426,17 @@ pub const fn pairing_label(pairing: SymbolPairing) -> &'static str {
         SymbolPairing::Renamed => "renamed",
         SymbolPairing::Clone => "clone",
         SymbolPairing::WithFragments => "withFragments",
+    }
+}
+
+/// The JSON spelling of a missing parent (ADR-0043 A1), shared with the desktop.
+#[must_use]
+pub const fn parent_absent_label(absent: ParentAbsent) -> &'static str {
+    match absent {
+        ParentAbsent::None => "none",
+        ParentAbsent::Base => "base",
+        ParentAbsent::Target => "target",
+        ParentAbsent::Both => "both",
     }
 }
 
@@ -555,6 +568,7 @@ fn symbol_change(row: &SymbolChange) -> SymbolChangeDto {
         clone_of: row.clone_of.clone(),
         base_fragments: row.base_fragments.clone(),
         target_fragments: row.target_fragments.clone(),
+        parent_absent: parent_absent_label(row.parent_absent),
     }
 }
 

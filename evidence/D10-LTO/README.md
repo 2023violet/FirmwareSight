@@ -47,3 +47,24 @@ Budgets are unchanged: Flash 109,916 → 103,920 B (−5,996), RAM 22,132 → 14
 - **RAM:** the 4-byte alignment gap.
 
 `apps/cli/tests/lto_cli.rs` asserts these shapes through the shipped CLI.
+
+## D10a-3 (ADR-0043 A1): fragments pair across sides
+
+The project re-ran D10a on the pair above and found one open case:
+- the base holds `foc_board_encoder_lut_fit` (1,068 B);
+- the target holds only `foc_board_encoder_lut_fit.part.0` (932 B);
+- they were reported as one removed and one added function.
+
+Same inputs, same command, debug build of `feature/d10a3-fragments`. The outputs are not committed, only their hashes:
+- JSON `71cf9132de220ea6f335c00baf7515a2093e13eac07df3d6539b37735d01bb64`;
+- text `a6108afe149587315a777fd2ed7d4ecd0fd1c88fec582a952252fe012ed19bb3`.
+
+Neither contains a host path.
+
+| Check | D10a-2 | D10a-3 | Result |
+|---|---|---|---|
+| `foc_board_encoder_lut_fit` | Removed (1,068 B) + `….part.0` Added (932 B) | one Changed row, `pairing: withFragments`, `parentAbsent: target`, 1,068 → 932 B (−136); `baseName` is the parent, `targetName` is empty, and no binding change is claimed | PASS |
+| Symbol counts | +18 −116 ~451 | +17 −115 ~452 | PASS (the one pair moved) |
+| Ambiguous rows | 4 | 4 | PASS (unchanged) |
+| `foc_runtime_trip_resolve.part.0` (no parent on either side) | `renamed` | `renamed` | PASS (round 3 still decides it) |
+| Pairing tally | exact 525, renamed 38, with fragments 0; 18 localized, 44 globalized | exact 525, renamed 38, with fragments 1; 18 localized, 44 globalized | PASS (a round-4 pair counts neither as paired by name nor as a binding change) |

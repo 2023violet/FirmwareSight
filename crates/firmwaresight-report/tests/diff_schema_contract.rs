@@ -852,3 +852,27 @@ fn every_report_table_is_named_and_every_header_cell_says_what_it_heads() {
         }
     }
 }
+
+#[test]
+fn parent_absent_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0043 A1 added `symbolChanges[].parentAbsent` inside major 2 (`04_TECH/26`: an additive optional
+    // field still needs a contract test). A document written before it omits the key and must validate.
+    let good = document(&rich_diff());
+    assert!(validate(&good).is_empty(), "the current document validates");
+    let rows = good["symbolChanges"].as_array().expect("rows");
+    assert!(!rows.is_empty(), "the sample carries symbol rows");
+    assert!(rows.iter().all(|row| row["parentAbsent"].is_string()));
+
+    let mut older = good.clone();
+    for row in older["symbolChanges"].as_array_mut().expect("rows") {
+        row.as_object_mut().expect("object").remove("parentAbsent");
+    }
+    assert!(
+        validate(&older).is_empty(),
+        "a document from before A1 still validates"
+    );
+
+    let mut invented = good;
+    invented["symbolChanges"][0]["parentAbsent"] = serde_json::json!("inlined");
+    assert!(!validate(&invented).is_empty(), "the value set is closed");
+}

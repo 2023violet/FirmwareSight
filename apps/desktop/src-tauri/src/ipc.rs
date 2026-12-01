@@ -1112,6 +1112,8 @@ pub struct SymbolChangeRowDto {
     pub target_fragments: Vec<String>,
     /// The distinct fragments of both sides (`SymbolChange::fragment_names`).
     pub fragment_names: Vec<String>,
+    /// `none`, `base`, `target` or `both`: the side holding fragments but no parent (ADR-0043 A1).
+    pub parent_absent: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

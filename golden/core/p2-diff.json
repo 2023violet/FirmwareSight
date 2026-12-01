@@ -1220,6 +1220,7 @@
       "name": "calib",
       "nameKnown": true,
       "pairing": null,
+      "parentAbsent": "none",
       "size": {
         "base": 32,
         "comparability": "unknown",
@@ -1258,6 +1259,7 @@
       "name": "calib_apply",
       "nameKnown": true,
       "pairing": "exact",
+      "parentAbsent": "none",
       "size": {
         "base": 16,
         "comparability": "exact",
@@ -1306,6 +1308,7 @@
       "name": "cfg_table",
       "nameKnown": true,
       "pairing": "exact",
+      "parentAbsent": "none",
       "size": {
         "base": 32,
         "comparability": "exact",
@@ -1342,6 +1345,7 @@
       "name": "g_frame_counter",
       "nameKnown": true,
       "pairing": null,
+      "parentAbsent": "none",
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -1391,6 +1395,7 @@
       "name": "mqtt_task",
       "nameKnown": true,
       "pairing": "exact",
+      "parentAbsent": "none",
       "size": {
         "base": 4,
         "comparability": "exact",
@@ -1427,6 +1432,7 @@
       "name": "packet_router",
       "nameKnown": true,
       "pairing": null,
+      "parentAbsent": "none",
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -1476,6 +1482,7 @@
       "name": "payload_extra",
       "nameKnown": true,
       "pairing": "exact",
+      "parentAbsent": "none",
       "size": {
         "base": 4,
         "comparability": "exact",
@@ -1512,6 +1519,7 @@
       "name": "staging_area",
       "nameKnown": true,
       "pairing": null,
+      "parentAbsent": "none",
       "size": {
         "base": null,
         "comparability": "unknown",
@@ -1560,6 +1568,7 @@
       "name": "tls_handshake",
       "nameKnown": true,
       "pairing": "exact",
+      "parentAbsent": "none",
       "size": {
         "base": 16,
         "comparability": "exact",

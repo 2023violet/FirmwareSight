@@ -936,6 +936,18 @@ pub struct SymbolChange {
     /// Fragments (`.part.N`, `.cold`) folded into this row on each side, sorted.
     pub base_fragments: Vec<String>,
     pub target_fragments: Vec<String>,
+    /// For a pair made across sides (ADR-0043 A1): the side, or sides, holding fragments but no parent.
+    pub parent_absent: ParentAbsent,
+}
+
+/// Which side of a fragment pair holds no parent function (ADR-0043 A1). Absence is the fact; that the
+/// parent was inlined is not claimed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ParentAbsent {
+    None,
+    Base,
+    Target,
+    Both,
 }
 
 impl SymbolChange {

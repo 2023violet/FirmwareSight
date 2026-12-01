@@ -359,6 +359,7 @@ function symbolRow(overrides: Partial<SymbolChangeRowDto> = {}): SymbolChangeRow
     baseFragments: [],
     targetFragments: [],
     fragmentNames: [],
+    parentAbsent: 'none',
   };
   return { ...base, ...overrides };
 }
@@ -2011,6 +2012,13 @@ describe('D10a-2 LTO-aware comparison (ADR-0043)', () => {
             targetFragments: ['calibration_poll.cold', 'calibration_poll.part.0'],
             fragmentNames: ['calibration_poll.cold', 'calibration_poll.part.0'],
           }),
+          symbolRow({
+            name: 'foc_board_encoder_lut_fit',
+            pairing: 'withFragments',
+            parentAbsent: 'target',
+            targetFragments: ['foc_board_encoder_lut_fit.part.0'],
+            fragmentNames: ['foc_board_encoder_lut_fit.part.0'],
+          }),
         ]),
       ),
     );
@@ -2023,6 +2031,7 @@ describe('D10a-2 LTO-aware comparison (ADR-0043)', () => {
     expect(table.textContent).toContain('renamed foc_current_step_internal → foc_current_step_internal.lto_priv.0');
     expect(table.textContent).toContain('a clone of shaped, not the same function');
     expect(table.textContent).toContain('size includes 2 fragment(s): calibration_poll.cold, calibration_poll.part.0');
+    expect(table.textContent).toContain('parent function absent in the target build');
   });
 
   it('marks the LTO partition group and names the libraries that went into it', async () => {

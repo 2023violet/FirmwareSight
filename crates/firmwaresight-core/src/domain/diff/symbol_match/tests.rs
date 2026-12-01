@@ -257,3 +257,95 @@ fn an_exact_key_that_repeats_stays_ambiguous_and_goes_no_further() {
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|row| row.ambiguous));
 }
+
+// ---------------------------------------------------------------- round 4 (ADR-0043 A1)
+
+#[test]
+fn a_parent_only_in_the_base_pairs_with_its_fragment_in_the_target() {
+    // The FalconFOC case: LTO inlined `foc_board_encoder_lut_fit` away and kept only its split-off body.
+    let base = vec![func(0, "foc_board_encoder_lut_fit", "Global", 1068)];
+    let target = vec![func(0, "foc_board_encoder_lut_fit.part.0", "Local", 932)];
+    let (rows, _, comparison) = diff_symbols(&base, &target);
+    assert_eq!(rows.len(), 1, "one function, one row: {rows:?}");
+    let row = &rows[0];
+    assert_eq!(row.change, ChangeKind::Changed);
+    assert_eq!(row.name, "foc_board_encoder_lut_fit");
+    assert_eq!(row.pairing, Some(SymbolPairing::WithFragments));
+    assert_eq!(row.parent_absent, ParentAbsent::Target);
+    assert_eq!(row.target_fragments, ["foc_board_encoder_lut_fit.part.0"]);
+    assert_eq!(
+        (row.size.base, row.size.target, row.size.delta),
+        (Some(1068), Some(932), Some(-136))
+    );
+    assert_eq!((comparison.with_fragments, comparison.exact), (1, 0));
+    // A global parent against a local fragment is not a binding change, and the target holds no symbol named
+    // `foc_board_encoder_lut_fit`.
+    assert_eq!(row.binding_change, BindingChange::None);
+    assert!(!row.differing_fields.contains(&"binding".to_owned()));
+    assert_eq!(comparison.localized + comparison.globalized, 0);
+    assert_eq!(row.base_name.as_deref(), Some("foc_board_encoder_lut_fit"));
+    assert_eq!(row.target_name, None);
+}
+
+#[test]
+fn a_parent_only_in_the_target_pairs_the_other_way() {
+    let base = vec![
+        func(0, "f.part.0", "Local", 40),
+        func(1, "f.cold", "Local", 8),
+    ];
+    let target = vec![func(0, "f", "Global", 60)];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].parent_absent, ParentAbsent::Base);
+    assert_eq!(rows[0].base_fragments, ["f.cold", "f.part.0"]);
+    assert_eq!(
+        (rows[0].size.base, rows[0].size.target),
+        (Some(48), Some(60))
+    );
+}
+
+#[test]
+fn fragments_of_one_parent_pair_when_neither_side_has_the_parent() {
+    let base = vec![func(0, "g.part.0", "Local", 30)];
+    let target = vec![func(0, "g.part.1", "Local", 34)];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].parent_absent, ParentAbsent::Both);
+    assert_eq!(rows[0].size.delta, Some(4));
+}
+
+#[test]
+fn a_stacked_rename_still_pairs_as_a_rename_not_as_a_fragment_group() {
+    let base = vec![func(0, "trip_resolve.part.0", "Local", 200)];
+    let target = vec![func(0, "trip_resolve.part.0.lto_priv.0", "Global", 196)];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].pairing, Some(SymbolPairing::Renamed));
+    assert_eq!(rows[0].parent_absent, ParentAbsent::None);
+}
+
+#[test]
+fn a_parent_stem_held_by_two_plain_functions_is_never_grouped() {
+    // Two `h` on the base side (a static in each of two files): which one the fragment belongs to is unknown.
+    let base = vec![func(0, "h", "Local", 10), func(1, "h", "Local", 12)];
+    let target = vec![func(0, "h.part.0", "Local", 9)];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    assert!(
+        rows.iter()
+            .all(|row| row.pairing != Some(SymbolPairing::WithFragments)),
+        "{rows:?}"
+    );
+    assert_eq!(rows.len(), 3);
+}
+
+#[test]
+fn a_clone_is_never_part_of_a_fragment_group() {
+    let base = vec![func(0, "k", "Global", 50)];
+    let target = vec![func(0, "k.constprop.0", "Local", 20)];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|row| row.pairing == Some(SymbolPairing::Clone))
+    );
+}

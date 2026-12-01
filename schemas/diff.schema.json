@@ -788,6 +788,15 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "parentAbsent": {
+          "enum": [
+            "none",
+            "base",
+            "target",
+            "both"
+          ],
+          "description": "ADR-0043 A1: the side holding fragments but no parent function, for a pair made across sides. Optional within major 2: documents written before it omit the key."
         }
       },
       "allOf": [

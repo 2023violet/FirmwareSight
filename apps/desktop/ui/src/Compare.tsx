@@ -131,6 +131,11 @@ const PAIRING_LABEL: Readonly<Record<string, CompareKey>> = {
   clone: 'pairing.clone',
   withFragments: 'pairing.withFragments',
 };
+const PARENT_ABSENT_LABEL: Readonly<Record<string, CompareKey>> = {
+  base: 'symbol.parentAbsentBase',
+  target: 'symbol.parentAbsentTarget',
+  both: 'symbol.parentAbsentBoth',
+};
 const BINDING_LABEL: Readonly<Record<string, CompareKey>> = {
   localized: 'binding.localized',
   globalized: 'binding.globalized',
@@ -2322,6 +2327,9 @@ function symbolNotes(row: SymbolChangeRowDto, t: Translate): string[] {
       ? [t('compare', 'symbol.renamedNote', { from: row.baseName, to: row.targetName })]
       : []),
     ...(row.cloneOf === null ? [] : [t('compare', 'symbol.cloneNote', { name: row.cloneOf })]),
+    ...(PARENT_ABSENT_LABEL[row.parentAbsent] === undefined
+      ? []
+      : [t('compare', PARENT_ABSENT_LABEL[row.parentAbsent] as CompareKey)]),
     ...(row.fragmentNames.length === 0
       ? []
       : [
