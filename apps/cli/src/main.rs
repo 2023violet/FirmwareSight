@@ -362,9 +362,34 @@ struct GateArgs {
     #[arg(long, value_name = "DIR", default_value = ".")]
     project: PathBuf,
 
-    /// The artifact this release ships.
-    #[arg(long, value_name = "FILE")]
-    artifact: PathBuf,
+    /// The artifact this release ships. Not with --images.
+    #[arg(
+        long,
+        value_name = "FILE",
+        required_unless_present = "images",
+        conflicts_with = "images"
+    )]
+    artifact: Option<PathBuf>,
+
+    /// Evaluate the Gate for every `[[images]]` entry of firmwaresight.toml instead of one artifact (ADR-0045).
+    #[arg(
+        long,
+        conflicts_with_all = ["map", "baseline", "baseline_map", "attach"]
+    )]
+    images: bool,
+
+    /// With --images: the build tree the entry paths are read under. Defaults to the project directory.
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+
+    /// With --images: the baseline build tree, holding each image at the same relative path. Without it,
+    /// growth is unknown for every image and follows `on_unknown`, as `gate` without `--baseline`.
+    #[arg(long, value_name = "DIR")]
+    baseline_root: Option<PathBuf>,
+
+    /// With --images: run only this entry. Repeatable.
+    #[arg(long, value_name = "NAME", value_parser = config_name)]
+    image: Vec<String>,
 
     /// Linker MAP file (GNU ld, armlink or IAR ILINK) for the shipped artifact.
     #[arg(long, value_name = "FILE")]
@@ -832,6 +857,16 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
 /// and the project-relative Release Notes file. Core decides what each of them means; this function only
 /// assembles facts and prints the answer, and it stores nothing.
 fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
+    if args.images {
+        return images::run_gate(args, operation_id);
+    }
+    if args.root.is_some() || args.baseline_root.is_some() || !args.image.is_empty() {
+        return images_only_flags("--root, --baseline-root and --image");
+    }
+    // clap requires --artifact whenever --images is absent.
+    let Some(artifact) = args.artifact.clone() else {
+        return ExitCode::from(EXIT_USAGE);
+    };
     if outputs_collide(&[&args.markdown, &args.junit, &args.summary_md]) {
         return report_export_error(SAME_DESTINATION, args.json, operation_id);
     }
@@ -841,7 +876,7 @@ fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
     };
 
     let target = match analyze_side(
-        &args.artifact,
+        &artifact,
         args.map.clone(),
         "artifact",
         args.json,
@@ -1305,9 +1340,12 @@ fn analyze_side(
 /// not see a boolean flag's absence, so the rule is checked here, before any work, and reported the way clap
 /// reports a usage error: one line on stderr and exit 2.
 fn images_only() -> ExitCode {
-    eprintln!(
-        "error: --project, --root, --base-root and --image apply only with --images\n\nFor more information, try '--help'."
-    );
+    images_only_flags("--project, --root, --base-root and --image")
+}
+
+/// [`images_only`] for a verb whose `--images`-only flags are another list (`gate` has its own `--project`).
+fn images_only_flags(flags: &str) -> ExitCode {
+    eprintln!("error: {flags} apply only with --images\n\nFor more information, try '--help'.");
     ExitCode::from(EXIT_USAGE)
 }
 
@@ -1997,7 +2035,7 @@ mod tests {
             PathBuf::from("."),
             "--project defaults to here"
         );
-        assert_eq!(gate.artifact, PathBuf::from("firmware.elf"));
+        assert_eq!(gate.artifact, Some(PathBuf::from("firmware.elf")));
         assert!(gate.map.is_none());
         assert!(gate.baseline.is_none() && gate.baseline_map.is_none());
         assert!(!gate.json);
@@ -2028,7 +2066,7 @@ mod tests {
             panic!("gate must route to GateArgs");
         };
         assert_eq!(gate.project, PathBuf::from("release/brake-node"));
-        assert_eq!(gate.artifact, PathBuf::from("out/firmware.elf"));
+        assert_eq!(gate.artifact, Some(PathBuf::from("out/firmware.elf")));
         assert_eq!(gate.map, Some(PathBuf::from("out/firmware.map")));
         assert_eq!(gate.baseline, Some(PathBuf::from("out/previous.elf")));
         assert_eq!(gate.baseline_map, Some(PathBuf::from("out/previous.map")));

@@ -19,6 +19,12 @@ last_updated: "2026-09-28"
   - `analyze --images --record --commit SHA` stores each image under its entry name, so images that share a file name stay distinguishable for the freshness check. `--require-fresh-baseline` exits **7** when any image's base is STALE.
   - `fwsight project doctor` lists the declared images. `docs/ci/multi-image.md` has the CI recipe.
   - The project config contract gains an optional `images` array within `project-config:1`. Declaring images does not change the policy fingerprint.
+- **The release Gate for every image (ADR-0045, D10c-2).** `fwsight gate --images [--baseline-root OLD]` runs one complete Gate per image, each under its entry's own `flash_budget` / `ram_budget`. Git and the Release Notes are checked once and shared.
+  - A new image is judged with growth unknown, an untouched one with zero growth, and an image that was not built exits **3**. Otherwise the exit code is the worst verdict, **5** or **4**.
+  - `--junit` writes one test suite per image. An image that was not judged is a JUnit `<error>`.
+  - `--summary-md` prints the project-wide findings once, then each image's own.
+  - `--json` writes `images:1` with `verb: gate`, each row holding that image's `gate-results:1` document.
+  - The GitHub Action gains `images: true`, with `root` and `baseline-root`.
 
 - **Baseline freshness (ADR-0044).** A comparison can now check that each build comes from the commit you expect.
   - An image may name its own commit, dirty state and configuration in a non-allocated `.fwsight.provenance` section. It occupies no device memory and leaves the `.bin` unchanged; `docs/ci/provenance.md` has make, CMake and objcopy recipes.

@@ -61,3 +61,43 @@ Two runs of the same commands, before and after the row-freshness change, gave t
 
 - **`res-default`'s base still comes out FRESH.** Its bytes are `rom-default`'s, and the store recorded them under the name `rom-default`. This is the defined behavior: `configMismatch` (ADR-0045 D5) rests only on the image's own embedded `config=`, and these images carry none. Flagging a store-declared name that differs from the slot would be a semantic change, so it is left as a candidate for the Owner.
 - **The store is keyed by snapshot, not by ELF bytes.** A build recorded without its MAP and assessed with it reads as a different build (UNKNOWN). ADR-0044 D4 says records are "keyed by its bytes". This predates D10c and is reported as a follow-up. It does not affect `--images`, which records and assesses with the same declared MAP.
+
+## D10c-2: `gate --images` on the same six images
+
+Decision record: `.ai/DECISIONS.md` G8. Release build of `feature/d10c2-gate-images`. The trees and images are the ones above.
+
+**The config.** A scratch `firmwaresight.toml` in the same layout:
+- `[memory]` 131,072 B Flash and 32,768 B RAM;
+- `[diff]` review thresholds of 4,096 B Flash and 2,048 B RAM;
+- `require_release_notes = false`;
+- one per-image budget: `rom-persist` `flash_budget = 114688`. It was chosen below that image's real 115,532 B to show a per-image budget at work. It is not the project's budget.
+
+The project directory is not a Git repository, so `git.clean` is UNKNOWN for every image, and with `on_unknown` that is REVIEW.
+
+| Check | Command (from the scratch tree) | Result |
+|---|---|---|
+| One Gate per image | `gate --images --project proj-gate --root target --baseline-root base` | Six rows. `res-default` is `ok`, the other five `unchanged`. Verdicts are REVIEW ×5 and BLOCK ×1 (`rom-persist`, `memory.flash_budget`: 115,532 B over its own 114,688 B). Exit **5**, 857 ms. **PASS** |
+| The per-image budget judges that image only | same | Only `rom-persist` has a budget finding. The other five pass under `[memory]`'s 131,072 B. **PASS** |
+| An untouched image is judged with zero growth | same | The five `unchanged` rows: `diff.growth` PASS against their own bytes (`baseline_snapshot_id` set). **PASS** |
+| Growth is real where the image changed | same | `res-default` against `rom-default`: Flash −5,996 B and RAM −8,096 B, so `diff.growth` PASS. **PASS** |
+| A row's document is the single-image Gate document | `gate --images … --json` vs `gate --project proj-gate --artifact target/…/res-default… --map … --baseline base/…/res-default… --baseline-map … --json` | The `res-default` row's `document` equals the single `gate --json` output: the same run id, compared as parsed JSON, **True**. The single run exits 4, its own verdict. **PASS** |
+| No baseline tree | `gate --images --project proj-gate --root target` | `diff.growth` UNKNOWN → REVIEW for every image, as `gate` without `--baseline`. Exit 5 (`rom-persist`). **PASS** |
+| Project-wide findings once | `--summary-md` | One `<!-- firmwaresight-summary -->` block: the six-row table with verdicts, one "Project-wide" table (`git.clean` UNKNOWN), then one `#### rom-persist` section with its budget finding and run id. **PASS** |
+| One JUnit suite per image | `--junit` | Six `<testsuite>` elements named `FirmwareSight release Gate · <name>`, all with `errors="0"`. **PASS** |
+| Deterministic, no host path | the JSON run twice; a grep of every output | The two JSON runs are byte-identical, and no output names a user, scratch or drive path. **PASS** |
+| The Action's run step | `action.yml`'s run step, executed locally with `FS_IMAGES=true`, `FS_ROOT=target` and `FS_BASELINE_ROOT=base`, with the GitHub variables pointed at scratch files | `verdict=BLOCK`, `exit-code=5`. One marker in the job summary: the Gate block, then the per-image size block. With a seventh, unbuilt entry added: `verdict=ERROR`, `exit-code=3`. The size block is still kept, with a warning that the comparison exited 3. **PASS** |
+
+**Covered by tests rather than measured here** (`apps/cli/tests/images_cli.rs`):
+- a missing image with exit 3 and a JUnit `<error>`;
+- a new image (`noBaseline`) judged with growth unknown;
+- the usage errors;
+- BLOCK outranking REVIEW with an image budget.
+
+| Output | SHA-256 |
+|---|---|
+| gate text | `07554121329fcf0ae80a374842d06a486d338b65fe11b00655d4f8ce2fcc358c` |
+| gate JSON (two runs) | `98ad5b0722314b0c2495efb3eec0bffa9f9e3abcf51115821bd86731f9416e95` |
+| gate JUnit | `0ca9ca5ce5ee3ebe1d73ae8485a115cb1d9cfcae1c4511cbad86c59d029821bb` |
+| gate summary Markdown | `b09ed7bba208a442ac529a842efdd31086925e0d75fdaa3a064a6cc1061df96f` |
+| gate text without a baseline tree | `82219ac0402151fea30d775464354ee3352afac1dbd6ba7e78e8e4f7481e5361` |
+| single `res-default` gate JSON | `728927f7c288f160c3a0e043ac9bc0104a2d83ba8b028c1da1f88984b3650e60` |

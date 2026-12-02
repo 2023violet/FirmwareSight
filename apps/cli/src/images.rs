@@ -1,4 +1,4 @@
-//! `--images` (ADR-0045): `analyze` and `diff` over every `[[images]]` entry of `firmwaresight.toml`.
+//! `--images` (ADR-0045): `analyze`, `diff` and `gate` over every `[[images]]` entry of `firmwaresight.toml`.
 //!
 //! Each image goes through exactly the single-image pipeline (`pipeline::analyze`, Core `compare`, Core
 //! `assess`), one after another in config order, and at most one image's two analyses are alive at a time.
@@ -11,18 +11,26 @@ use std::process::ExitCode;
 use firmwaresight_artifact::intake::GuardConfig;
 use firmwaresight_artifact::pipeline::{self, AnalysisRequest};
 use firmwaresight_core::domain::diff::{DiffError, DiffSnapshotInput, compare};
+use firmwaresight_core::domain::gate::{EffectiveSeverity, GateGrowthFacts};
 use firmwaresight_core::domain::provenance::{
     self, Freshness, ProvenanceRecord, ProvenanceSource, Verdict,
 };
-use firmwaresight_project::{ImageEntry, LoadedProject};
+use firmwaresight_project::evidence::{
+    GateRunRequest, SnapshotFacts, build_context_with_attachments, growth_facts,
+    growth_facts_same_bytes, observe_release_notes,
+};
+use firmwaresight_project::{GitProbe, ImageEntry, LoadedProject, run_id};
 use firmwaresight_report::images::{self, ImageRow, ImageStatus, ImagesVerb};
-use firmwaresight_report::{AnalyzeResultDto, DiffResultDto, diff_render, markdown, render};
+use firmwaresight_report::{
+    AnalyzeResultDto, DiffResultDto, GateResultsDto, diff_render, gate_render, junit, markdown,
+    render,
+};
 
 use super::{
-    AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE,
-    SAME_DESTINATION, build_provenance, file_name, map_state, open_store, outputs_collide, record,
-    report_config_error, report_export_error, report_recorded_provenance, store_failure,
-    write_export, write_markdown,
+    AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE, GateArgs,
+    SAME_DESTINATION, build_provenance, file_name, gate_exit_code, git_state, map_state,
+    open_store, outputs_collide, record, report_config_error, report_export_error,
+    report_recorded_provenance, store_failure, write_export, write_markdown,
 };
 
 /// The project and the entries a run covers, in config order.
@@ -264,6 +272,7 @@ pub(crate) fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 .is_some()
                 .then(|| markdown::analysis(&dto, &analysis.memory.region_usage)),
             summary: None,
+            gate: None,
         });
     }
 
@@ -468,6 +477,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                     .is_some()
                     .then(|| markdown::analysis(&dto, &target.memory.region_usage)),
                 summary: None,
+                gate: None,
             });
             continue;
         };
@@ -502,6 +512,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                     }),
                     markdown: None,
                     summary: None,
+                    gate: None,
                 });
                 continue;
             }
@@ -542,6 +553,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             summary: args.summary_md.is_some().then(|| {
                 images::summary_details(&result, base_freshness.as_ref(), target_freshness.as_ref())
             }),
+            gate: None,
         });
     }
 
@@ -573,6 +585,245 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     }
     eprintln!("diagnostics: operation {operation_id}");
     finish(&rows, args.require_fresh_baseline && stale_base)
+}
+
+/// The exit code of a finished `gate --images` run (ADR-0045 D7): an image never judged (3) outranks any
+/// BLOCK (5), which outranks any REVIEW (4).
+fn finish_gate(rows: &[ImageRow]) -> ExitCode {
+    if rows.iter().any(|row| row.status.is_incomplete()) {
+        eprintln!(
+            "error: at least one declared image was not judged; see the rows marked missing or unreadable (exit {EXIT_PARSE_IMPORT})"
+        );
+        return ExitCode::from(EXIT_PARSE_IMPORT);
+    }
+    let worst = rows
+        .iter()
+        .filter_map(|row| row.gate.as_ref())
+        .map(|gate| match gate.extensions.overall_effective_severity {
+            "BLOCK" => EffectiveSeverity::Block,
+            "REVIEW" => EffectiveSeverity::Review,
+            _ => EffectiveSeverity::Pass,
+        })
+        .max_by_key(|severity| match severity {
+            EffectiveSeverity::Pass => 0,
+            EffectiveSeverity::Review => 1,
+            EffectiveSeverity::Block => 2,
+        })
+        .unwrap_or(EffectiveSeverity::Pass);
+    ExitCode::from(gate_exit_code(worst))
+}
+
+/// `fwsight gate --images [--baseline-root DIR]` (ADR-0045 D3, D4).
+///
+/// Each image gets its own complete Gate from the single-image engine: its own policy (the project policy
+/// with the entry's budgets), fingerprint and run id. Git and the Release Notes are observed once, before
+/// the first image, and the same observation is given to every image, so the project-wide rules see one set
+/// of facts by construction.
+pub(crate) fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
+    if outputs_collide(&[&args.markdown, &args.junit, &args.summary_md]) {
+        return report_export_error(SAME_DESTINATION, args.json, operation_id);
+    }
+    let selection = match select(Some(&args.project), &args.image, args.json, operation_id) {
+        Ok(selection) => selection,
+        Err(code) => return code,
+    };
+    let project = &selection.project;
+    let root = args.root.clone().unwrap_or_else(|| project.root.clone());
+    let guard = GuardConfig::default();
+
+    let git = GitProbe::system().observe(&project.root);
+    let release_notes = project
+        .policy
+        .require_release_notes
+        .then(|| observe_release_notes(&project.root, &project.policy.release_notes_path));
+
+    let mut rows = Vec::with_capacity(selection.entries.len());
+    for entry in &selection.entries {
+        let file = leaf(entry);
+        let target = match analyze_entry(entry, &root, guard) {
+            Side::Analyzed(analysis, _) => analysis,
+            Side::Missing => {
+                rows.push(ImageRow::unjudged(
+                    &entry.name,
+                    &file,
+                    ImageStatus::Missing,
+                    missing_reason(),
+                ));
+                continue;
+            }
+            Side::Unreadable(reason) => {
+                rows.push(ImageRow::unjudged(
+                    &entry.name,
+                    &file,
+                    ImageStatus::Unreadable,
+                    reason,
+                ));
+                continue;
+            }
+        };
+        eprintln!(
+            "diagnostics: image {} map {}",
+            entry.name,
+            map_state(&target)
+        );
+
+        // The baseline side: none asked for, absent (new image), the same bytes, or another build.
+        let mut status = ImageStatus::Ok;
+        let mut reasons: Vec<String> = Vec::new();
+        let target_input = DiffSnapshotInput::from_snapshot(&target.snapshot);
+        let mut baseline_config: Option<String> = None;
+        let growth = match &args.baseline_root {
+            None => GateGrowthFacts::without_baseline(),
+            Some(baseline_root) => match analyze_entry(entry, baseline_root, guard) {
+                Side::Missing => {
+                    status = ImageStatus::NoBaseline;
+                    reasons.push(
+                        "no baseline image at the same path under the baseline root; growth is unknown"
+                            .to_owned(),
+                    );
+                    GateGrowthFacts::without_baseline()
+                }
+                Side::Unreadable(reason) => {
+                    rows.push(ImageRow::unjudged(
+                        &entry.name,
+                        &file,
+                        ImageStatus::Unreadable,
+                        format!("baseline side: {reason}"),
+                    ));
+                    continue;
+                }
+                Side::Analyzed(base, _) => {
+                    baseline_config = embedded_config(&base).map(str::to_owned);
+                    let base_input = DiffSnapshotInput::from_snapshot(&base.snapshot);
+                    // The same Core diff `fwsight gate --baseline` runs (§23).
+                    match compare(&base_input, &target_input) {
+                        Ok(diff) => growth_facts(&diff),
+                        Err(DiffError::SameSnapshot { .. }) => {
+                            status = ImageStatus::Unchanged;
+                            growth_facts_same_bytes(&target_input)
+                        }
+                    }
+                }
+            },
+        };
+
+        let mismatches: Vec<String> = [
+            ("target", embedded_config(&target)),
+            ("baseline", baseline_config.as_deref()),
+        ]
+        .into_iter()
+        .filter_map(|(side, config)| {
+            provenance::slot_mismatch(config, &entry.name).map(|reason| format!("{side}: {reason}"))
+        })
+        .collect();
+        if !mismatches.is_empty() {
+            if status == ImageStatus::Ok {
+                status = ImageStatus::ConfigMismatch;
+            }
+            reasons.extend(mismatches);
+        }
+
+        let policy = entry.effective_policy(&project.policy);
+        let policy_sha256 = firmwaresight_project::policy_sha256(&policy);
+        let facts = SnapshotFacts::from_snapshot(&target.snapshot);
+        let context = build_context_with_attachments(
+            &GateRunRequest {
+                target: &facts,
+                growth,
+                git: &git,
+                policy,
+                release_notes: release_notes.clone(),
+            },
+            &[],
+        );
+        let run = run_id(&context);
+        let evaluation = context.evaluate(&run);
+        let dto = GateResultsDto::from_evaluation(
+            &context,
+            &evaluation,
+            &policy_sha256,
+            project.config.schema_version,
+        );
+        let analyzed = AnalyzeResultDto::from_snapshot(&target.snapshot, &file);
+        let (flash, ram) = images::analysis_cells(&analyzed);
+        rows.push(ImageRow {
+            name: entry.name.clone(),
+            file_name: file,
+            status,
+            reason: (!reasons.is_empty()).then(|| reasons.join("; ")),
+            document: args.json.then(|| images::gate_value(&dto)),
+            analysis: None,
+            flash,
+            ram,
+            freshness: None,
+            freshness_pair: None,
+            text: (!args.json).then(|| gate_render::render_human(&evaluation, &policy_sha256)),
+            markdown: args.markdown.is_some().then(|| markdown::gate(&dto)),
+            summary: None,
+            gate: Some(dto),
+        });
+    }
+
+    if let Some(path) = &args.markdown
+        && let Some(code) = write_markdown(
+            path,
+            &images::markdown(ImagesVerb::Gate, &rows),
+            args.json,
+            operation_id,
+        )
+    {
+        return ExitCode::from(code);
+    }
+    if let Some(path) = &args.junit {
+        let suites: Vec<junit::ImageSuite<'_>> = rows
+            .iter()
+            .map(|row| match &row.gate {
+                Some(results) => junit::ImageSuite::Judged {
+                    name: &row.name,
+                    results,
+                },
+                None => junit::ImageSuite::NotJudged {
+                    name: &row.name,
+                    status: row.status.as_str(),
+                    reason: row.reason.as_deref().unwrap_or(""),
+                },
+            })
+            .collect();
+        if let Some(code) = write_export(
+            path,
+            &junit::gate_images(&suites),
+            "JUnit",
+            args.json,
+            operation_id,
+        ) {
+            return ExitCode::from(code);
+        }
+    }
+    if let Some(path) = &args.summary_md
+        && let Some(code) = write_export(
+            path,
+            &images::summary(ImagesVerb::Gate, &rows),
+            "summary Markdown",
+            args.json,
+            operation_id,
+        )
+    {
+        return ExitCode::from(code);
+    }
+    if args.json {
+        print!("{}", images::document_json(ImagesVerb::Gate, &rows));
+    } else {
+        print!("{}", images::render_human(ImagesVerb::Gate, &rows));
+    }
+    eprintln!("diagnostics: git {}", git_state(&git));
+    eprintln!(
+        "diagnostics: this run is not stored; the desktop Release page writes the reviewable record"
+    );
+    for warning in &project.warnings {
+        eprintln!("warning: {warning}");
+    }
+    eprintln!("diagnostics: operation {operation_id}");
+    finish_gate(&rows)
 }
 
 /// `project doctor`: each declared image and whether its files are under the project root (ADR-0045 slice

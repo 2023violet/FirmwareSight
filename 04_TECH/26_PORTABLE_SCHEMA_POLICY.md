@@ -152,3 +152,8 @@ P4 之后的公开契约集合是六个，全部 major = 1：
   - absence 保持 explicit。缺失的镜像是一行 `missing`，不是被省略的一行。
 - `schema_check` 新增白名单 pattern `^[A-Za-z0-9._-]{1,64}$`（条目名）。`schema_check` 遇到未实现的 pattern 会 panic 而不是放行；`tests/images_schema_contract.rs` 用合法文档与逐状态缺字段的非法文档各校验一遍，所以这条 pattern 确实被求值。
 - `analysis:1`、`diff:2`、`gate-results:1`、`project-config:1` 等既有 major 都没有升。`project-config:1` 只加了可选的 `images` 数组。
+- **D10c-2（同日）：`verb: gate`，major 仍为 1。**
+  - 行的 `document` 是 `gate-results:1`（snake_case），与 `gate --json` 对同一镜像输出的值相同。`validate_images` 按 `verb` 选择它。
+  - 必填规则从行级移出一部分，放到信封级的 `if verb … then`：`analyze`/`diff` 的 `noBaseline`/`unchanged` 行带 `analysis`；`gate` 的同状态行带 `document`，因为 Gate 仍对它求值。
+  - 行级只保留与动词无关的规则（`ok`→`document`、`configMismatch`→`document`+`reason`、`noBaseline`→`reason`、`missing`/`unreadable`→`reason`）。
+  - 这是加法：D10c-1 写出的 `analyze`/`diff` 文档在新 schema 下照样通过，`tests/images_schema_contract.rs` 两种动词各校验一遍。

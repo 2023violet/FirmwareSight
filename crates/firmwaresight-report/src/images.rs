@@ -1,5 +1,5 @@
 //! Multi-image outputs (ADR-0045 D6): one row per `[[images]]` entry, rendered as a text table, the portable
-//! `images:1` document, a summary block and one Markdown file.
+//! `images:1` document, a summary block, one Markdown file and, for `gate`, one JUnit suite per image.
 //!
 //! The CLI judges each image with the single-image pipeline and hands this module finished rows. Nothing here
 //! compares, recomputes or reorders: a row is printed the way it arrived, in config order. Each row carries
@@ -15,6 +15,7 @@ use firmwaresight_core::domain::provenance::Freshness;
 use crate::diff::{DiffResultDto, FreshnessDto, FreshnessPairDto};
 use crate::diff_render::verdict_word;
 use crate::dto::{AnalyzeResultDto, BudgetDto};
+use crate::gate::{GateFindingDto, GateResultsDto};
 use crate::markdown::{cell_code, delta_text, escape};
 use crate::summary::{MARKER, details, footer, short};
 
@@ -30,6 +31,22 @@ pub const IMAGES_SCHEMA_VERSION: u32 = 1;
 pub enum ImagesVerb {
     Analyze,
     Diff,
+    Gate,
+}
+
+/// The Gate rules whose facts are observed once per run and shared by every image (ADR-0045 D4): Git and the
+/// Release Notes. Every other rule depends on the image.
+pub const PROJECT_WIDE_RULES: [&str; 4] = [
+    "git.clean",
+    "release.commit_matches_expected",
+    "release.version_matches_policy",
+    "release.notes",
+];
+
+/// Whether a finding is one of [`PROJECT_WIDE_RULES`].
+#[must_use]
+pub fn is_project_wide(finding: &GateFindingDto) -> bool {
+    PROJECT_WIDE_RULES.contains(&finding.rule_id.as_str())
 }
 
 /// What became of one image (ADR-0045 D2, D5).
@@ -42,10 +59,11 @@ pub enum ImageStatus {
     Missing,
     /// The ELF is there but could not be analyzed.
     Unreadable,
-    /// `diff`: the image is new in this build tree; there is no base at the same path.
+    /// `diff`, `gate`: the image is new in this build tree; there is no base at the same path. A `gate` row
+    /// is still judged, with growth unknown.
     NoBaseline,
-    /// `diff`: base and target are the same bytes, so there is nothing to compare; the row carries the image's
-    /// analysis. A single `diff` refuses this as a usage error; in a set, an untouched image is ordinary.
+    /// `diff`, `gate`: base and target are the same bytes. A `diff` row carries the image's analysis; a
+    /// `gate` row is judged with Core's zero growth. A single run refuses this; in a set it is ordinary.
     Unchanged,
     /// Judged, but its embedded `config=` names another configuration than its entry.
     ConfigMismatch,
@@ -82,7 +100,8 @@ pub struct ImageRow {
     pub status: ImageStatus,
     /// Why the row is not `ok`; `None` for `ok`.
     pub reason: Option<String>,
-    /// The verb's single-image portable document: `analysis:1` for `analyze`, `diff:2` for `diff`.
+    /// The verb's single-image portable document: `analysis:1` for `analyze`, `diff:2` for `diff`,
+    /// `gate-results:1` for `gate`.
     pub document: Option<Value>,
     /// `noBaseline` and `unchanged`: the judged image's `analysis:1` document, so its sizes are not lost.
     pub analysis: Option<Value>,
@@ -99,6 +118,8 @@ pub struct ImageRow {
     pub markdown: Option<String>,
     /// `diff`: the summary details below the table (movers, warnings, freshness).
     pub summary: Option<String>,
+    /// `gate`: the image's Gate document, for the verdict cell, the summary and JUnit.
+    pub gate: Option<GateResultsDto>,
 }
 
 impl ImageRow {
@@ -119,7 +140,16 @@ impl ImageRow {
             text: None,
             markdown: None,
             summary: None,
+            gate: None,
         }
+    }
+
+    /// The Gate verdict of a judged `gate` row.
+    #[must_use]
+    pub fn verdict(&self) -> Option<&'static str> {
+        self.gate
+            .as_ref()
+            .map(|gate| gate.extensions.overall_effective_severity)
     }
 }
 
@@ -147,6 +177,12 @@ pub fn analysis_value(snapshot: &BuildSnapshot) -> Value {
 #[must_use]
 pub fn diff_value(dto: &DiffResultDto) -> Value {
     serde_json::to_value(dto).expect("a diff document always serializes")
+}
+
+/// A `gate-results:1` document, as a row carries it: the same value `gate --json` prints for that image.
+#[must_use]
+pub fn gate_value(dto: &GateResultsDto) -> Value {
+    serde_json::to_value(dto).expect("a gate document always serializes")
 }
 
 /// The two `analyze` cells of one image.
@@ -266,6 +302,7 @@ fn heading(verb: ImagesVerb) -> &'static str {
     match verb {
         ImagesVerb::Analyze => "FirmwareSight · images",
         ImagesVerb::Diff => "FirmwareSight · images · size change",
+        ImagesVerb::Gate => "FirmwareSight · images · release Gate",
     }
 }
 
@@ -282,8 +319,13 @@ pub fn render_human(verb: ImagesVerb, rows: &[ImageRow]) -> String {
     let fresh = rows.iter().any(|row| row.freshness.is_some());
     let mut out = format!("{}: {} image(s)\n\n", heading(verb), rows.len());
     for row in rows {
+        let verdict = if verb == ImagesVerb::Gate {
+            format!("{:<8} ", row.verdict().unwrap_or("—"))
+        } else {
+            String::new()
+        };
         let mut line = format!(
-            "  {:<24} {:<14} Flash {:<32} RAM {:<32}",
+            "  {:<24} {:<14} {verdict}Flash {:<32} RAM {:<32}",
             row.name,
             row.status.as_str(),
             row.flash,
@@ -310,6 +352,9 @@ pub fn render_human(verb: ImagesVerb, rows: &[ImageRow]) -> String {
 /// image's details.
 #[must_use]
 pub fn summary(verb: ImagesVerb, rows: &[ImageRow]) -> String {
+    if verb == ImagesVerb::Gate {
+        return gate_summary(rows);
+    }
     let fresh = rows.iter().any(|row| row.freshness.is_some());
     let mut out = format!(
         "{MARKER}\n### {} ({} images)\n\n| Image | Status | Flash | RAM |{}\n|---|---|---|---|{}\n",
@@ -342,6 +387,76 @@ pub fn summary(verb: ImagesVerb, rows: &[ImageRow]) -> String {
             ));
         }
     }
+    footer(&mut out);
+    out
+}
+
+fn findings_table(out: &mut String, findings: &[&GateFindingDto]) {
+    out.push_str("\n| Rule | State | Effective | Summary |\n|---|---|---|---|\n");
+    for finding in findings {
+        out.push_str(&format!(
+            "| {} | **{}** | **{}** | {} |\n",
+            cell_code(&finding.rule_id),
+            finding.state,
+            finding.effective_severity,
+            escape(&short(&finding.summary))
+        ));
+    }
+}
+
+fn is_open(finding: &GateFindingDto) -> bool {
+    finding.state != "PASS" && finding.state != "N/A"
+}
+
+/// `gate --images --summary-md` (ADR-0045 D6): the image table with each verdict, the project-wide findings
+/// once, then per image only its own findings that are neither PASS nor N/A.
+fn gate_summary(rows: &[ImageRow]) -> String {
+    let mut out = format!(
+        "{MARKER}\n### {} ({} images)\n\n| Image | Status | Verdict | Flash | RAM |\n|---|---|---|---|---|\n",
+        heading(ImagesVerb::Gate),
+        rows.len()
+    );
+    for row in rows {
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} |\n",
+            cell_code(&short(&row.name)),
+            escape(&status_note(row)),
+            row.verdict()
+                .map_or_else(|| "—".to_owned(), |verdict| format!("**{verdict}**")),
+            escape(&row.flash),
+            escape(&row.ram)
+        ));
+    }
+    // Git and the Release Notes were observed once and given to every image, so any judged image holds the
+    // run's project-wide findings. They are printed once, not once per image.
+    if let Some(gate) = rows.iter().find_map(|row| row.gate.as_ref()) {
+        let shared: Vec<&GateFindingDto> = gate
+            .findings
+            .iter()
+            .filter(|finding| is_project_wide(finding) && is_open(finding))
+            .collect();
+        out.push_str("\n**Project-wide** (Git and Release Notes, shared by every image)\n");
+        if shared.is_empty() {
+            out.push_str("\nNo project-wide finding needs attention.\n");
+        } else {
+            findings_table(&mut out, &shared);
+        }
+    }
+    for row in rows {
+        let Some(gate) = &row.gate else { continue };
+        let own: Vec<&GateFindingDto> = gate
+            .findings
+            .iter()
+            .filter(|finding| !is_project_wide(finding) && is_open(finding))
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n#### {}\n", cell_code(&short(&row.name))));
+        findings_table(&mut out, &own);
+        out.push_str(&format!("\nRun {}\n", cell_code(&gate.run_id)));
+    }
+    out.push_str("\nPolicy readiness per image, not a certification.\n");
     footer(&mut out);
     out
 }

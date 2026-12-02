@@ -57,11 +57,50 @@ fn the_envelope_is_closed_and_names_its_major() {
     let mut extra = doc(json!([]));
     extra["root"] = json!("/build");
     assert!(!envelope_errors(&extra).is_empty());
-    let mut gate = doc(json!([]));
-    gate["verb"] = json!("gate");
+    let mut unknown = doc(json!([]));
+    unknown["verb"] = json!("release");
+    assert!(!envelope_errors(&unknown).is_empty());
+}
+
+fn gate_doc(rows: Value) -> Value {
+    json!({ "schema": IMAGES_SCHEMA_ID, "schemaVersion": 1, "verb": "gate", "images": rows })
+}
+
+#[test]
+fn a_gate_row_that_was_read_is_judged_whatever_its_baseline() {
+    // ADR-0045 D4: a gate image with no baseline, or the same bytes as its baseline, still has its own Gate.
+    let fine = gate_doc(json!([
+        { "name": "a", "fileName": "a.elf", "status": "ok", "document": {} },
+        { "name": "b", "fileName": "b.elf", "status": "noBaseline", "reason": "new", "document": {} },
+        { "name": "c", "fileName": "c.elf", "status": "unchanged", "document": {} },
+        { "name": "d", "fileName": "d.elf", "status": "missing", "reason": "not built" }
+    ]));
     assert!(
-        !envelope_errors(&gate).is_empty(),
-        "`gate` arrives with D10c-2, not before"
+        envelope_errors(&fine).is_empty(),
+        "{:?}",
+        envelope_errors(&fine)
+    );
+    for row in [
+        json!({ "name": "b", "fileName": "b.elf", "status": "noBaseline", "reason": "new", "analysis": {} }),
+        json!({ "name": "c", "fileName": "c.elf", "status": "unchanged", "analysis": {} }),
+    ] {
+        let broken = gate_doc(json!([row.clone()]));
+        assert!(!envelope_errors(&broken).is_empty(), "accepted {row}");
+    }
+}
+
+#[test]
+fn a_gate_row_document_is_checked_against_gate_results() {
+    let broken = gate_doc(json!([
+        { "name": "a", "fileName": "a.elf", "status": "ok", "document": { "schema_version": 1 } }
+    ]));
+    let failures = schemas::validate_images(&broken);
+    assert!(!failures.is_empty());
+    assert!(
+        failures
+            .iter()
+            .all(|failure| failure.path.starts_with("$.images[0].document")),
+        "{failures:?}"
     );
 }
 

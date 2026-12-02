@@ -11,7 +11,9 @@
 use std::path::{Path, PathBuf};
 
 use firmwaresight_core::domain::build_snapshot::BuildSnapshot;
-use firmwaresight_core::domain::diff::{BudgetState, DiffResult};
+use firmwaresight_core::domain::diff::{
+    BudgetState, DiffResult, DiffSnapshotInput, compare_memory,
+};
 use firmwaresight_core::domain::evidence::{EvidenceClass, EvidenceItem};
 use firmwaresight_core::domain::gate::{
     GateArtifactFact, GateAttachmentFact, GateBudgetFact, GateContext, GateFileFact,
@@ -260,6 +262,21 @@ pub fn growth_facts(diff: &DiffResult) -> GateGrowthFacts {
         baseline_snapshot_id: Some(diff.base_snapshot_id.clone()),
         nonvolatile: Some(diff.memory.nonvolatile.clone()),
         runtime_ram: Some(diff.memory.runtime_ram.clone()),
+    }
+}
+
+/// The growth facts of an image whose baseline is the same bytes (ADR-0045 D10c-2, `unchanged`).
+///
+/// [`growth_facts`] needs a `DiffResult`, which Core refuses for one snapshot on both sides. The memory
+/// change still comes from Core (`compare_memory`), so the delta is Core's zero, carrying each side's
+/// comparability. It is not a 0 written here.
+#[must_use]
+pub fn growth_facts_same_bytes(input: &DiffSnapshotInput) -> GateGrowthFacts {
+    let memory = compare_memory(input, input);
+    GateGrowthFacts {
+        baseline_snapshot_id: Some(input.snapshot_id.clone()),
+        nonvolatile: Some(memory.nonvolatile),
+        runtime_ram: Some(memory.runtime_ram),
     }
 }
 

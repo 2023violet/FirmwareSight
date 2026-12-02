@@ -1,7 +1,8 @@
 # FirmwareSight composite GitHub Action (ADR-0040).
 #
 # What it does:
-#   - runs the release Gate (and, with a baseline, a size comparison) on a firmware build;
+#   - runs the release Gate (and, with a baseline, a size comparison) on a firmware build, or on every
+#     `[[images]]` entry of firmwaresight.toml with `images: true` (ADR-0045);
 #   - writes the JUnit report and the job summary, and can update one PR comment.
 #
 # Trust:
@@ -30,8 +31,9 @@ inputs:
     required: false
     default: ""
   artifact:
-    description: The firmware build to judge (ELF or AXF).
-    required: true
+    description: The firmware build to judge (ELF or AXF). Required unless images is true.
+    required: false
+    default: ""
   map:
     description: Its linker MAP (GNU ld, armlink or IAR ILINK). Optional, but needed for region and object facts.
     required: false
@@ -48,6 +50,18 @@ inputs:
     description: Directory that holds firmwaresight.toml.
     required: false
     default: "."
+  images:
+    description: "true to judge every [[images]] entry of firmwaresight.toml instead of one artifact (ADR-0045). artifact, map, baseline and baseline-map are then not used."
+    required: false
+    default: "false"
+  root:
+    description: With images, the build tree the entry paths are read under. Defaults to the project directory.
+    required: false
+    default: ""
+  baseline-root:
+    description: With images, an earlier build tree holding each image at the same relative path. Optional; it adds growth to each Gate and a size comparison.
+    required: false
+    default: ""
   fail-on:
     description: "When the step fails: block (default), review (REVIEW or BLOCK), or never. A usage, parse or export error always fails."
     required: false
@@ -66,7 +80,7 @@ outputs:
     description: PASS, REVIEW, BLOCK, or ERROR.
     value: ${{ steps.run.outputs.verdict }}
   exit-code:
-    description: The fwsight gate exit code (0, 4, 5; 2, 3 or 6 on error).
+    description: The fwsight gate exit code (0, 4, 5; 2, 3 or 6 on error; with images, 3 also means a declared image was not judged).
     value: ${{ steps.run.outputs.exit-code }}
   junit:
     description: Path of the JUnit XML report.
@@ -135,17 +149,29 @@ runs:
         FS_BASELINE: ${{ inputs.baseline }}
         FS_BASELINE_MAP: ${{ inputs.baseline-map }}
         FS_PROJECT: ${{ inputs.project }}
+        FS_IMAGES: ${{ inputs.images }}
+        FS_ROOT: ${{ inputs.root }}
+        FS_BASELINE_ROOT: ${{ inputs.baseline-root }}
       run: |
         # GitHub runs `shell: bash` as `bash -eo pipefail`. The Gate's non-zero exit (4, 5, or an error)
         # is an answer this step must record, not a reason to stop, so -e is turned off here.
         set +e
         set -uo pipefail
         out="$(mktemp -d "$RUNNER_TEMP/firmwaresight-XXXXXX")"
-        gate=(gate --project "$FS_PROJECT" --artifact "$FS_ARTIFACT")
-        [ -n "$FS_MAP" ] && gate+=(--map "$FS_MAP")
-        if [ -n "$FS_BASELINE" ]; then
-          gate+=(--baseline "$FS_BASELINE")
-          [ -n "$FS_BASELINE_MAP" ] && gate+=(--baseline-map "$FS_BASELINE_MAP")
+        if [ "$FS_IMAGES" = "true" ]; then
+          # ADR-0045: one Gate per [[images]] entry; the exit code is the worst verdict, 3 when an image
+          # was not judged.
+          gate=(gate --images --project "$FS_PROJECT")
+          [ -n "$FS_ROOT" ] && gate+=(--root "$FS_ROOT")
+          [ -n "$FS_BASELINE_ROOT" ] && gate+=(--baseline-root "$FS_BASELINE_ROOT")
+        else
+          [ -n "$FS_ARTIFACT" ] || { echo "::error::Set 'artifact', or set 'images: true'."; exit 1; }
+          gate=(gate --project "$FS_PROJECT" --artifact "$FS_ARTIFACT")
+          [ -n "$FS_MAP" ] && gate+=(--map "$FS_MAP")
+          if [ -n "$FS_BASELINE" ]; then
+            gate+=(--baseline "$FS_BASELINE")
+            [ -n "$FS_BASELINE_MAP" ] && gate+=(--baseline-map "$FS_BASELINE_MAP")
+          fi
         fi
         "$FS_BIN" "${gate[@]}" --junit "$out/gate.xml" --summary-md "$out/gate.md"
         code=$?
@@ -159,15 +185,27 @@ runs:
         else
           printf '<!-- firmwaresight-summary -->\n### FirmwareSight · release Gate: **ERROR**\n\nThe Gate did not run (exit %s); the job log says why.\n' "$code" > "$summary"
         fi
-        if [ -n "$FS_BASELINE" ]; then
+        diff=()
+        if [ "$FS_IMAGES" = "true" ]; then
+          if [ -n "$FS_BASELINE_ROOT" ]; then
+            diff=(diff --images --project "$FS_PROJECT" --base-root "$FS_BASELINE_ROOT")
+            [ -n "$FS_ROOT" ] && diff+=(--root "$FS_ROOT")
+          fi
+        elif [ -n "$FS_BASELINE" ]; then
           diff=(diff "$FS_BASELINE" "$FS_ARTIFACT")
           [ -n "$FS_BASELINE_MAP" ] && diff+=(--old-map "$FS_BASELINE_MAP")
           [ -n "$FS_MAP" ] && diff+=(--new-map "$FS_MAP")
-          if "$FS_BIN" "${diff[@]}" --summary-md "$out/size.md" > /dev/null; then
-            # One marker per comment: the size block follows the Gate block without its own.
+        fi
+        if [ "${#diff[@]}" -gt 0 ]; then
+          "$FS_BIN" "${diff[@]}" --summary-md "$out/size.md" > /dev/null
+          size_code=$?
+          # `diff --images` writes its summary before exiting 3 for an image that was not built, so a written
+          # block is kept whatever the exit code. One marker per comment: it follows the Gate block without its own.
+          if [ -f "$out/size.md" ]; then
             { echo; tail -n +2 "$out/size.md"; } >> "$summary"
-          else
-            echo "::warning::The size comparison did not complete; the Gate result stands."
+          fi
+          if [ "$size_code" -ne 0 ]; then
+            echo "::warning::The size comparison exited $size_code; the Gate result stands."
           fi
         fi
         cat "$summary" >> "$GITHUB_STEP_SUMMARY"

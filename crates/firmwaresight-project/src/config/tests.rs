@@ -750,3 +750,15 @@ fn a_policy_save_keeps_every_image_entry() {
     assert!(reloaded.unknown_keys.is_empty() && reloaded.warnings.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_image_budget_replaces_the_project_budget_for_that_image_only() {
+    let project = loaded(&with_images(IMAGES));
+    let own = project.config.images[0].effective_policy(&project.policy);
+    let inherited = project.config.images[1].effective_policy(&project.policy);
+    assert_eq!(own.flash_budget, Some(229_376));
+    assert_eq!(own.ram_budget, project.policy.ram_budget);
+    assert_eq!(inherited, project.policy);
+    // Each image's Gate carries the fingerprint of the policy it was judged under (ADR-0045 D4).
+    assert_ne!(crate::policy_sha256(&own), crate::policy_sha256(&inherited));
+}

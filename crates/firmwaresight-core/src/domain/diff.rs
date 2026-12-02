@@ -1126,6 +1126,17 @@ impl DiffError {
     }
 }
 
+/// The memory half of [`compare`], without its refusal of one snapshot on both sides.
+///
+/// `compare` refuses the same snapshot twice because a symbol and section comparison of a build with itself
+/// is a mistake in a single run. In a multi-image Gate an untouched image (a bootloader, say) is ordinary,
+/// and its growth is a fact: the same totals on both sides, with each side's own comparability (ADR-0045
+/// D4, D10c-2). The calculation is the one `compare` runs, so the Gate still reads growth from one place.
+#[must_use]
+pub fn compare_memory(base: &DiffSnapshotInput, target: &DiffSnapshotInput) -> MemoryDiff {
+    diff_memory(base, target)
+}
+
 /// Compare two persisted snapshots. Both inputs are shared: a diff never mutates a snapshot.
 pub fn compare(
     base: &DiffSnapshotInput,

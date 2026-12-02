@@ -191,6 +191,20 @@ impl ImageEntry {
         let map = self.map.as_deref().map(|map| one(map, "map")).transpose()?;
         Ok((elf, map))
     }
+
+    /// The policy this image's Gate evaluates (ADR-0045 D1, D4): the project policy, with the entry's own
+    /// budgets where it sets them. A budget the entry leaves out is inherited from `[memory]`.
+    #[must_use]
+    pub fn effective_policy(&self, project: &GatePolicy) -> GatePolicy {
+        let mut policy = project.clone();
+        if let Some(budget) = self.flash_budget {
+            policy.flash_budget = Some(budget);
+        }
+        if let Some(budget) = self.ram_budget {
+            policy.ram_budget = Some(budget);
+        }
+        policy
+    }
 }
 
 /// The most `[[images]]` entries one config may declare (ADR-0045 D1).

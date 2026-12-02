@@ -5,6 +5,10 @@
 //! owes, not a broken test, and the process exit code still stops a pipeline. `N/A` is `<skipped>` as not
 //! applicable, and PASS is a test that passed.
 //!
+//! `fwsight gate --images --junit` (ADR-0045 D6) writes one suite per image inside the one `<testsuites>`. An
+//! image that was never judged (missing or unreadable) is a suite with one test case in `<error>`: the first
+//! use of JUnit errors, because a Gate that never ran is neither a pass nor a policy failure.
+//!
 //! The document is deterministic. It has no timestamp, host name or path, so the same run writes the same
 //! bytes. Text is XML-escaped, and a character XML 1.0 cannot carry is written as its `\u{…}` code
 //! instead of being dropped.
@@ -33,23 +37,53 @@ pub fn outcome(finding: &GateFindingDto) -> CaseOutcome {
     }
 }
 
-/// The JUnit XML document for one Gate run.
-#[must_use]
-pub fn gate(results: &GateResultsDto) -> String {
-    let outcomes: Vec<CaseOutcome> = results.findings.iter().map(outcome).collect();
-    let failures = outcomes
-        .iter()
-        .filter(|o| **o == CaseOutcome::Failed)
-        .count();
-    let skipped = outcomes
-        .iter()
-        .filter(|o| matches!(o, CaseOutcome::NeedsReview | CaseOutcome::NotApplicable))
-        .count();
+/// One suite's counts: tests, failures, errors, skipped.
+#[derive(Debug, Clone, Copy, Default)]
+struct Counts {
+    tests: usize,
+    failures: usize,
+    errors: usize,
+    skipped: usize,
+}
 
-    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+impl Counts {
+    fn add(&mut self, other: Self) {
+        self.tests += other.tests;
+        self.failures += other.failures;
+        self.errors += other.errors;
+        self.skipped += other.skipped;
+    }
+
+    fn attributes(self) -> String {
+        format!(
+            "tests=\"{}\" failures=\"{}\" errors=\"{}\" skipped=\"{}\"",
+            self.tests, self.failures, self.errors, self.skipped
+        )
+    }
+}
+
+fn counts(results: &GateResultsDto) -> Counts {
+    let outcomes: Vec<CaseOutcome> = results.findings.iter().map(outcome).collect();
+    Counts {
+        tests: outcomes.len(),
+        failures: outcomes
+            .iter()
+            .filter(|o| **o == CaseOutcome::Failed)
+            .count(),
+        errors: 0,
+        skipped: outcomes
+            .iter()
+            .filter(|o| matches!(o, CaseOutcome::NeedsReview | CaseOutcome::NotApplicable))
+            .count(),
+    }
+}
+
+/// One `<testsuite>` for one Gate run, indented under `<testsuites>`.
+fn suite(out: &mut String, name: &str, results: &GateResultsDto) {
     out.push_str(&format!(
-        "<testsuites name=\"FirmwareSight\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\">\n  <testsuite name=\"FirmwareSight release Gate\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"0\">\n",
-        tests = results.findings.len()
+        "  <testsuite name=\"{}\" {} time=\"0\">\n",
+        xml(name),
+        counts(results).attributes()
     ));
     out.push_str("    <properties>\n");
     for (name, value) in [
@@ -71,13 +105,13 @@ pub fn gate(results: &GateResultsDto) -> String {
     }
     out.push_str("    </properties>\n");
 
-    for (finding, outcome) in results.findings.iter().zip(&outcomes) {
+    for finding in &results.findings {
         let open = format!(
             "    <testcase classname=\"firmwaresight.gate\" name=\"{}\" time=\"0\"",
             xml(&finding.rule_id)
         );
         let detail = detail(finding);
-        match outcome {
+        match outcome(finding) {
             CaseOutcome::Passed => out.push_str(&format!("{open}/>\n")),
             CaseOutcome::Failed => out.push_str(&format!(
                 "{open}>\n      <failure type=\"{}\" message=\"{}\">{}</failure>\n    </testcase>\n",
@@ -98,8 +132,76 @@ pub fn gate(results: &GateResultsDto) -> String {
             )),
         }
     }
-    out.push_str("  </testsuite>\n</testsuites>\n");
+    out.push_str("  </testsuite>\n");
+}
+
+/// The suite name of the single-image Gate; a multi-image suite appends ` · <image name>`.
+pub const SUITE_NAME: &str = "FirmwareSight release Gate";
+
+/// The JUnit XML document for one Gate run.
+#[must_use]
+pub fn gate(results: &GateResultsDto) -> String {
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str(&format!(
+        "<testsuites name=\"FirmwareSight\" {}>\n",
+        counts(results).attributes()
+    ));
+    suite(&mut out, SUITE_NAME, results);
+    out.push_str("</testsuites>\n");
     out
+}
+
+/// One image of a `gate --images` run, as JUnit reads it.
+#[derive(Debug, Clone, Copy)]
+pub enum ImageSuite<'a> {
+    /// The image was judged: its own Gate.
+    Judged {
+        name: &'a str,
+        results: &'a GateResultsDto,
+    },
+    /// The image was never judged: `status` is `missing` or `unreadable`, with the reason.
+    NotJudged {
+        name: &'a str,
+        status: &'a str,
+        reason: &'a str,
+    },
+}
+
+/// The JUnit XML document for a `gate --images` run: one suite per image, in config order (ADR-0045 D6).
+#[must_use]
+pub fn gate_images(images: &[ImageSuite<'_>]) -> String {
+    let mut total = Counts::default();
+    let mut body = String::new();
+    for image in images {
+        match image {
+            ImageSuite::Judged { name, results } => {
+                total.add(counts(results));
+                suite(&mut body, &format!("{SUITE_NAME} · {name}"), results);
+            }
+            ImageSuite::NotJudged {
+                name,
+                status,
+                reason,
+            } => {
+                total.add(Counts {
+                    tests: 1,
+                    errors: 1,
+                    ..Counts::default()
+                });
+                body.push_str(&format!(
+                    "  <testsuite name=\"{}\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0\">\n    <testcase classname=\"firmwaresight.images\" name=\"image.judged\" time=\"0\">\n      <error type=\"{}\" message=\"the image was not judged: {}\">{}</error>\n    </testcase>\n  </testsuite>\n",
+                    xml(&format!("{SUITE_NAME} · {name}")),
+                    xml(status),
+                    xml(status),
+                    xml(reason)
+                ));
+            }
+        }
+    }
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"FirmwareSight\" {}>\n{body}</testsuites>\n",
+        total.attributes()
+    )
 }
 
 /// The body a CI system shows when the case is opened: the state words, the next step and the evidence.

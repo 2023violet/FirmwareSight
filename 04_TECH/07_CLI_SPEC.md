@@ -199,13 +199,41 @@ fwsight diff --images --base-root OLD [--root NEW] [--project DIR] [--image NAME
 
   `noBaseline` and `unchanged` pass. D10c-2 adds `gate --images` with `5`/`4` between `3` and `7`.
 
+### `gate --images` (D10c-2)
+
+```bash
+fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--image NAME]... \
+    [--json] [--markdown FILE] [--junit FILE] [--summary-md FILE]
+```
+
+- **One complete Gate per image**, from the same engine and rules as `gate --artifact`.
+  - Each image's policy is the project policy with the entry's own `flash_budget` / `ram_budget`, so each image has its own policy fingerprint and run id.
+  - For an `ok`, `noBaseline` or `configMismatch` row, the image's document equals what `gate --artifact … [--baseline …]` prints for the same files.
+- **Shared facts.** Git and the Release Notes are observed once, before the first image, and every image is given the same observation.
+- **Growth:**
+  - `--baseline-root` reads each image's baseline at the same relative path.
+  - Without `--baseline-root`, growth is unknown for every image and follows `on_unknown`, as `gate` without `--baseline`.
+  - A new image (`noBaseline`) is judged the same way.
+  - An untouched image (`unchanged`, the same bytes) is judged with Core's zero growth.
+  - An unreadable baseline makes the row `unreadable` with `baseline side:`.
+- **Outputs:**
+  - The text table adds a Verdict column, followed by each image's Gate report.
+  - `--json` writes `images:1` with `verb: gate`. Every image that was read carries its `gate-results:1` document.
+  - `--junit` writes one `<testsuite>` per image, named `FirmwareSight release Gate · <name>`. An image that was not judged is one test case in `<error>`.
+  - `--summary-md` writes the image table, then the project-wide findings (Git, Release Notes) once, then each image's own findings that are neither PASS nor N/A.
+  - `--markdown` writes one section per image.
+- **Exit:** `3` when any image is `missing` or `unreadable`; else `5` when any image is BLOCK; else `4` when any is REVIEW; else `0`. `gate --images` stores nothing.
+- **Usage errors (exit `2`):**
+  - `--images` with `--artifact`, `--map`, `--baseline`, `--baseline-map` or `--attach`. An attachment belongs to one image's release.
+  - `--root`, `--baseline-root` or `--image` without `--images`.
+
 ## Exit codes
 
 - `0` success / gate pass
 - `2` usage/config error
 - `3` parse/import error
-- `4` gate review
-- `5` gate block
+- `4` gate review (with `gate --images`: the worst image)
+- `5` gate block (with `gate --images`: the worst image)
 - `6` export error
 - `7` stale baseline (`diff --require-fresh-baseline`, ADR-0044; per image under `--images`, ADR-0045)
 - `10+` reserved

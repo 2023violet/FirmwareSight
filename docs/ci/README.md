@@ -42,4 +42,4 @@ Exports never replace an existing file, so write them to a fresh directory on ea
 - [`gitlab-ci.yml`](gitlab-ci.yml): the CLI in a GitLab job, with the JUnit report shown in the merge request.
 - [`pre-push`](pre-push): a Git hook that runs the Gate before every push.
 - [`provenance.md`](provenance.md): embed the commit in the image (GNU make, CMake, objcopy) and stop a comparison against a stale baseline.
-- [`multi-image.md`](multi-image.md): declare every image of a commit once, then analyze, compare and record the whole set in one run.
+- [`multi-image.md`](multi-image.md): declare every image of a commit once, then analyze, compare, record and Gate the whole set in one run (the Action's `images: true`).

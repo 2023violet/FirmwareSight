@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:firmwaresight:schema:images:1",
   "title": "FirmwareSight multi-image document v1",
-  "description": "ADR-0045 D6: the --json document of `fwsight analyze --images` and `fwsight diff --images`. One row per [[images]] entry, in the order firmwaresight.toml declares them. `document` is the verb's single-image portable document, unchanged: urn:firmwaresight:schema:analysis:1 for analyze, urn:firmwaresight:schema:diff:2 for diff; `analysis` is always an analysis:1 document. One schema file cannot load another in the dependency-free checker, so those two are declared as objects here and each is validated against its own contract by firmwaresight_report::schemas::validate_images. No row names a root or a host path.",
+  "description": "ADR-0045 D6: the --json document of `fwsight analyze --images`, `fwsight diff --images` and `fwsight gate --images`. One row per [[images]] entry, in the order firmwaresight.toml declares them. `document` is the verb's single-image portable document, unchanged: urn:firmwaresight:schema:analysis:1 for analyze, urn:firmwaresight:schema:diff:2 for diff, urn:firmwaresight:schema:gate-results:1 for gate; `analysis` is always an analysis:1 document. One schema file cannot load another in the dependency-free checker, so those are declared as objects here and each is validated against its own contract by firmwaresight_report::schemas::validate_images. No row names a root or a host path.",
   "type": "object",
   "required": [
     "schema",
@@ -20,7 +20,8 @@
     "verb": {
       "enum": [
         "analyze",
-        "diff"
+        "diff",
+        "gate"
       ]
     },
     "images": {
@@ -31,6 +32,77 @@
     }
   },
   "additionalProperties": false,
+  "allOf": [
+    {
+      "description": "analyze and diff: a noBaseline or unchanged row is not compared, so it carries the judged image's analysis:1 document.",
+      "if": {
+        "properties": {
+          "verb": {
+            "enum": [
+              "analyze",
+              "diff"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "images": {
+            "items": {
+              "if": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "noBaseline",
+                      "unchanged"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "analysis"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "gate (ADR-0045 D4, D10c-2): every image that was read is judged, so a noBaseline or unchanged row carries its gate-results:1 document too.",
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "gate"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "images": {
+            "items": {
+              "if": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "noBaseline",
+                      "unchanged"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "document"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "image": {
       "type": "object",
@@ -113,22 +185,7 @@
           },
           "then": {
             "required": [
-              "reason",
-              "analysis"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "unchanged"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "analysis"
+              "reason"
             ]
           }
         },

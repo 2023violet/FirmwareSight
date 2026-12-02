@@ -89,6 +89,7 @@ pub fn validate_images(document: &Value) -> Vec<Failure> {
     let inner = match document.get("verb").and_then(Value::as_str) {
         Some("analyze") => ANALYSIS,
         Some("diff") => DIFF,
+        Some("gate") => GATE_RESULTS,
         _ => return failures,
     };
     let rows = document

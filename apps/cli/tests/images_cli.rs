@@ -582,3 +582,176 @@ fn project_doctor_lists_the_declared_images() {
     assert!(text.contains("Images declared: 4"));
     assert!(text.contains("  - res-default · firmware.elf not found"));
 }
+
+// ---- gate --images (ADR-0045 D4, slice D10c-2) ----
+
+fn gate_args<'a>(tree: &'a Tree, project: &'a str, target: &'a str, base: &'a str) -> Vec<&'a str> {
+    let _ = tree;
+    vec![
+        "gate",
+        "--images",
+        "--project",
+        project,
+        "--root",
+        target,
+        "--baseline-root",
+        base,
+    ]
+}
+
+#[test]
+fn gate_judges_every_image_that_was_read_and_an_unbuilt_one_exits_three() {
+    let tree = four();
+    let (project, target, base) = (tree.project(), tree.path("target"), tree.path("base"));
+    let junit = tree.path("gate.xml");
+    let summary = tree.path("gate.md");
+    let mut args = gate_args(&tree, &project, &target, &base);
+    args.extend(["--json", "--junit", &junit, "--summary-md", &summary]);
+    let output = run(&args);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    let doc = json(&output);
+    assert_eq!(doc["verb"], "gate");
+    assert_eq!(
+        statuses(&doc),
+        [
+            ("res-default".to_owned(), "ok".to_owned()),
+            ("fresh-image".to_owned(), "noBaseline".to_owned()),
+            ("boot".to_owned(), "unchanged".to_owned()),
+            ("ghost".to_owned(), "missing".to_owned()),
+        ]
+    );
+    let failures = schemas::validate_images(&doc);
+    assert!(failures.is_empty(), "{failures:?}");
+    // Every image that was read has its own Gate; the new one judged with growth unknown, the untouched
+    // one against Core's zero.
+    for index in 0..3 {
+        assert!(doc["images"][index]["document"]["run_id"].is_string());
+    }
+    let growth = |index: usize| -> Value {
+        doc["images"][index]["document"]["extensions"]["baseline_snapshot_id"].clone()
+    };
+    assert!(growth(1).is_null(), "a new image has no baseline");
+    assert!(
+        growth(2).is_string(),
+        "an untouched image has its own bytes as baseline"
+    );
+
+    let xml = std::fs::read_to_string(&junit).expect("junit");
+    assert_eq!(xml.matches("<testsuite ").count(), 4);
+    assert!(xml.contains("name=\"FirmwareSight release Gate · ghost\""));
+    assert_eq!(xml.matches("<error ").count(), 1);
+    assert!(xml.contains(" errors=\"1\""));
+    let md = std::fs::read_to_string(&summary).expect("summary");
+    assert!(md.starts_with("<!-- firmwaresight-summary -->"));
+    assert_eq!(md.matches("**Project-wide**").count(), 1);
+    for text in [stdout(&output), xml, md] {
+        assert!(!text.contains(&tree.path("")), "a host path leaked");
+    }
+}
+
+#[test]
+fn an_image_row_is_the_single_image_gate_document() {
+    let tree = four();
+    let (project, target, base) = (tree.project(), tree.path("target"), tree.path("base"));
+    let mut args = gate_args(&tree, &project, &target, &base);
+    args.extend(["--image", "res-default", "--json"]);
+    let set = run(&args);
+    let single = run(&[
+        "gate",
+        "--project",
+        &project,
+        "--artifact",
+        &tree.path("target/build/res/firmware.elf"),
+        "--baseline",
+        &tree.path("base/build/res/firmware.elf"),
+        "--json",
+    ]);
+    assert_eq!(set.status.code(), single.status.code());
+    // Same engine, same policy, same shared Git observation: the same run id and the same document.
+    assert_eq!(json(&set)["images"][0]["document"], json(&single));
+}
+
+#[test]
+fn an_image_budget_judges_that_image_only_and_block_outranks_review() {
+    // No Release Notes required, so only the budget can block; Git outside a repository reviews.
+    let images = "[release]\nrequire_release_notes = false\n\
+                  [[images]]\nname = \"tight\"\nelf = \"build/a/firmware.elf\"\nflash_budget = 16\n\
+                  [[images]]\nname = \"loose\"\nelf = \"build/b/firmware.elf\"\n";
+    let tree = Tree::new(images);
+    tree.place("target", "build/a/firmware.elf", "lto/nolto/firmware.elf");
+    tree.place("target", "build/b/firmware.elf", "lto/nolto/firmware.elf");
+    let output = run(&[
+        "gate",
+        "--images",
+        "--project",
+        &tree.project(),
+        "--root",
+        &tree.path("target"),
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(5), "{}", stderr(&output));
+    let doc = json(&output);
+    let verdict = |index: usize| {
+        doc["images"][index]["document"]["extensions"]["overall_effective_severity"].clone()
+    };
+    assert_eq!(verdict(0), "BLOCK");
+    assert_ne!(verdict(1), "BLOCK");
+    let policy =
+        |index: usize| doc["images"][index]["document"]["extensions"]["policy_sha256"].clone();
+    assert_ne!(
+        policy(0),
+        policy(1),
+        "each image carries the fingerprint of its own policy"
+    );
+}
+
+#[test]
+fn gate_usage_errors_exit_two_before_any_work() {
+    let tree = four();
+    let project = tree.project();
+    for args in [
+        vec![
+            "gate",
+            "--images",
+            "--project",
+            &project,
+            "--artifact",
+            "x.elf",
+        ],
+        vec![
+            "gate",
+            "--images",
+            "--project",
+            &project,
+            "--attach",
+            "x.bin",
+        ],
+        vec![
+            "gate",
+            "--images",
+            "--project",
+            &project,
+            "--baseline",
+            "x.elf",
+        ],
+        vec![
+            "gate",
+            "--project",
+            &project,
+            "--artifact",
+            "x.elf",
+            "--root",
+            ".",
+        ],
+        vec!["gate", "--images", "--project", &project, "--image", "nope"],
+    ] {
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(stdout(&output).is_empty() || stdout(&output).contains("ERR-CONFIG-7004"));
+    }
+}

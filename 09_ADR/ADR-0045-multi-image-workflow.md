@@ -12,7 +12,7 @@ last_updated: "2026-12-01"
 
 ## Status
 
-**BASELINE** (2026-12-01). Approved by the Owner together with slice D10c-1 (`.ai/DECISIONS.md` G6 step 3, G7). D10c-1 is implemented. D10c-2 and D10c-3 each still need their own approval.
+**BASELINE** (2026-12-01). Approved by the Owner together with slice D10c-1 (`.ai/DECISIONS.md` G6 step 3, G7). D10c-1 and D10c-2 (G8) are implemented. D10c-3 still needs its own approval.
 
 **Implementation clarifications (D10c-1).** Five points the design left open or got wrong were settled while implementing. Each is marked *(D10c-1)* where it applies:
 1. the `unchanged` status;
@@ -20,6 +20,12 @@ last_updated: "2026-12-01"
 3. freshness on rows without a diff document;
 4. `unreadable` on either side;
 5. what a store failure leaves behind.
+
+**Implementation clarifications (D10c-2).** Four more points were settled for `gate --images`, each marked *(D10c-2)* where it applies:
+1. an untouched image's growth;
+2. which rows a Gate judges;
+3. `configMismatch` in a Gate;
+4. the run id of an image's Gate.
 
 ## Context
 
@@ -97,6 +103,10 @@ elf = "build/boot/boot.elf"
 - Each image gets its own complete Gate, from the same engine and rules as `gate --artifact`. Its policy is the project policy with that image's effective budgets. Each image therefore carries its own policy fingerprint and run id, and each run id is what the same single-image Gate would produce for those inputs.
 - **Git and the Release Notes are observed once per run and shared by every image.** The project-wide rules (`git_clean`, `commit_matches_release`, `version_match`, `release_notes`) therefore see identical facts for every image, by construction, not by coincidence.
 - Without `--baseline-root`, growth is unknown for every image and follows `on_unknown`, exactly as `gate` without `--baseline`. An image whose baseline is `noBaseline` is treated the same way.
+- **An untouched image** (`unchanged`, the same bytes under both roots) is judged with zero growth. Core's `compare` refuses one snapshot on both sides, so `compare_memory` (the memory half of `compare`) computes the delta: Core's zero, with each side's comparability, never a 0 written by the CLI. A single `gate --baseline` with the same file still refuses, so an `unchanged` image's run id is one no single-image Gate produces *(D10c-2)*.
+- **Every image that was read gets a Gate.** `ok`, `noBaseline`, `unchanged` and `configMismatch` rows all carry their `gate-results:1` document. Only `missing` and `unreadable` rows, on either side, have none *(D10c-2)*.
+- **`configMismatch` in a Gate** compares both the image's and its baseline's embedded `config=` with the entry name. `gate` takes no expected commit, so the mismatch is reported in the row and changes no exit code. It is the same rule as a `diff` without `--base-commit` *(D10c-2)*.
+- **Run ids.** For `ok`, `noBaseline` and `configMismatch` rows, each image's document equals what `gate --artifact … [--baseline …]` prints for the same files and the same per-image policy. This is checked byte for byte on an `ok` row of the real six-image set (`evidence/D10C-MULTI-IMAGE/`) and in `apps/cli/tests/images_cli.rs` *(D10c-2)*.
 - The summary (D6) prints those project-wide findings once. Per image it prints only the findings that depend on the image: required artifacts, the budgets, and growth.
 - **Rejected alternative:** one Gate over all images with the project-wide rules split out. That is a Core semantic change. It would make run ids differ from the single-image Gate's, and gives no fact the shared-observation design does not.
 
@@ -133,7 +143,8 @@ elf = "build/boot/boot.elf"
 }
 ```
 
-  - `verb` is `analyze` or `diff` in D10c-1; `gate` is added with D10c-2.
+  - `verb` is `analyze`, `diff` or `gate` (added with D10c-2). A `gate` row's `document` is `gate-results:1`, the value `gate --json` prints for that image.
+  - Which rows carry what depends on the verb. A `noBaseline` or `unchanged` row of `analyze` or `diff` carries `analysis`. The same row of `gate` carries its `document`, because it was judged. The schema states both rules at the envelope level, as `if verb … then` *(D10c-2)*.
   - `document` is the verb's single-image *portable* document: `diff:2` for `diff` (the same bytes `diff --json` prints for that image), and `analysis:1` for `analyze`. For `analyze` this is not the `analyze --json` document, which is `p0-internal` and has no schema; it is the portable projection the Release Bundle carries *(D10c-1)*.
   - The dependency-free schema checker cannot load one schema file from another. So `images.schema.json` declares `document` and `analysis` as objects, and `schemas::validate_images` checks each one against its own contract, reporting a failure under its row's pointer *(D10c-1)*.
   - `status` is one of `ok`, `missing`, `unreadable`, `noBaseline`, `unchanged` or `configMismatch`.
@@ -163,6 +174,8 @@ elf = "build/boot/boot.elf"
 | 2 | `gate`: any image BLOCK | **5** |
 | 3 | `gate`: any image REVIEW | **4** |
 | 4 | `diff --require-fresh-baseline`: any image's base STALE (including `configMismatch`) | **7** |
+
+`gate` has no `--require-fresh-baseline`, so row 4 never applies to it *(D10c-2)*.
 | 5 | Otherwise | **0** |
 
 - An incomplete run outranks a verdict, because exit 5 would hide that a declared image was never judged. The per-image outcome is always in the outputs.
@@ -187,7 +200,7 @@ elf = "build/boot/boot.elf"
 | Slice | Contents |
 |---|---|
 | **D10c-1** | D1 config and schema; the save keeps `[[images]]`; D2 roots; `analyze --images` (with `--record --commit`, D5); `diff --images --base-root`; the `images` JSON schema for `analyze` and `diff`; text, `--summary-md` and `--markdown`; `configMismatch`; the ADR-0044 D3 amendment in Core; `project doctor` lists the declared images and whether each is found under the project root; docs and a `docs/ci/` recipe |
-| **D10c-2** | `gate --images [--baseline-root]` (D4); per-image JUnit suites; the `images` schema's `gate` verb; an `images` input for the GitHub Action (ADR-0040) |
+| **D10c-2** | `gate --images [--baseline-root]` (D4); per-image JUnit suites; the `images` schema's `gate` verb; an `images` input for the GitHub Action (ADR-0040). **Implemented** (G8) |
 | **D10c-3** | `diff --images --base-from-store --base-commit` (D8) |
 
 - Each slice runs the full gate (`scripts/check.py`) and re-runs the reporting project's real six-image set, with evidence summaries and hashes only.
