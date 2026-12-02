@@ -196,7 +196,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ADR-0042-cli-records-to-local-store.md
 │   ├── ADR-0043-lto-aware-symbol-and-object-comparison.md
 │   ├── ADR-0044-build-provenance-and-baseline-freshness.md
-│   └── ADR-0045-multi-image-workflow.md
+│   ├── ADR-0045-multi-image-workflow.md
+│   └── ADR-0046-dwarf-evidence-after-lto.md
 ├── 10_AUDIT/
 │   ├── SOURCE_PROMPTS/
 │   │   ├── FirmwareSight_A0_Truthfulness_Corrective_v1.0.txt
@@ -867,6 +868,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D10B-FRESHNESS/
 │   │   └── README.md
 │   ├── D10C-MULTI-IMAGE/
+│   │   └── README.md
+│   ├── D11-SPIKE/
 │   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv

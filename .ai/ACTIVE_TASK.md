@@ -11,19 +11,15 @@ last_updated: "2026-12-01"
 # Active Task
 
 ```text
-D10C2_GATE_IMAGES
+D11_DWARF_SPIKE
 ```
 
-- **Authorized by:** the Owner in chat on 2026-12-01 ("Start D10c-2"; `.ai/DECISIONS.md` G8).
-- **Branch:** `feature/d10c2-gate-images` from `main` `b586a6d`.
-- **What it does:**
-  - `fwsight gate --images [--root] [--baseline-root] [--image]`: one complete Gate per `[[images]]` entry, under that entry's budgets;
-  - Git and the Release Notes are observed once and shared by every image;
-  - per-image JUnit suites, with `<error>` for an image that was not judged;
-  - the `images:1` schema gains the `gate` verb;
-  - `action.yml` gains `images`, `root` and `baseline-root` inputs;
-  - real-sample evidence is added to `evidence/D10C-MULTI-IMAGE/`.
-- **Next:** the Owner decides on the push. D10c-3 (the store as a base) and the D11 spike each need their own approval.
-- **Last task:** `D10C1_MULTI_IMAGE`, on `main` at `b586a6d` (CI run `46808225530`, 11/11).
+- **Authorized by:** the Owner in chat on 2026-12-01 ("D11 spike"; `.ai/DECISIONS.md` G6 step 4, G9).
+- **Branch:** `feature/d11-dwarf-spike` from `main` `c3ef66b`.
+- **What it does:** documents only. Nothing in the product changes, and no dependency is added.
+  - `evidence/D11-SPIKE/README.md`: what a throwaway `gimli` reader, kept outside the workspace, found in the reporting project's `-g` LTO image, with hashes of the inputs and of the reader;
+  - `09_ADR/ADR-0046-dwarf-evidence-after-lto.md` (PROPOSED): the `gimli` dependency case and the order inline attribution, then struct/union layout and layout diff, then per-function frame size.
+- **Next:** the Owner decides on the push, then on ADR-0046. Each D11 slice needs its own approval. D10c-3 (the store as a base) is still not authorized.
+- **Last task:** `D10C2_GATE_IMAGES`, on `main` at `c3ef66b` (CI run `46825152814`, 11/11).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).
