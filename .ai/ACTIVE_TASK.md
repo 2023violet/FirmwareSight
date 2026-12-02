@@ -11,15 +11,18 @@ last_updated: "2026-12-01"
 # Active Task
 
 ```text
-D11_DWARF_SPIKE
+D10C3_STORE_BASE
 ```
 
-- **Authorized by:** the Owner in chat on 2026-12-01 ("D11 spike"; `.ai/DECISIONS.md` G6 step 4, G9).
-- **Branch:** `feature/d11-dwarf-spike` from `main` `c3ef66b`.
-- **What it does:** documents only. Nothing in the product changes, and no dependency is added.
-  - `evidence/D11-SPIKE/README.md`: what a throwaway `gimli` reader, kept outside the workspace, found in the reporting project's `-g` LTO image, with hashes of the inputs and of the reader;
-  - `09_ADR/ADR-0046-dwarf-evidence-after-lto.md` (PROPOSED): the `gimli` dependency case and the order inline attribution, then struct/union layout and layout diff, then per-function frame size.
-- **Next:** the Owner decides on the push, then on ADR-0046. Each D11 slice needs its own approval. D10c-3 (the store as a base) is still not authorized.
-- **Last task:** `D10C2_GATE_IMAGES`, on `main` at `c3ef66b` (CI run `46825152814`, 11/11).
+- **Authorized by:** the Owner in chat on 2026-12-02 ("都批准"; `.ai/DECISIONS.md` G10), together with ADR-0046.
+- **Branch:** `feature/d10c3-store-base` from `main` `c132b13`.
+- **What it does:**
+  - `fwsight diff --images --base-from-store --base-commit SHA [--store FILE]`: each image's base is its stored build of that commit, matched by the entry's name and file name, read from the store alone;
+  - several stored builds with different bytes, or only unnamed ones, leave the image uncompared, with the INCONSISTENT or configuration-indistinguishable verdict in its row;
+  - a found base is assessed by Core like any other side, so a STALE one exits 7 under `--require-fresh-baseline`;
+  - `Database::images_of_commit`, which `provenance_peers` now reads through;
+  - ADR-0046 moves to BASELINE.
+- **Next:** the Owner decides on the push. Each D11 slice (inline attribution, struct/union layout, frame sizes) needs its own approval.
+- **Last task:** `D11_DWARF_SPIKE`, on `main` at `c132b13` (CI run `46832222702`, 11/11).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).

@@ -156,12 +156,14 @@ fwsight analyze --images --record [--store FILE] --commit <sha> [--dirty]
 fwsight diff --images --base-root OLD [--root NEW] [--project DIR] [--image NAME]... \
     [--json] [--markdown FILE] [--summary-md FILE] \
     [--record [--store FILE]] [--base-commit <sha>] [--target-commit <sha>] [--require-fresh-baseline]
+fwsight diff --images --base-from-store --base-commit <sha> [--store FILE] [--root NEW] [--project DIR] \
+    [--image NAME]... [the same outputs and --record, --target-commit, --require-fresh-baseline]
 ```
 
 - **The set.** `--images` runs every `[[images]]` entry of `firmwaresight.toml` (`04_TECH/08` D10c-1), in config order.
   - `--project` names the directory holding the config. The default is the current directory.
   - `--root` names the build tree the entry paths are read under. The default is the project directory.
-  - `diff` reads the older side under `--base-root`, which it requires.
+  - `diff` reads the older side under `--base-root`, or from the store with `--base-from-store` (D10c-3, below). It requires exactly one of the two.
   - `--image NAME` (repeatable) runs only those entries.
 - **One row per image, with a status:**
 
@@ -191,13 +193,26 @@ fwsight diff --images --base-root OLD [--root NEW] [--project DIR] [--image NAME
 - **Usage errors (exit `2`), checked before any work:**
   - a config that declares no `[[images]]`, or an unknown `--image`, is `ERR-CONFIG-7004`;
   - `--images` with a positional ELF, `--map`/`--old-map`/`--new-map`, `--config`, `--workspace`, `--objects` or the visual exports is refused by clap;
-  - so are `--project`, `--root`, `--base-root` and `--image` without `--images`.
+  - so are `--project`, `--root`, `--base-root`, `--base-from-store` and `--image` without `--images`;
+  - `--base-from-store` without `--base-commit`, or together with `--base-root`.
 - **Exit code**, worst first:
   - `3` when any image is `missing`, or `unreadable` on either side;
   - else `7` under `--require-fresh-baseline` when any image's base is STALE, a `configMismatch` included;
   - else `0`.
 
   `noBaseline` and `unchanged` pass. D10c-2 adds `gate --images` with `5`/`4` between `3` and `7`.
+
+### `diff --images --base-from-store` (D10c-3)
+
+- **The base is a stored build, not a file.** For each image, the base is the build in the store (`--store`, or the desktop's own) that came from `--base-commit` by its embedded or declared record, whose configuration name is the entry's name and whose file name is the entry's. It is read from the store alone. No base tree is needed.
+- **FirmwareSight never picks.** The image is not compared, and its row is `noBaseline` with the reason and the base's verdict in `freshness.base`, when:
+  - the store holds several builds under that name with different bytes (`inconsistent`);
+  - or it holds none under that name, but builds of the commit with that file name and no configuration name (`configIndistinguishable`). An unnamed build may be another image, so it is never taken as the base.
+  - With no build of the commit at all, the row is a plain `noBaseline`.
+- **A found base is assessed like any other side**: its stored records, its peers in the store, and the entry as its slot. A STALE base (a declared commit its own section contradicts, say) still exits `7` under `--require-fresh-baseline`. `inconsistent` and `configIndistinguishable` pass, as in a single `diff`.
+- stderr names each stored base by its SHA-256: `diagnostics: image <name>: base from the store, SHA-256 …`.
+- `--record` stores the target side only; the base is already stored.
+- The builds are useful only once recorded with names: `analyze --images --record --commit SHA`.
 
 ### `gate --images` (D10c-2)
 

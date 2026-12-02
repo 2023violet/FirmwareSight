@@ -530,9 +530,194 @@ fn usage_errors_are_refused_before_any_work() {
             vec!["analyze", "--root", "x", "a.elf"],
             "--root without --images",
         ),
+        (
+            vec![
+                "diff",
+                "--images",
+                "--project",
+                &tree.project(),
+                "--base-from-store",
+            ],
+            "--base-from-store without --base-commit",
+        ),
+        (
+            vec![
+                "diff",
+                "--images",
+                "--project",
+                &tree.project(),
+                "--base-from-store",
+                "--base-commit",
+                A,
+                "--base-root",
+                "x",
+            ],
+            "--base-from-store with --base-root",
+        ),
+        (
+            vec![
+                "diff",
+                "a.elf",
+                "b.elf",
+                "--base-from-store",
+                "--base-commit",
+                A,
+            ],
+            "--base-from-store without --images",
+        ),
     ] {
         assert_eq!(run(&args).status.code(), Some(2), "{why}");
     }
+}
+
+/// Two images of one commit with one file name: `nolto` and `partial`.
+const TWO: &str = "[[images]]\nname = \"nolto\"\nelf = \"build/a/firmware.elf\"\n\
+                   [[images]]\nname = \"partial\"\nelf = \"build/b/firmware.elf\"\n";
+
+/// `analyze --images --record --commit` over `side` of `tree` into `store`.
+fn record_set(tree: &Tree, side: &str, store: &str, commit: &str) {
+    let recorded = run(&[
+        "analyze",
+        "--images",
+        "--project",
+        &tree.project(),
+        "--root",
+        &tree.path(side),
+        "--record",
+        "--store",
+        store,
+        "--commit",
+        commit,
+    ]);
+    assert_eq!(recorded.status.code(), Some(0), "{}", stderr(&recorded));
+}
+
+fn diff_from_store(tree: &Tree, store: &str, extra: &[&str]) -> Output {
+    let mut args = vec![
+        "diff".to_owned(),
+        "--images".to_owned(),
+        "--project".to_owned(),
+        tree.project(),
+        "--root".to_owned(),
+        tree.path("target"),
+        "--base-from-store".to_owned(),
+        "--base-commit".to_owned(),
+        A.to_owned(),
+        "--store".to_owned(),
+        store.to_owned(),
+    ];
+    args.extend(extra.iter().map(|arg| (*arg).to_owned()));
+    run(&args.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+#[test]
+fn a_stored_base_is_the_build_of_the_commit_named_like_the_image() {
+    let tree = Tree::new(TWO);
+    tree.place("base", "build/a/firmware.elf", "lto/nolto/firmware.elf");
+    tree.place("base", "build/b/firmware.elf", "lto/partial/firmware.elf");
+    tree.place("target", "build/a/firmware.elf", "lto/partial/firmware.elf");
+    tree.place("target", "build/b/firmware.elf", "lto/partial/firmware.elf");
+    let store = tree.path("store.sqlite");
+    record_set(&tree, "base", &store, A);
+    // The base tree is gone: the comparison reads the store only (ADR-0045 D8).
+    std::fs::remove_dir_all(tree.dir.join("base")).expect("base tree removed");
+
+    let output = diff_from_store(&tree, &store, &["--json", "--require-fresh-baseline"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let doc = json(&output);
+    assert_eq!(
+        statuses(&doc),
+        [
+            ("nolto".to_owned(), "ok".to_owned()),
+            ("partial".to_owned(), "unchanged".to_owned()),
+        ]
+    );
+    let failures = schemas::validate_images(&doc);
+    assert!(failures.is_empty(), "{failures:?}");
+    // The `nolto` row compares the stored nolto build, not the other image of the same commit.
+    let base_sha = doc["images"][0]["document"]["base"]["artifact"]["sha256"].clone();
+    let nolto = run(&[
+        "analyze",
+        "--json",
+        &fixture("lto/nolto/firmware.elf").to_string_lossy(),
+    ]);
+    let nolto_doc = json(&nolto);
+    assert_eq!(
+        base_sha.as_str(),
+        nolto_doc["artifact"]["sha256"].as_str(),
+        "{}",
+        doc["images"][0]["document"]["base"]
+    );
+    assert_eq!(doc["images"][1]["freshness"]["base"]["verdict"], "fresh");
+    assert!(stderr(&output).contains("diagnostics: image nolto: base from the store"));
+}
+
+#[test]
+fn stored_builds_that_cannot_be_told_apart_are_never_picked() {
+    let tree = Tree::new(TWO);
+    tree.place("target", "build/a/firmware.elf", "lto/partial/firmware.elf");
+    tree.place("target", "build/b/firmware.elf", "lto/partial/firmware.elf");
+
+    // Nothing stored for the commit: no base, and no verdict to report.
+    let store = tree.path("empty.sqlite");
+    let doc = json(&diff_from_store(&tree, &store, &["--json"]));
+    assert_eq!(statuses(&doc)[0].1, "noBaseline");
+    assert!(
+        doc["images"][0]["reason"]
+            .as_str()
+            .expect("reason")
+            .contains("holds no build of commit")
+    );
+    assert!(doc["images"][0]["freshness"]["base"].is_null());
+
+    // Two different builds of the commit, both named `nolto`: INCONSISTENT, not compared.
+    let store = tree.path("two.sqlite");
+    tree.place("one", "build/a/firmware.elf", "lto/nolto/firmware.elf");
+    tree.place("one", "build/b/firmware.elf", "lto/partial/firmware.elf");
+    // Other bytes than any image of run one: the same bytes would be the same stored build, whose first
+    // declared name is kept (ADR-0044 D4).
+    tree.place("two", "build/a/firmware.elf", "lto/full/firmware.elf");
+    tree.place("two", "build/b/firmware.elf", "lto/partial/firmware.elf");
+    record_set(&tree, "one", &store, A);
+    record_set(&tree, "two", &store, A);
+    let output = diff_from_store(&tree, &store, &["--json", "--require-fresh-baseline"]);
+    // INCONSISTENT is not STALE, so it passes; the row says why nothing was compared.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let doc = json(&output);
+    assert_eq!(statuses(&doc)[0].1, "noBaseline");
+    assert_eq!(
+        doc["images"][0]["freshness"]["base"]["verdict"],
+        "inconsistent"
+    );
+    assert!(
+        doc["images"][0]["reason"]
+            .as_str()
+            .expect("reason")
+            .contains("does not pick one")
+    );
+    // The other image's stored builds agree, so it is compared.
+    assert_eq!(statuses(&doc)[1].1, "unchanged");
+    assert!(schemas::validate_images(&doc).is_empty());
+
+    // A build of the commit recorded without a configuration name is not taken as any image's base.
+    let store = tree.path("unnamed.sqlite");
+    let recorded = run(&[
+        "analyze",
+        &fixture("lto/nolto/firmware.elf").to_string_lossy(),
+        "--record",
+        "--store",
+        &store,
+        "--commit",
+        A,
+    ]);
+    assert_eq!(recorded.status.code(), Some(0), "{}", stderr(&recorded));
+    let doc = json(&diff_from_store(&tree, &store, &["--json"]));
+    assert_eq!(statuses(&doc)[0].1, "noBaseline");
+    assert_eq!(
+        doc["images"][0]["freshness"]["base"]["verdict"],
+        "configIndistinguishable"
+    );
+    assert!(schemas::validate_images(&doc).is_empty());
 }
 
 #[test]

@@ -12,7 +12,7 @@ last_updated: "2026-12-01"
 
 ## Status
 
-**BASELINE** (2026-12-01). Approved by the Owner together with slice D10c-1 (`.ai/DECISIONS.md` G6 step 3, G7). D10c-1 and D10c-2 (G8) are implemented. D10c-3 still needs its own approval.
+**BASELINE** (2026-12-01). Approved by the Owner together with slice D10c-1 (`.ai/DECISIONS.md` G6 step 3, G7). D10c-1, D10c-2 (G8) and D10c-3 (G10) are implemented.
 
 **Implementation clarifications (D10c-1).** Five points the design left open or got wrong were settled while implementing. Each is marked *(D10c-1)* where it applies:
 1. the `unchanged` status;
@@ -26,6 +26,12 @@ last_updated: "2026-12-01"
 2. which rows a Gate judges;
 3. `configMismatch` in a Gate;
 4. the run id of an image's Gate.
+
+**Implementation clarifications (D10c-3).** Four points of D8 were settled for `diff --images --base-from-store`, each marked *(D10c-3)* in D8:
+1. the whole key the store can match;
+2. unnamed builds;
+3. the row of an image that is not compared;
+4. several builds with the same bytes.
 
 ## Context
 
@@ -185,10 +191,15 @@ elf = "build/boot/boot.elf"
 
 - **This batch: `--base-root` only.** The base is a build tree the caller names, file for file.
 - **Rejected: the store's "latest FRESH build".** "Latest" is an implicit choice, and an implicit baseline is how the reporting project came to compare against a stale build.
-- **Specified for a later slice (D10c-3), not this one:** `diff --images --base-from-store --base-commit E`.
+- **D10c-3, implemented:** `diff --images --base-from-store --base-commit E`.
   - For each image, the base is the stored build whose embedded or declared commit is E and whose configuration name equals the entry name. It is read with `load_diff_input`, so no file is needed.
   - None found gives `noBaseline`. More than one set of bytes gives the image the ADR-0044 verdict (INCONSISTENT or configuration indistinguishable) and no comparison. FirmwareSight never picks among them.
-  - It needs `--store` or the default store, opened with backup as in ADR-0044 D6. It is useful only once builds are recorded with names (D5). That is why it waits until a user is recording.
+  - It needs `--store` or the default store, opened with backup as in ADR-0044 D6. It is useful only once builds are recorded with names (D5).
+  - **The key** *(D10c-3)*. A stored build matches when its configuration name (embedded `config=`, else declared) is the entry's name **and** its file name is the entry's file name. That is ADR-0044 D3's key less the toolchain. A changed toolchain between two commits is an ordinary comparison, not another image.
+  - **Unnamed builds** *(D10c-3)*. A build of E with the entry's file name and no configuration name is never taken as the base: it may be another image of the same commit. When no named build matches but unnamed ones exist, the verdict is configuration indistinguishable. When nothing of E matches at all, the row is a plain `noBaseline`.
+  - **The row of an image that is not compared** *(D10c-3)*. It is `noBaseline`, with the reason in `reason` and the base's verdict in `freshness.base`. No new status is needed, and the `images:1` schema is unchanged. INCONSISTENT and configuration indistinguishable pass, as ADR-0044 makes only STALE exit 7. A base that *is* found is assessed by Core from its stored records and peers, with the entry as its slot, so a STALE one still exits 7 under `--require-fresh-baseline`.
+  - **Same bytes, several builds** *(D10c-3)*. The same bytes recorded twice (with and without a MAP, say) are one set of bytes. The first build by build id is read, so the choice is deterministic. Different bytes are never chosen among.
+  - `--record` stores the target side only; the stored base is not written again.
 
 ### D9. Privacy and bounds
 
@@ -201,7 +212,7 @@ elf = "build/boot/boot.elf"
 |---|---|
 | **D10c-1** | D1 config and schema; the save keeps `[[images]]`; D2 roots; `analyze --images` (with `--record --commit`, D5); `diff --images --base-root`; the `images` JSON schema for `analyze` and `diff`; text, `--summary-md` and `--markdown`; `configMismatch`; the ADR-0044 D3 amendment in Core; `project doctor` lists the declared images and whether each is found under the project root; docs and a `docs/ci/` recipe |
 | **D10c-2** | `gate --images [--baseline-root]` (D4); per-image JUnit suites; the `images` schema's `gate` verb; an `images` input for the GitHub Action (ADR-0040). **Implemented** (G8) |
-| **D10c-3** | `diff --images --base-from-store --base-commit` (D8) |
+| **D10c-3** | `diff --images --base-from-store --base-commit` (D8). **Implemented** (G10) |
 
 - Each slice runs the full gate (`scripts/check.py`) and re-runs the reporting project's real six-image set, with evidence summaries and hashes only.
 - Each slice gets an independent review, and the Owner store is hashed before and after.

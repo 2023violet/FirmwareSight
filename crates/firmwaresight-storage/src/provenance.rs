@@ -100,6 +100,22 @@ impl Database {
         commit: &str,
         excluding: Option<&str>,
     ) -> Result<Vec<Peer>, StorageError> {
+        Ok(self
+            .images_of_commit(commit)?
+            .into_iter()
+            .filter(|image| excluding != Some(image.build_id.as_str()))
+            .map(StoredImage::into_peer)
+            .collect())
+    }
+
+    /// Every stored image that came from `commit` by its own evidence (an embedded or declared record), one
+    /// per build, ordered by build id. `diff --images --base-from-store` picks its bases from these (ADR-0045
+    /// D8); [`Database::provenance_peers`] is the same list seen from one build.
+    ///
+    /// # Errors
+    ///
+    /// A storage error for a failed read.
+    pub fn images_of_commit(&self, commit: &str) -> Result<Vec<StoredImage>, StorageError> {
         let mut statement = self
             .conn
             .prepare(
@@ -114,21 +130,19 @@ impl Database {
             .collect::<Result<_, _>>()
             .map_err(write_err)?;
 
-        let mut peers = Vec::new();
+        let mut images = Vec::new();
         for build_id in builds {
-            if excluding == Some(build_id.as_str()) {
-                continue;
-            }
-            let artifact: Option<(String, String)> = self
+            let artifact: Option<(String, String, String)> = self
                 .conn
                 .query_row(
-                    "SELECT sha256, path FROM artifacts WHERE id = ?1",
+                    "SELECT a.sha256, a.path, b.snapshot_id FROM artifacts a JOIN builds b ON b.id = a.build_id
+                      WHERE a.id = ?1",
                     params![artifact_row_id(&build_id, 0)],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()
                 .map_err(write_err)?;
-            let Some((sha256, path)) = artifact else {
+            let Some((sha256, path, snapshot_id)) = artifact else {
                 continue;
             };
             let records = self.build_provenance(&build_id)?;
@@ -154,14 +168,47 @@ impl Database {
                 )
                 .optional()
                 .map_err(write_err)?;
-            peers.push(Peer {
+            images.push(StoredImage {
+                build_id,
+                snapshot_id,
                 sha256,
-                config,
                 file_name: file_name(&path),
+                config,
                 toolchain_sha256,
+                records,
             });
         }
-        Ok(peers)
+        Ok(images)
+    }
+}
+
+/// One stored image of a commit (ADR-0044 D3, ADR-0045 D8): which build and snapshot it is, its bytes, and
+/// the parts of its configuration key the store holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredImage {
+    pub build_id: String,
+    /// What [`Database::load_diff_input`] reads it by.
+    pub snapshot_id: String,
+    pub sha256: String,
+    /// The last component of the recorded path, never the path itself.
+    pub file_name: String,
+    /// The configuration name, embedded first, then declared; `None` when neither names one.
+    pub config: Option<String>,
+    pub toolchain_sha256: Option<String>,
+    /// Every provenance record of the build, strongest source first.
+    pub records: Vec<ProvenanceRecord>,
+}
+
+impl StoredImage {
+    /// The same image as another build's peer.
+    #[must_use]
+    pub fn into_peer(self) -> Peer {
+        Peer {
+            sha256: self.sha256,
+            config: self.config,
+            file_name: self.file_name,
+            toolchain_sha256: self.toolchain_sha256,
+        }
     }
 }
 

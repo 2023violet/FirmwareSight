@@ -13,7 +13,7 @@ use firmwaresight_artifact::pipeline::{self, AnalysisRequest};
 use firmwaresight_core::domain::diff::{DiffError, DiffSnapshotInput, compare};
 use firmwaresight_core::domain::gate::{EffectiveSeverity, GateGrowthFacts};
 use firmwaresight_core::domain::provenance::{
-    self, Freshness, ProvenanceRecord, ProvenanceSource, Verdict,
+    self, BuildProvenance, Freshness, ProvenanceRecord, ProvenanceSource, Verdict,
 };
 use firmwaresight_project::evidence::{
     GateRunRequest, SnapshotFacts, build_context_with_attachments, growth_facts,
@@ -25,6 +25,7 @@ use firmwaresight_report::{
     AnalyzeResultDto, DiffResultDto, GateResultsDto, diff_render, gate_render, junit, markdown,
     render,
 };
+use firmwaresight_storage::StoredImage;
 
 use super::{
     AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE, GateArgs,
@@ -321,7 +322,133 @@ fn assess_side(
     Ok(Some(provenance::assess(expected, &side)))
 }
 
-/// `fwsight diff --images --base-root DIR` (ADR-0045 D3).
+/// The base side of one image in `diff --images`, wherever it came from.
+enum Base {
+    /// The file at the entry's path under `--base-root`, analyzed.
+    File(Box<pipeline::Analysis>, PathBuf),
+    /// The stored build of `--base-commit` named like the entry (`--base-from-store`, ADR-0045 D8).
+    Stored(Box<StoredImage>, Box<DiffSnapshotInput>),
+    /// No base to compare with: why, and the base's verdict when the store holds builds of the expected
+    /// commit that cannot be told apart (D8: FirmwareSight never picks among them).
+    Absent {
+        reason: String,
+        freshness: Option<Freshness>,
+    },
+}
+
+/// The base of `entry` from the store (ADR-0045 D8, D10c-3): the stored builds of `commit` whose
+/// configuration key the store can match, the entry's name and its file name.
+///
+/// - One set of bytes: that build, read with `load_diff_input`. When several builds hold the same bytes
+///   (one recorded with its MAP, one without, say), the first by build id is read.
+/// - Several sets of bytes under the name: INCONSISTENT, and no comparison.
+/// - None under the name, but builds of the commit with the same file name and no configuration name:
+///   configuration indistinguishable, and no comparison. An unnamed build is never taken as the base,
+///   since it may be another image.
+/// - Nothing at all: no base.
+fn stored_base(
+    db: &firmwaresight_storage::Database,
+    commit: &str,
+    entry: &ImageEntry,
+    file: &str,
+) -> Result<Base, firmwaresight_storage::StorageError> {
+    let same_file: Vec<StoredImage> = db
+        .images_of_commit(commit)?
+        .into_iter()
+        .filter(|image| image.file_name == file)
+        .collect();
+    let named: Vec<&StoredImage> = same_file
+        .iter()
+        .filter(|image| image.config.as_deref() == Some(entry.name.as_str()))
+        .collect();
+    let distinct = |images: &[&StoredImage]| {
+        let mut bytes: Vec<&str> = images.iter().map(|image| image.sha256.as_str()).collect();
+        bytes.sort_unstable();
+        bytes.dedup();
+        bytes.len()
+    };
+    let strongest = |images: &[&StoredImage]| {
+        images
+            .iter()
+            .flat_map(|image| image.records.iter())
+            .filter(|record| record.commit == commit)
+            .map(|record| record.source)
+            .min()
+    };
+    let not_compared =
+        |verdict: Verdict, basis: Option<ProvenanceSource>, reason: String| Base::Absent {
+            reason: format!(
+                "{reason}; FirmwareSight does not pick one, so this image was not compared"
+            ),
+            freshness: Some(Freshness {
+                expected: commit.to_owned(),
+                verdict,
+                basis,
+                reasons: vec![reason],
+            }),
+        };
+    match distinct(&named) {
+        1 => {
+            let image = named[0].clone();
+            let input = db.load_diff_input(&image.snapshot_id)?;
+            Ok(Base::Stored(Box::new(image), Box::new(input)))
+        }
+        0 => {
+            let unnamed: Vec<&StoredImage> = same_file
+                .iter()
+                .filter(|image| image.config.is_none())
+                .collect();
+            if unnamed.is_empty() {
+                return Ok(Base::Absent {
+                    reason: format!(
+                        "the store holds no build of commit {commit} named `{}` with this file name",
+                        entry.name
+                    ),
+                    freshness: None,
+                });
+            }
+            Ok(not_compared(
+                Verdict::ConfigIndistinguishable,
+                strongest(&unnamed),
+                format!(
+                    "the store holds {} build(s) of commit {commit} with this file name but no configuration name, so none can be matched to image `{}`; record the images with `analyze --images --record --commit`",
+                    distinct(&unnamed),
+                    entry.name
+                ),
+            ))
+        }
+        many => Ok(not_compared(
+            Verdict::Inconsistent,
+            strongest(&named),
+            format!(
+                "the store holds {many} builds of commit {commit} named `{}` with this file name and different bytes",
+                entry.name
+            ),
+        )),
+    }
+}
+
+/// The freshness of a stored base (ADR-0045 D8): its stored records, its peers in the store, and the entry
+/// as its slot, assessed by Core like any other side.
+fn assess_stored(
+    db: &firmwaresight_storage::Database,
+    commit: &str,
+    image: &StoredImage,
+    entry: &ImageEntry,
+) -> Result<Freshness, firmwaresight_storage::StorageError> {
+    let side = BuildProvenance {
+        sha256: image.sha256.clone(),
+        file_name: image.file_name.clone(),
+        toolchain_sha256: image.toolchain_sha256.clone(),
+        records: image.records.clone(),
+        embedded_note: None,
+        peers: Some(db.provenance_peers(commit, Some(&image.build_id))?),
+        slot: Some(entry.name.clone()),
+    };
+    Ok(provenance::assess(commit, &side))
+}
+
+/// `fwsight diff --images --base-root DIR` or `--base-from-store` (ADR-0045 D3, D8).
 pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     if outputs_collide(&[&args.markdown, &args.summary_md]) {
         return report_export_error(SAME_DESTINATION, args.json, operation_id);
@@ -339,13 +466,23 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         .root
         .clone()
         .unwrap_or_else(|| selection.project.root.clone());
-    let Some(base_root) = args.base_root.clone() else {
-        // clap requires --base-root with --images; kept as a refusal rather than a panic.
-        return ExitCode::from(EXIT_USAGE);
+    // clap requires exactly one of --base-root and --base-from-store with --images, and --base-commit with
+    // the latter; the refusals below are kept rather than a panic.
+    let store_commit = if args.base_from_store {
+        let Some(commit) = args.base_commit.clone() else {
+            return ExitCode::from(EXIT_USAGE);
+        };
+        Some(commit)
+    } else {
+        None
     };
+    let base_root = args.base_root.clone();
+    if store_commit.is_none() && base_root.is_none() {
+        return ExitCode::from(EXIT_USAGE);
+    }
     let guard = GuardConfig::default();
     let mut db = None;
-    if args.record || args.store.is_some() {
+    if args.record || args.store.is_some() || store_commit.is_some() {
         match open_store(args.store.as_deref(), args.json, operation_id) {
             Ok(opened) => db = Some(opened),
             Err(code) => return ExitCode::from(code),
@@ -377,26 +514,54 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                 continue;
             }
         };
-        let base = match analyze_entry(entry, &base_root, guard) {
-            Side::Analyzed(analysis, elf) => Some((analysis, elf)),
-            Side::Missing => None,
-            Side::Unreadable(reason) => {
-                rows.push(ImageRow::unjudged(
-                    &entry.name,
-                    &file,
-                    ImageStatus::Unreadable,
-                    format!("base side: {reason}"),
-                ));
-                continue;
-            }
+        let base = match (&store_commit, &base_root, db.as_ref()) {
+            (Some(commit), _, Some(db)) => match stored_base(db, commit, entry, &file) {
+                Ok(base) => base,
+                Err(err) => {
+                    return ExitCode::from(store_failure(
+                        err.stable_code(),
+                        err.to_string(),
+                        err.remediation(),
+                        args.json,
+                        operation_id,
+                    ));
+                }
+            },
+            (None, Some(base_root), _) => match analyze_entry(entry, base_root, guard) {
+                Side::Analyzed(analysis, elf) => Base::File(analysis, elf),
+                Side::Missing => Base::Absent {
+                    reason: "no base image at the same path under the base root".to_owned(),
+                    freshness: None,
+                },
+                Side::Unreadable(reason) => {
+                    rows.push(ImageRow::unjudged(
+                        &entry.name,
+                        &file,
+                        ImageStatus::Unreadable,
+                        format!("base side: {reason}"),
+                    ));
+                    continue;
+                }
+            },
+            // Unreachable: the store is opened whenever the base comes from it.
+            _ => return ExitCode::from(EXIT_USAGE),
         };
+        if let Base::Stored(image, _) = &base {
+            eprintln!(
+                "diagnostics: image {}: base from the store, SHA-256 {}",
+                entry.name, image.sha256
+            );
+        }
 
-        // ADR-0044 D6 order, per image: record, then assess.
+        // ADR-0044 D6 order, per image: record, then assess. A stored base is already recorded.
         if args.record
             && let Some(db) = db.as_mut()
         {
-            let sides = [Some(&target), base.as_ref().map(|(analysis, _)| analysis)];
-            for analysis in sides.into_iter().flatten() {
+            let base_analysis = match &base {
+                Base::File(analysis, _) => Some(analysis),
+                _ => None,
+            };
+            for analysis in [Some(&target), base_analysis].into_iter().flatten() {
                 if let Err(code) = record(db, analysis, &[], args.json, operation_id) {
                     return ExitCode::from(code);
                 }
@@ -404,7 +569,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             eprintln!("diagnostics: image {}: recorded", entry.name);
         }
         let base_freshness = match &base {
-            Some((analysis, elf)) => match assess_side(
+            Base::File(analysis, elf) => match assess_side(
                 args.base_commit.as_ref(),
                 analysis,
                 elf,
@@ -416,7 +581,24 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                 Ok(freshness) => freshness,
                 Err(code) => return code,
             },
-            None => None,
+            Base::Stored(image, _) => {
+                let (Some(commit), Some(db)) = (store_commit.as_deref(), db.as_ref()) else {
+                    return ExitCode::from(EXIT_USAGE);
+                };
+                match assess_stored(db, commit, image, entry) {
+                    Ok(freshness) => Some(freshness),
+                    Err(err) => {
+                        return ExitCode::from(store_failure(
+                            err.stable_code(),
+                            err.to_string(),
+                            err.remediation(),
+                            args.json,
+                            operation_id,
+                        ));
+                    }
+                }
+            }
+            Base::Absent { freshness, .. } => freshness.clone(),
         };
         let target_freshness = match assess_side(
             args.target_commit.as_ref(),
@@ -437,52 +619,67 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             stale_base = true;
         }
         let freshness = images::freshness_cell(base_freshness.as_ref(), target_freshness.as_ref());
+        let base_config: Option<String> = match &base {
+            Base::File(analysis, _) => embedded_config(analysis).map(str::to_owned),
+            Base::Stored(image, _) => image
+                .records
+                .iter()
+                .find(|record| record.source == ProvenanceSource::Embedded)
+                .and_then(|record| record.config.clone()),
+            Base::Absent { .. } => None,
+        };
         let mismatches: Vec<String> = [
-            ("target", Some(&target)),
-            ("base", base.as_ref().map(|(analysis, _)| analysis)),
+            ("target", embedded_config(&target)),
+            ("base", base_config.as_deref()),
         ]
         .into_iter()
-        .filter_map(|(side, analysis)| {
-            provenance::slot_mismatch(embedded_config(analysis?), &entry.name)
-                .map(|reason| format!("{side}: {reason}"))
+        .filter_map(|(side, config)| {
+            provenance::slot_mismatch(config, &entry.name).map(|reason| format!("{side}: {reason}"))
         })
         .collect();
         let mismatch = (!mismatches.is_empty()).then(|| mismatches.join("; "));
 
-        let Some((base, _)) = base else {
-            let dto = AnalyzeResultDto::from_snapshot(&target.snapshot, &file);
-            let (flash, ram) = images::analysis_cells(&dto);
-            let reason = match &mismatch {
-                Some(mismatch) => {
-                    format!("no base image at the same path under the base root; {mismatch}")
-                }
-                None => "no base image at the same path under the base root".to_owned(),
-            };
-            rows.push(ImageRow {
-                name: entry.name.clone(),
-                file_name: file,
-                status: ImageStatus::NoBaseline,
-                reason: Some(reason),
-                document: None,
-                analysis: args.json.then(|| analysis_value(&target)),
-                flash: format!("not present → {flash}"),
-                ram: format!("not present → {ram}"),
-                freshness,
-                freshness_pair: images::freshness_pair(None, target_freshness.as_ref()),
-                text: (!args.json).then(|| {
-                    render::render_human_with_region_usage(&dto, &target.memory.region_usage)
-                }),
-                markdown: args
-                    .markdown
-                    .is_some()
-                    .then(|| markdown::analysis(&dto, &target.memory.region_usage)),
-                summary: None,
-                gate: None,
-            });
-            continue;
+        let absent = match base {
+            Base::File(analysis, _) => Ok(DiffSnapshotInput::from_snapshot(&analysis.snapshot)),
+            Base::Stored(_, input) => Ok(*input),
+            Base::Absent { reason, .. } => Err(reason),
         };
-
-        let base_input = DiffSnapshotInput::from_snapshot(&base.snapshot);
+        let base_input = match absent {
+            Ok(input) => input,
+            Err(absent) => {
+                let dto = AnalyzeResultDto::from_snapshot(&target.snapshot, &file);
+                let (flash, ram) = images::analysis_cells(&dto);
+                let reason = match &mismatch {
+                    Some(mismatch) => format!("{absent}; {mismatch}"),
+                    None => absent,
+                };
+                rows.push(ImageRow {
+                    name: entry.name.clone(),
+                    file_name: file,
+                    status: ImageStatus::NoBaseline,
+                    reason: Some(reason),
+                    document: None,
+                    analysis: args.json.then(|| analysis_value(&target)),
+                    flash: format!("not present → {flash}"),
+                    ram: format!("not present → {ram}"),
+                    freshness,
+                    freshness_pair: images::freshness_pair(
+                        base_freshness.as_ref(),
+                        target_freshness.as_ref(),
+                    ),
+                    text: (!args.json).then(|| {
+                        render::render_human_with_region_usage(&dto, &target.memory.region_usage)
+                    }),
+                    markdown: args
+                        .markdown
+                        .is_some()
+                        .then(|| markdown::analysis(&dto, &target.memory.region_usage)),
+                    summary: None,
+                    gate: None,
+                });
+                continue;
+            }
+        };
         let target_input = DiffSnapshotInput::from_snapshot(&target.snapshot);
         let result = match compare(&base_input, &target_input) {
             Ok(result) => result,

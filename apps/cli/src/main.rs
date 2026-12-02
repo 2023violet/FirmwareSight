@@ -264,6 +264,7 @@ struct AnalyzeArgs {
 }
 
 #[derive(Debug, Parser)]
+#[command(group(clap::ArgGroup::new("base_side").args(["base_root", "base_from_store"]).multiple(false)))]
 struct DiffArgs {
     /// The older ELF artifact. Deltas are measured from this side. Not with --images.
     #[arg(required_unless_present = "images", conflicts_with = "images")]
@@ -273,13 +274,20 @@ struct DiffArgs {
     #[arg(required_unless_present = "images", conflicts_with = "images")]
     new: Option<PathBuf>,
 
-    /// Compare every `[[images]]` entry with the same path under --base-root (ADR-0045).
+    /// Compare every `[[images]]` entry with the same path under --base-root, or with its stored build of
+    /// --base-commit under --base-from-store (ADR-0045).
     #[arg(
         long,
-        requires = "base_root",
+        requires = "base_side",
         conflicts_with_all = ["old_map", "new_map", "html", "svg", "png", "report_html"]
     )]
     images: bool,
+
+    /// With --images: take each image's base from the local store instead of a build tree. The base is the
+    /// stored build of --base-commit whose configuration name is the entry's name. When the store holds
+    /// none, or several with different bytes, the image is not compared (ADR-0045 D8).
+    #[arg(long, requires_all = ["images", "base_commit"])]
+    base_from_store: bool,
 
     /// With --images: the directory holding firmwaresight.toml. Defaults to the current directory.
     #[arg(long, value_name = "DIR")]
@@ -690,6 +698,7 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     if args.project.is_some()
         || args.root.is_some()
         || args.base_root.is_some()
+        || args.base_from_store
         || !args.image.is_empty()
     {
         return images_only();
@@ -1340,7 +1349,7 @@ fn analyze_side(
 /// not see a boolean flag's absence, so the rule is checked here, before any work, and reported the way clap
 /// reports a usage error: one line on stderr and exit 2.
 fn images_only() -> ExitCode {
-    images_only_flags("--project, --root, --base-root and --image")
+    images_only_flags("--project, --root, --base-root, --base-from-store and --image")
 }
 
 /// [`images_only`] for a verb whose `--images`-only flags are another list (`gate` has its own `--project`).

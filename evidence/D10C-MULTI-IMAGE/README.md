@@ -101,3 +101,27 @@ The project directory is not a Git repository, so `git.clean` is UNKNOWN for eve
 | gate summary Markdown | `b09ed7bba208a442ac529a842efdd31086925e0d75fdaa3a064a6cc1061df96f` |
 | gate text without a baseline tree | `82219ac0402151fea30d775464354ee3352afac1dbd6ba7e78e8e4f7481e5361` |
 | single `res-default` gate JSON | `728927f7c288f160c3a0e043ac9bc0104a2d83ba8b028c1da1f88984b3650e60` |
+
+## D10c-3: the base from the store, on the same six images
+
+Decision record: `.ai/DECISIONS.md` G10. Build: a release build of `feature/d10c3-store-base` (`fwsight.exe` SHA-256 `b2b9435429797c40c5f158aa31758a0f1f69e55d952ecf5359dcfbdf8c9018c6`). Every store below is a new scratch file. The desktop's store was not opened, and it hashed the same before and after.
+
+The base tree was recorded first with `analyze --images --record --commit 10858bc0000000000000000000000000000000e1`, a synthetic id as above. Then the base tree was moved aside, so the store run could not read it.
+
+| Check | Result |
+|---|---|
+| Six images, base from the store | `diff --images --base-from-store --base-commit E1`: exit 0, 302 ms, no file of the base tree read. Five rows `unchanged`, each with base FRESH on declared evidence. stderr names each stored base by SHA-256. **PASS** |
+| Same rows as the base-tree run | The five `unchanged` rows are identical, field for field, to `--base-root` with the same store and commit. **PASS** |
+| `res-default` in that run | `noBaseline`: "the store holds no build of commit … named `res-default` with this file name". In this layout, the base tree's `res-default` slot holds `rom-default`'s exact bytes (the D10a pair). Recording kept the first name given to those bytes, `rom-default`, and said so on stderr ("recorded earlier with other values; the earlier record is kept"). One set of bytes has one declared name per commit, so FirmwareSight does not take another image's build as this one's base. **Expected** |
+| The same pair, named `res-default` | Recording only `res-default` from the base tree into a fresh store, then comparing: `ok`, Flash 109,916 → 103,920 B (−5,996), base FRESH. The diff document equals the `--base-root` document except in one field: the stored base has no region spans, with the reason "a stored build keeps per-region totals, not the section intervals a span is derived from" (ADR-0043 D5). That limit predates this change. **PASS** |
+| Two builds under one name | That store, after `res-default` from the target tree was also recorded under E1: `noBaseline`, base INCONSISTENT, "the store holds 2 builds … with different bytes; FirmwareSight does not pick one". Exit 0 under `--require-fresh-baseline`, because INCONSISTENT is not STALE. **PASS** |
+| Deterministic | Two runs of the six-image store comparison: the same JSON bytes. **PASS** |
+| No host path | The JSON outputs name no drive or user directory. **PASS** |
+
+**Covered by tests rather than measured here** (`apps/cli/tests/images_cli.rs`): a base read with its tree deleted; no stored build; configuration indistinguishable from an unnamed build; the usage errors (`--base-from-store` without `--base-commit`, with `--base-root`, or without `--images`).
+
+| Output | SHA-256 |
+|---|---|
+| six images, base from the store, JSON (two runs) | `807c2d9e5e145e26f1b5329d1c029abc5cc520728571177d5fbc5803a4f5efd4` |
+| six images, base tree, same store, JSON | `ac0f889b1b4d0c73703668f1baccfe2295b183bf5b35fa44e243a44f694a14f8` |
+| `res-default`, two builds under one name, JSON | `29e5d1b72a199d17190fc0a184bb493882011937a7244beaf2d93d0a8493c40f` |

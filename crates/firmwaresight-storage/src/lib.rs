@@ -27,7 +27,7 @@ pub mod release;
 pub mod trend;
 
 pub use db::{BuildSummary, Database, RecordOutcome, SCHEMA_VERSION};
-pub use provenance::ProvenanceWrite;
+pub use provenance::{ProvenanceWrite, StoredImage};
 // The pinned baseline (R5 / D3): an append-only log, read back as the one build a project measures against.
 pub use baseline::BaselinePin;
 pub use error::StorageError;

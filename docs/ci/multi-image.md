@@ -60,6 +60,19 @@ fwsight diff --images --base-root ../baseline \
 - `--record --commit` stores every image with its entry name as its configuration. Images that share a file name and toolchain stay distinguishable without a `--config` per image.
 - With `--require-fresh-baseline`, the run exits `7` when any image's base is STALE: built from another commit, or carrying an embedded `config=` that names another image. Every requested output is written first.
 
+### Or take the base from the store
+
+When every build is recorded with `--commit`, the previous build tree does not have to be kept at all:
+
+```bash
+fwsight diff --images --base-from-store --base-commit "$BASE_SHA" --store fwsight.sqlite \
+  --summary-md size.md --json > images.json
+```
+
+- Each image's base is the stored build of `$BASE_SHA` with that image's name and file name.
+- When the store holds two different builds under one name, or only builds that carry no name, the image is not compared, and its row says why. FirmwareSight does not pick a base for you.
+- On a CI runner, keep the store file between jobs (a cache or an artifact), as you would keep the build tree.
+
 ## 5. Run the Gate on every image
 
 ```bash

@@ -25,6 +25,9 @@ last_updated: "2026-09-28"
   - `--summary-md` prints the project-wide findings once, then each image's own.
   - `--json` writes `images:1` with `verb: gate`, each row holding that image's `gate-results:1` document.
   - The GitHub Action gains `images: true`, with `root` and `baseline-root`.
+- **The base from the store (ADR-0045, D10c-3).** `fwsight diff --images --base-from-store --base-commit SHA` compares each image with its stored build of that commit, found by the image's name and file name. No previous build tree is needed.
+  - When the store holds two different builds under one name, or only unnamed builds, that image is not compared. Its row says why, with the INCONSISTENT or CONFIG INDISTINGUISHABLE verdict. FirmwareSight never picks a base.
+  - A found base gets the usual freshness verdict, and a STALE one exits **7** under `--require-fresh-baseline`.
 
 - **Baseline freshness (ADR-0044).** A comparison can now check that each build comes from the commit you expect.
   - An image may name its own commit, dirty state and configuration in a non-allocated `.fwsight.provenance` section. It occupies no device memory and leaves the `.bin` unchanged; `docs/ci/provenance.md` has make, CMake and objcopy recipes.

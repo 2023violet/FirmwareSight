@@ -3,7 +3,7 @@ title: "ADR-0046: DWARF evidence after link-time optimization"
 doc_id: "FS-ADR-0046"
 product: "FirmwareSight"
 version: "0.9.0"
-status: "PROPOSED"
+status: "BASELINE"
 owner: "Engineering"
 last_updated: "2026-12-01"
 ---
@@ -12,7 +12,7 @@ last_updated: "2026-12-01"
 
 ## Status
 
-**PROPOSED** (2026-12-01). This is a draft written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9). Nothing in it is approved, and no slice is authorized. The dependency it proposes is not in `Cargo.toml`.
+**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. No slice is authorized. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them.
 
 ## Context
 
@@ -33,7 +33,7 @@ last_updated: "2026-12-01"
   - `object` 0.40.0, which `gimli` builds on, is already a dependency.
   - Core is headless, synchronous and dependency-free (AGENTS §4).
 
-## Decision (proposed)
+## Decision
 
 ### P1. The dependency, behind a feature and outside Core
 
@@ -80,7 +80,7 @@ Each slice needs its own approval and its own ADR amendment or clarification.
 - The parse runs in the CLI and off the desktop's UI thread, like the rest of the analysis.
 - Reports keep names and numbers only: no source paths from `DW_AT_comp_dir` or `DW_AT_decl_file` leave the machine unless a later decision says otherwise.
 
-## Open questions for review
+## Open questions for the first slice
 
 1. Whether attribution belongs in `analysis:1` and `diff:2` as optional fields, or in a new document with its own schema.
 2. Whether struct identity across builds is the name alone, or the name plus the declaring file.
