@@ -298,6 +298,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── apps/
 │   ├── cli/
 │   │   ├── src/
+│   │   │   ├── images.rs
 │   │   │   └── main.rs
 │   │   ├── tests/
 │   │   │   ├── ci_cli.rs
@@ -305,6 +306,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── export_privacy.rs
 │   │   │   ├── gate_cli.rs
 │   │   │   ├── golden.rs
+│   │   │   ├── images_cli.rs
 │   │   │   ├── lto_cli.rs
 │   │   │   ├── markdown_cli.rs
 │   │   │   ├── objects_cli.rs
@@ -778,6 +780,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── dto.rs
 │   │   │   ├── gate.rs
 │   │   │   ├── gate_render.rs
+│   │   │   ├── images.rs
 │   │   │   ├── junit.rs
 │   │   │   ├── lib.rs
 │   │   │   ├── markdown.rs
@@ -793,6 +796,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── analysis_schema_contract.rs
 │   │   │   ├── diff_schema_contract.rs
 │   │   │   ├── gate_schema_contract.rs
+│   │   │   ├── images_schema_contract.rs
 │   │   │   ├── release_schema_contract.rs
 │   │   │   └── visual_integration.rs
 │   │   └── Cargo.toml
@@ -843,6 +847,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ci/
 │   │   ├── github-actions.yml
 │   │   ├── gitlab-ci.yml
+│   │   ├── multi-image.md
 │   │   ├── pre-push
 │   │   ├── provenance.md
 │   │   └── README.md
@@ -860,6 +865,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   ├── D10A2-QA-screens.zip
 │   │   └── README.md
 │   ├── D10B-FRESHNESS/
+│   │   └── README.md
+│   ├── D10C-MULTI-IMAGE/
 │   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv
@@ -1292,6 +1299,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── diff-v1.schema.json
 │   ├── diff.schema.json
 │   ├── gate-results.schema.json
+│   ├── images.schema.json
 │   ├── project-config.schema.json
 │   └── release-manifest.schema.json
 ├── scripts/

@@ -31,6 +31,8 @@ pub const GATE_RESULTS: &str = include_str!("../../../schemas/gate-results.schem
 pub const ACCEPTED_REVIEWS: &str = include_str!("../../../schemas/accepted-reviews.schema.json");
 /// The portable `release-manifest:1` contract (§19).
 pub const RELEASE_MANIFEST: &str = include_str!("../../../schemas/release-manifest.schema.json");
+/// The multi-image document (ADR-0045 D6). Not a bundle document, so [`for_document`] does not name it.
+pub const IMAGES: &str = include_str!("../../../schemas/images.schema.json");
 
 /// The contract one bundle document is written under, by its canonical bundle-relative name.
 ///
@@ -78,6 +80,37 @@ pub fn validate(name: &str, document: &Value) -> Result<Vec<Failure>, String> {
     Ok(schema_check::validate(&schema, document))
 }
 
+/// Check a multi-image document (ADR-0045 D6): the envelope against `images:1`, then each row's `document`
+/// against its verb's contract and each `analysis` against `analysis:1`. A failure inside a row carries that
+/// row's pointer, so a reader can tell which image broke which contract.
+#[must_use]
+pub fn validate_images(document: &Value) -> Vec<Failure> {
+    let mut failures = schema_check::validate(&parse(IMAGES), document);
+    let inner = match document.get("verb").and_then(Value::as_str) {
+        Some("analyze") => ANALYSIS,
+        Some("diff") => DIFF,
+        _ => return failures,
+    };
+    let rows = document
+        .get("images")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    for (index, row) in rows.iter().enumerate() {
+        for (key, contract) in [("document", inner), ("analysis", ANALYSIS)] {
+            let Some(value) = row.get(key) else { continue };
+            failures.extend(
+                schema_check::validate(&parse(contract), value)
+                    .into_iter()
+                    .map(|failure| Failure {
+                        path: format!("$.images[{index}].{key}{}", &failure.path[1..]),
+                        message: failure.message,
+                    }),
+            );
+        }
+    }
+    failures
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,6 +133,7 @@ mod tests {
             ("gate-results.schema.json", GATE_RESULTS),
             ("accepted-reviews.schema.json", ACCEPTED_REVIEWS),
             ("release-manifest.schema.json", RELEASE_MANIFEST),
+            ("images.schema.json", IMAGES),
         ] {
             let path = repo_root().join("schemas").join(file);
             let authored = std::fs::read_to_string(&path)
@@ -121,6 +155,7 @@ mod tests {
             ("gate-results", GATE_RESULTS, 1),
             ("accepted-reviews", ACCEPTED_REVIEWS, 1),
             ("release-manifest", RELEASE_MANIFEST, 1),
+            ("images", IMAGES, 1),
         ] {
             let schema = parse(text);
             let urn = schema["$id"]

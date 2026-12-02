@@ -632,3 +632,121 @@ fn the_vocabulary_is_the_one_the_gate_rule_reads() {
     assert_eq!(SUPPORTED_SCHEMA_VERSION, 1);
     assert_eq!(CONFIG_FILE_NAME, "firmwaresight.toml");
 }
+
+// ADR-0045 D1: `[[images]]`.
+
+const IMAGES: &str = r#"
+[[images]]
+name = "res-default"
+elf = "build/res-default/firmware.elf"
+map = "build/res-default/firmware.map"
+flash_budget = 229376
+
+[[images]]
+name = "bootloader"
+elf = "build/boot/boot.elf"
+"#;
+
+fn with_images(images: &str) -> String {
+    format!("{VALID_CONFIG}{images}")
+}
+
+#[test]
+fn images_load_in_config_order_and_do_not_change_the_policy_fingerprint() {
+    let plain = loaded(VALID_CONFIG);
+    let project = loaded(&with_images(IMAGES));
+    assert!(project.warnings.is_empty() && project.unknown_keys.is_empty());
+    let names: Vec<&str> = project
+        .config
+        .images
+        .iter()
+        .map(|image| image.name.as_str())
+        .collect();
+    assert_eq!(names, ["res-default", "bootloader"]);
+    assert_eq!(project.config.images[0].flash_budget, Some(229_376));
+    assert_eq!(project.config.images[1].map, None);
+    // An image is a layout, not policy: the Gate fingerprint of a project is unchanged by declaring one.
+    assert_eq!(project.policy_sha256, plain.policy_sha256);
+}
+
+#[test]
+fn image_entries_are_placed_under_the_root_they_are_given() {
+    let project = loaded(&with_images(IMAGES));
+    let (elf, map) = project.config.images[0]
+        .place(Path::new("/old"))
+        .expect("placed");
+    assert_eq!(elf, Path::new("/old/build/res-default/firmware.elf"));
+    assert_eq!(
+        map.as_deref(),
+        Some(Path::new("/old/build/res-default/firmware.map"))
+    );
+}
+
+#[test]
+fn bad_image_entries_are_hard_errors() {
+    let cases = [
+        (
+            "[[images]]\nname = \"a b\"\nelf = \"x.elf\"\n",
+            "images[0].name",
+        ),
+        (
+            "[[images]]\nname = \"a\"\nelf = \"x.elf\"\n[[images]]\nname = \"a\"\nelf = \"y.elf\"\n",
+            "declared twice",
+        ),
+        (
+            "[[images]]\nname = \"a\"\nelf = \"x.elf\"\n[[images]]\nname = \"b\"\nelf = \"d/../x.elf\"\n",
+            "already names",
+        ),
+        ("[[images]]\nname = \"a\"\nelf = \"../x.elf\"\n", "escapes"),
+        (
+            "[[images]]\nname = \"a\"\nelf = \"/abs/x.elf\"\n",
+            "absolute",
+        ),
+        (
+            "[[images]]\nname = \"a\"\nelf = \"x.elf\"\nmap = \"C:/x.map\"\n",
+            "images[0].map",
+        ),
+        (
+            "[[images]]\nname = \"a\"\nelf = \"x.elf\"\nram_budget = 0\n",
+            "greater than zero",
+        ),
+        ("[[images]]\nname = \"a\"\n", "elf"),
+    ];
+    for (images, expected) in cases {
+        let error = parse(&with_images(images)).expect_err(images);
+        let text = format!("{error} {error:?}");
+        assert!(text.contains(expected), "{expected} not in {text}");
+    }
+    let many: String = (0..=MAX_IMAGES)
+        .map(|index| format!("[[images]]\nname = \"i{index}\"\nelf = \"i{index}.elf\"\n"))
+        .collect();
+    let error = parse(&with_images(&many)).expect_err("33 entries");
+    assert!(
+        error.to_string().contains("at most 32") || format!("{error:?}").contains("at most 32")
+    );
+}
+
+#[test]
+fn an_unknown_key_inside_an_image_entry_warns_by_its_dotted_name() {
+    let project = loaded(&with_images(
+        "[[images]]\nname = \"a\"\nelf = \"x.elf\"\nsigning_key = \"k\"\n",
+    ));
+    assert_eq!(project.unknown_keys, ["images.signing_key"]);
+}
+
+#[test]
+fn a_policy_save_keeps_every_image_entry() {
+    let dir = temp_project("images-save");
+    let path = dir.join(CONFIG_FILE_NAME);
+    std::fs::write(&path, with_images(IMAGES)).expect("the config was written");
+    let project = LoadedProject::load(&dir).expect("the config loads");
+    let mut edited = project.policy.clone();
+    edited.flash_budget = Some(131_072);
+    project.save_policy(&edited).expect("the save succeeded");
+
+    let reloaded = LoadedProject::load(&dir).expect("the saved config loads again");
+    assert_eq!(reloaded.config.images, project.config.images);
+    assert_eq!(reloaded.policy, edited);
+    assert!(reloaded.unknown_keys.is_empty() && reloaded.warnings.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}

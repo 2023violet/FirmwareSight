@@ -14,6 +14,8 @@ last_updated: "2026-12-01"
 
 **BASELINE** (2026-12-01). Batch D10b (`.ai/DECISIONS.md` G2, G6 step 2). The design is plan r3, reviewed twice by the reporting project; D2 and D4 record two corrections made while implementing it.
 
+**Amended by ADR-0045 D5 (2026-12-01, D10c-1).** D3 gains a third, weakest configuration-name source, the `[[images]]` entry name. It is used only in `--images` runs. An embedded `config=` that names another entry makes that side STALE. See ADR-0045 D5.
+
 ## Context
 
 - A comparison is only as good as its baseline.

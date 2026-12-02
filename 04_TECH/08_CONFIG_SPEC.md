@@ -149,3 +149,38 @@ SHA-256，LF 与 CRLF 因此是两份不同的 evidence，Gate run id 与 releas
 `git.clean` 不 BLOCK 的情况下发生，所以这句话必须与开关一起被读到（也写在 Diagnostics 的 payload 里）。
 需要字节稳定的项目应在**自己的仓库**里用 `.gitattributes` 固定 release 文件；FirmwareSight 不修改
 `.gitattributes`，也不写被分析的项目目录（`AGENTS.md` §7）。
+
+## D10c-1 落地（2026-12-01，`ADR-0045` D1）：`[[images]]`
+
+一个提交产出多个镜像时，`firmwaresight.toml` 可以声明一个可选的 `[[images]]` 数组。`schema_version` 仍是 1，这是同一 major 内的加法：
+- 不写 `[[images]]` 的配置，加载结果与以前完全一样；
+- 写了的配置，旧版本加载时只多出一条 `images` 未知键警告。
+
+```toml
+[[images]]
+name = "res-default"                         # 配置名：1–64 个 A–Z a–z 0–9 . _ -，在本文件内唯一
+elf = "build/res-default/firmware.elf"       # 必填，相对于 root 的布局
+map = "build/res-default/firmware.map"       # 可选
+flash_budget = 229376                         # 可选，> 0；只用于 D10c-2 的 gate --images
+ram_budget = 65536                            # 可选，> 0
+
+[[images]]
+name = "bootloader"
+elf = "build/boot/boot.elf"
+```
+
+- **路径是布局，不是位置。** `elf` 与 `map` 相对于运行时给的根目录解析（`--root`，默认项目目录；diff 的旧树是 `--base-root`），同一份配置因此能描述新旧两棵构建树。路径规则与 `release_notes_path` 相同：不得是绝对路径，不得用 `../` 越界。
+- **硬错误（退出码 2）：**
+  - 超过 32 个条目（`MAX_IMAGES`）；
+  - 名称不合法或重复；
+  - 缺少 `elf`；
+  - 绝对路径或越界路径；
+  - 两个条目放置后指向同一个 ELF；
+  - 预算为 0。
+
+  错误信息都带条目下标，例如 `images[0].name`。
+- **警告：** 条目内的未知键按点号路径列出，例如 `images.signing_key`。
+- **不进政策指纹。** 镜像是布局，不是 Gate 政策：声明或修改 `[[images]]` 不改变 `policy_sha256`。
+- **保存会保留。** Release 页面保存政策时会原样写回每个条目（`a_policy_save_keeps_every_image_entry`）。
+- **条目名也是配置名。** 它是 ADR-0044 provenance 里最弱的一个配置来源：镜像自带的 `config=` 与显式的 `--config` 都优先于它。镜像自称的配置若与它被放置的条目不符，结论是 STALE（`ADR-0045` D5，ADR-0044 D3 的修订）。
+- 契约：`schemas/project-config.schema.json` 的 `images` 数组，条目对象是 closed 的。

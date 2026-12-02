@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:firmwaresight:schema:images:1",
+  "title": "FirmwareSight multi-image document v1",
+  "description": "ADR-0045 D6: the --json document of `fwsight analyze --images` and `fwsight diff --images`. One row per [[images]] entry, in the order firmwaresight.toml declares them. `document` is the verb's single-image portable document, unchanged: urn:firmwaresight:schema:analysis:1 for analyze, urn:firmwaresight:schema:diff:2 for diff; `analysis` is always an analysis:1 document. One schema file cannot load another in the dependency-free checker, so those two are declared as objects here and each is validated against its own contract by firmwaresight_report::schemas::validate_images. No row names a root or a host path.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schemaVersion",
+    "verb",
+    "images"
+  ],
+  "properties": {
+    "schema": {
+      "const": "urn:firmwaresight:schema:images:1"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "verb": {
+      "enum": [
+        "analyze",
+        "diff"
+      ]
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/image"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "image": {
+      "type": "object",
+      "required": [
+        "name",
+        "fileName",
+        "status"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "missing",
+            "unreadable",
+            "noBaseline",
+            "unchanged",
+            "configMismatch"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document": {
+          "type": "object"
+        },
+        "analysis": {
+          "type": "object"
+        },
+        "freshness": {
+          "$ref": "#/$defs/freshnessPair"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "ok"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "document"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "configMismatch"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "document",
+              "reason"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "noBaseline"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason",
+              "analysis"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unchanged"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "analysis"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "missing",
+                  "unreadable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
+          }
+        }
+      ]
+    },
+    "freshnessPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The verdicts of a noBaseline or unchanged row, which has no diff document to carry them; the same shape as diff:2's freshness (ADR-0044 D6).",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/freshness"
+        },
+        "target": {
+          "$ref": "#/$defs/freshness"
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expected",
+        "verdict",
+        "basis",
+        "reasons"
+      ],
+      "properties": {
+        "expected": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "verdict": {
+          "enum": [
+            "fresh",
+            "stale",
+            "review",
+            "inconsistent",
+            "configIndistinguishable",
+            "unknown"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "embedded",
+            "declared-at-build",
+            "observed-at-record",
+            null
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

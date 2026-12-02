@@ -18,6 +18,8 @@
 //! accepted: headless releases are the clean-pass ones, and accepting a review stays a desktop audit action
 //! (§33). Like `gate`, it writes no database.
 
+mod images;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
@@ -176,8 +178,28 @@ struct ReleaseArgs {
 
 #[derive(Debug, Parser)]
 struct AnalyzeArgs {
-    /// ELF artifact to analyze.
-    path: PathBuf,
+    /// ELF artifact to analyze. Not with --images.
+    #[arg(required_unless_present = "images", conflicts_with = "images")]
+    path: Option<PathBuf>,
+
+    /// Analyze every `[[images]]` entry of firmwaresight.toml instead of one ELF (ADR-0045).
+    #[arg(
+        long,
+        conflicts_with_all = ["map", "svg", "png", "report_html", "objects", "config", "workspace"]
+    )]
+    images: bool,
+
+    /// With --images: the directory holding firmwaresight.toml. Defaults to the current directory.
+    #[arg(long, value_name = "DIR")]
+    project: Option<PathBuf>,
+
+    /// With --images: the build tree the entry paths are read under. Defaults to the project directory.
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+
+    /// With --images: run only this entry. Repeatable.
+    #[arg(long, value_name = "NAME", value_parser = config_name)]
+    image: Vec<String>,
 
     /// Linker MAP file (GNU ld, armlink or IAR ILINK) for region and load-address evidence.
     #[arg(long, value_name = "FILE")]
@@ -243,11 +265,37 @@ struct AnalyzeArgs {
 
 #[derive(Debug, Parser)]
 struct DiffArgs {
-    /// The older ELF artifact. Deltas are measured from this side.
-    old: PathBuf,
+    /// The older ELF artifact. Deltas are measured from this side. Not with --images.
+    #[arg(required_unless_present = "images", conflicts_with = "images")]
+    old: Option<PathBuf>,
 
-    /// The newer ELF artifact. Deltas are measured to this side.
-    new: PathBuf,
+    /// The newer ELF artifact. Deltas are measured to this side. Not with --images.
+    #[arg(required_unless_present = "images", conflicts_with = "images")]
+    new: Option<PathBuf>,
+
+    /// Compare every `[[images]]` entry with the same path under --base-root (ADR-0045).
+    #[arg(
+        long,
+        requires = "base_root",
+        conflicts_with_all = ["old_map", "new_map", "html", "svg", "png", "report_html"]
+    )]
+    images: bool,
+
+    /// With --images: the directory holding firmwaresight.toml. Defaults to the current directory.
+    #[arg(long, value_name = "DIR")]
+    project: Option<PathBuf>,
+
+    /// With --images: the newer build tree. Defaults to the project directory.
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+
+    /// With --images: the older build tree, holding each image at the same relative path.
+    #[arg(long, value_name = "DIR")]
+    base_root: Option<PathBuf>,
+
+    /// With --images: run only this entry. Repeatable.
+    #[arg(long, value_name = "NAME", value_parser = config_name)]
+    image: Vec<String>,
 
     /// Linker MAP file (GNU ld, armlink or IAR ILINK) for the older artifact.
     #[arg(long, value_name = "FILE")]
@@ -405,6 +453,7 @@ fn run_project_doctor(args: ProjectDoctorArgs) -> ExitCode {
     match inspect_project(&args.project) {
         Ok(readiness) => {
             print_project_readiness(&readiness);
+            images::print_doctor_images(&args.project);
             ExitCode::from(EXIT_OK)
         }
         Err(error) => {
@@ -498,19 +547,29 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
     if outputs_collide(&[&args.svg, &args.png, &args.report_html, &args.markdown]) {
         return report_export_error(SAME_DESTINATION, args.json, operation_id);
     }
+    if args.images {
+        return images::run_analyze(args, operation_id);
+    }
+    if args.project.is_some() || args.root.is_some() || !args.image.is_empty() {
+        return images_only();
+    }
+    // clap requires the path whenever --images is absent.
+    let Some(path) = args.path.clone() else {
+        return ExitCode::from(EXIT_USAGE);
+    };
     let guard = match args.max_bytes {
         Some(limit) => GuardConfig::with_limit(limit),
         None => GuardConfig::default(),
     };
 
-    let mut request = AnalysisRequest::new(args.path.clone()).with_guard(guard);
+    let mut request = AnalysisRequest::new(path.clone()).with_guard(guard);
     if let Some(map_path) = &args.map {
         request = request.with_map(map_path.clone());
     }
 
     match pipeline::analyze(&request) {
         Ok(analysis) => {
-            let dto = AnalyzeResultDto::from_snapshot(&analysis.snapshot, &file_name(&args.path));
+            let dto = AnalyzeResultDto::from_snapshot(&analysis.snapshot, &file_name(&path));
 
             if args.svg.is_some() || args.png.is_some() || args.report_html.is_some() {
                 let report = VisualReport::analyze(&dto, &analysis.memory.region_usage);
@@ -536,7 +595,7 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
             // Like the exports, before stdout: a failed record leaves one document (the error) under
             // --json, never the analysis followed by an error.
             if args.record {
-                let declared = declared_records(&args);
+                let declared = declared_records(&args, &path);
                 let recorded = open_store(args.store.as_deref(), args.json, operation_id).and_then(
                     |mut db| {
                         record(&mut db, &analysis, &declared, args.json, operation_id)?;
@@ -544,7 +603,7 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                     },
                 );
                 match recorded {
-                    Ok(db) => report_recorded_provenance(&db, &analysis, &args.path, &declared),
+                    Ok(db) => report_recorded_provenance(&db, &analysis, &path, &declared),
                     Err(code) => return ExitCode::from(code),
                 }
             }
@@ -600,6 +659,20 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
 /// Compare two artifacts. Each side is analyzed with the same pipeline `analyze` uses, then handed
 /// to Core, which owns every diff rule.
 fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
+    if args.images {
+        return images::run_diff(args, operation_id);
+    }
+    if args.project.is_some()
+        || args.root.is_some()
+        || args.base_root.is_some()
+        || !args.image.is_empty()
+    {
+        return images_only();
+    }
+    // clap requires both paths whenever --images is absent.
+    let (Some(old), Some(new)) = (args.old.clone(), args.new.clone()) else {
+        return ExitCode::from(EXIT_USAGE);
+    };
     // `--html` replaces its file, so a Markdown or visual export naming the same file would be silently lost.
     if outputs_collide(&[
         &args.html,
@@ -611,11 +684,11 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     ]) {
         return report_export_error(SAME_DESTINATION, args.json, operation_id);
     }
-    let base = match analyze_side(&args.old, args.old_map, "old", args.json, operation_id) {
+    let base = match analyze_side(&old, args.old_map, "old", args.json, operation_id) {
         Ok(analysis) => analysis,
         Err(code) => return ExitCode::from(code),
     };
-    let target = match analyze_side(&args.new, args.new_map, "new", args.json, operation_id) {
+    let target = match analyze_side(&new, args.new_map, "new", args.json, operation_id) {
         Ok(analysis) => analysis,
         Err(code) => return ExitCode::from(code),
     };
@@ -649,8 +722,8 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     }
     let mut assessed: [Option<Freshness>; 2] = [None, None];
     for (slot, (expected, analysis, path)) in assessed.iter_mut().zip([
-        (&args.base_commit, &base, &args.old),
-        (&args.target_commit, &target, &args.new),
+        (&args.base_commit, &base, &old),
+        (&args.target_commit, &target, &new),
     ]) {
         let Some(expected) = expected else { continue };
         match build_provenance(analysis, path, db.as_ref(), expected) {
@@ -1228,6 +1301,16 @@ fn analyze_side(
     })
 }
 
+/// `--project`, `--root`, `--base-root` and `--image` without `--images` (ADR-0045 D3). clap's `requires` does
+/// not see a boolean flag's absence, so the rule is checked here, before any work, and reported the way clap
+/// reports a usage error: one line on stderr and exit 2.
+fn images_only() -> ExitCode {
+    eprintln!(
+        "error: --project, --root, --base-root and --image apply only with --images\n\nFor more information, try '--help'."
+    );
+    ExitCode::from(EXIT_USAGE)
+}
+
 /// Selecting the same build twice is a usage error, not an empty comparison. Answering with empty
 /// tables would read as "nothing changed" rather than "nothing compared".
 fn report_diff_error(err: &DiffError, json: bool, operation_id: &str) -> ExitCode {
@@ -1491,12 +1574,13 @@ fn build_provenance(
             _ => None,
         },
         peers,
+        slot: None,
     })
 }
 
 /// The records `analyze --record --commit / --workspace` adds to the image's own (ADR-0044 D6), and one
 /// diagnostics line for a workspace Git could not read.
-fn declared_records(args: &AnalyzeArgs) -> Vec<ProvenanceRecord> {
+fn declared_records(args: &AnalyzeArgs, path: &Path) -> Vec<ProvenanceRecord> {
     let mut records = Vec::new();
     if let Some(commit) = &args.commit {
         records.push(ProvenanceRecord {
@@ -1512,7 +1596,7 @@ fn declared_records(args: &AnalyzeArgs) -> Vec<ProvenanceRecord> {
         let observation = probe.observe(workspace);
         match observation.facts.head_commit.value() {
             Some(head) => {
-                let modified = std::fs::metadata(&args.path)
+                let modified = std::fs::metadata(path)
                     .and_then(|meta| meta.modified())
                     .ok()
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
@@ -1985,8 +2069,8 @@ mod tests {
         let Commands::Diff(diff) = cli.command else {
             panic!("diff must route to DiffArgs");
         };
-        assert_eq!(diff.old, PathBuf::from("a.elf"));
-        assert_eq!(diff.new, PathBuf::from("b.elf"));
+        assert_eq!(diff.old, Some(PathBuf::from("a.elf")));
+        assert_eq!(diff.new, Some(PathBuf::from("b.elf")));
         assert!(diff.old_map.is_none() && diff.new_map.is_none());
         assert!(!diff.json);
         assert!(diff.html.is_none());

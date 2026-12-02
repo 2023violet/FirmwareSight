@@ -21,6 +21,7 @@ fn build(records: Vec<ProvenanceRecord>) -> BuildProvenance {
         records,
         embedded_note: None,
         peers: Some(Vec::new()),
+        slot: None,
     }
 }
 
@@ -322,4 +323,62 @@ fn control_characters_never_reach_a_reason() {
         panic!("malformed expected");
     };
     assert!(!twice.chars().any(char::is_control), "{twice:?}");
+}
+
+// ADR-0045 D5: the `[[images]]` entry a build was found in.
+
+#[test]
+fn the_slot_is_the_weakest_configuration_name() {
+    let mut side = build(vec![record(ProvenanceSource::DeclaredAtBuild, A)]);
+    side.slot = Some("res-default".to_owned());
+    assert_eq!(side.config(), Some("res-default"));
+    let mut declared = record(ProvenanceSource::DeclaredAtBuild, A);
+    declared.config = Some("res-g".to_owned());
+    side.records = vec![declared];
+    assert_eq!(
+        side.config(),
+        Some("res-g"),
+        "a declaration outranks the slot"
+    );
+}
+
+#[test]
+fn a_named_slot_resolves_what_would_be_indistinguishable() {
+    // The six-image case of `six_images_without_names_are_indistinguishable_not_inconsistent`, named by
+    // its slot: unnamed peers are other images, not a conflict.
+    let mut side = build(vec![record(ProvenanceSource::DeclaredAtBuild, A)]);
+    side.slot = Some("res-default".to_owned());
+    side.peers = Some(vec![peer("22", None), peer("33", None)]);
+    assert_eq!(assess(A, &side).verdict, Verdict::Fresh);
+    side.peers = Some(vec![peer("22", Some("res-default"))]);
+    assert_eq!(assess(A, &side).verdict, Verdict::Inconsistent);
+}
+
+#[test]
+fn an_image_in_another_configuration_s_slot_is_stale_whatever_its_commit() {
+    let mut own = record(ProvenanceSource::Embedded, A);
+    own.config = Some("res-g".to_owned());
+    let mut side = build(vec![own]);
+    side.slot = Some("res-default".to_owned());
+    let result = assess(A, &side);
+    assert_eq!(result.verdict, Verdict::Stale);
+    assert_eq!(result.basis, Some(ProvenanceSource::Embedded));
+    assert!(
+        result.reasons[0].contains("`res-g`"),
+        "{:?}",
+        result.reasons
+    );
+    assert!(result.reasons[0].contains("`res-default`"));
+}
+
+#[test]
+fn a_slot_mismatch_needs_an_embedded_name() {
+    assert_eq!(slot_mismatch(None, "res-default"), None);
+    assert_eq!(slot_mismatch(Some("res-default"), "res-default"), None);
+    let mut side = build(vec![record(ProvenanceSource::Embedded, A)]);
+    side.slot = Some("res-default".to_owned());
+    assert_eq!(assess(A, &side).verdict, Verdict::Fresh);
+    // A clipped, control-free sentence whatever the embedded value.
+    let reason = slot_mismatch(Some("x\u{1b}y"), "a").expect("differs");
+    assert!(!reason.chars().any(char::is_control));
 }

@@ -118,3 +118,37 @@ P4 之后的公开契约集合是六个，全部 major = 1：
   `release-e400a8ac…`。
 - 六个 major 全部保持 1；本节的“加披露”没有引入任何必填根字段。
 
+
+## D10c-1 落地（2026-12-01，`ADR-0045` D6）：`images:1`，一个新契约，既有 major 都不动
+
+`fwsight analyze --images --json` 与 `fwsight diff --images --json` 输出 `urn:firmwaresight:schema:images:1`（`schemas/images.schema.json`，camelCase）。它是一个**外层信封**，不是新的分析形状。
+
+- **信封字段：**
+  - `schema`、`schemaVersion: 1`；
+  - `verb`：D10c-1 是 `analyze | diff`，D10c-2 加 `gate`；
+  - `images[]`：每个选中条目一行，按配置顺序排列。
+- **行字段：**
+  - `name` 与 `fileName`：条目名与 ELF 文件名，不写路径；
+  - `status`；
+  - 按状态出现的 `reason`、`document`、`analysis`、`freshness`。
+- **按状态必填，用 `allOf` 的 if/then 写在 schema 里：**
+
+  | status | 必填 |
+  |---|---|
+  | `ok` | `document` |
+  | `configMismatch` | `document` 与 `reason` |
+  | `noBaseline` | `analysis` 与 `reason` |
+  | `unchanged` | `analysis` |
+  | `missing`、`unreadable` | `reason` |
+- **`document` 是该动词单镜像的可移植文档，原样嵌入。**
+  - `diff` 嵌入 `diff:2`，与单独 `diff --json` 对同一镜像输出的字节相同。真实样本上逐字节比对为 True，见 `evidence/D10C-MULTI-IMAGE/`。
+  - `analyze` 嵌入 `analysis:1`，不嵌入 `p0-internal` 的 `analyze --json`。理由与 P4 一节相同：被别人读到的文件不能让内部形状冒充持久契约。
+  - 行里的 `analysis` 也是 `analysis:1`。
+- **跨文件引用由读者侧承担。** 无依赖的 `schema_check` 不能从一个 schema 文件加载另一个，所以 `images.schema.json` 把 `document` 与 `analysis` 声明为对象。`schemas::validate_images` 先校验信封，再按 `verb` 把每行的 `document` 送进 `diff:2` 或 `analysis:1` 校验，`analysis` 送进 `analysis:1`。失败路径带行前缀，例如 `/images/2/document/...`。这是 C1 一节“成对规则写在读者侧”的同一手法。
+- **`freshness`** 出现在没有 diff 文档的行上（`noBaseline`、`unchanged`），形状是 `diff:2` 的 `freshnessPair`，复制进本 schema 的 `$defs`。有 diff 文档的行，freshness 仍在 `document.freshness` 里，不重复。
+- **三条硬规则照旧：**
+  - 不写 host path；
+  - 不写生成时刻；
+  - absence 保持 explicit。缺失的镜像是一行 `missing`，不是被省略的一行。
+- `schema_check` 新增白名单 pattern `^[A-Za-z0-9._-]{1,64}$`（条目名）。`schema_check` 遇到未实现的 pattern 会 panic 而不是放行；`tests/images_schema_contract.rs` 用合法文档与逐状态缺字段的非法文档各校验一遍，所以这条 pattern 确实被求值。
+- `analysis:1`、`diff:2`、`gate-results:1`、`project-config:1` 等既有 major 都没有升。`project-config:1` 只加了可选的 `images` 数组。

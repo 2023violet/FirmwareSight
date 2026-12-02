@@ -3,7 +3,7 @@ title: "ADR-0045: The multi-image workflow"
 doc_id: "FS-ADR-0045"
 product: "FirmwareSight"
 version: "0.9.0"
-status: "PROPOSED"
+status: "BASELINE"
 owner: "Engineering"
 last_updated: "2026-12-01"
 ---
@@ -12,7 +12,14 @@ last_updated: "2026-12-01"
 
 ## Status
 
-**PROPOSED** (2026-12-01). Batch D10c, design only (`.ai/DECISIONS.md` G6 step 3). Each implementation slice listed at the end needs its own approval. Nothing here changes code until then.
+**BASELINE** (2026-12-01). Approved by the Owner together with slice D10c-1 (`.ai/DECISIONS.md` G6 step 3, G7). D10c-1 is implemented. D10c-2 and D10c-3 each still need their own approval.
+
+**Implementation clarifications (D10c-1).** Five points the design left open or got wrong were settled while implementing. Each is marked *(D10c-1)* where it applies:
+1. the `unchanged` status;
+2. which document `analyze` rows carry;
+3. freshness on rows without a diff document;
+4. `unreadable` on either side;
+5. what a store failure leaves behind.
 
 ## Context
 
@@ -68,7 +75,7 @@ elf = "build/boot/boot.elf"
 | Where | Status | Meaning |
 |---|---|---|
 | Judged side, ELF absent | `missing` | the declared image was not built; counts against the exit code (D7) |
-| Judged side, ELF present but unreadable | `unreadable` | the analysis error's stable code and message, no path |
+| Either side, ELF present but unreadable | `unreadable` | the analysis error's stable code and message, no path; a base-side failure says `base side:` first, and counts against the exit code like a judged-side one, because the comparison could not run *(D10c-1)* |
 | Comparison side, ELF absent | `noBaseline` | the image is new in this build tree; its deltas are *not present*, never 0 |
 | A declared `map` absent | the image runs without a MAP | the MAP state is printed, as for a single run |
 
@@ -78,7 +85,7 @@ elf = "build/boot/boot.elf"
 - **`fwsight diff --images [--project DIR] [--root DIR] --base-root DIR`** compares each entry with the same relative path under the base root.
 - **`fwsight gate --images [--project DIR] [--root DIR] [--baseline-root DIR]`** evaluates the Gate for each entry (D4).
 - **`--image NAME`** (repeatable) runs only the named entries, in config order. A name the config does not declare is a usage error (exit 2).
-- **Usage errors (exit 2), checked before any work:**
+- **Usage errors (exit 2), checked before any work.** A config that declares no `[[images]]`, or a `--image` it does not declare, is reported under `ERR-CONFIG-7004`. The flag rules below are reported the way clap reports a usage error. `--project`, `--root`, `--base-root` and `--image` without `--images` are usage errors too *(D10c-1)*. The full list:
   - `--images` with an artifact argument (`analyze PATH`, `diff OLD NEW`, `gate --artifact`) or with `--map`, `--old-map`, `--new-map`, `--baseline`, `--baseline-map`;
   - `--images` with a config that declares no `[[images]]`;
   - `--images` with `--html`, `--svg`, `--png` or `--report-html`. A per-image visual export needs a file-naming rule this batch does not set; it can come later as an output directory;
@@ -100,7 +107,7 @@ elf = "build/boot/boot.elf"
   - Without `--commit`, nothing can be declared: a declared row needs a commit (ADR-0044 D4). The image is then recorded with its embedded provenance only, and the output says that its name was not stored.
   - `diff --images --record` records both sides of each image with their embedded provenance, as `diff --record` does. `--base-commit` and `--target-commit` remain expectations, not declarations.
   - `gate --images` stores nothing, like `gate`.
-- **Wrong image in the slot.** When an image's embedded `config=` differs from its entry name, the image's row says `configMismatch` with both names. The bytes say they are another configuration than the slot they were found in.
+- **Wrong image in the slot.** When an image's embedded `config=` differs from its entry name, the image's row says `configMismatch` with both names. The bytes say they are another configuration than the slot they were found in. A `noBaseline` or `unchanged` row has no diff document, which `configMismatch` carries, so it keeps its status. The mismatch is in its `reason`, and the side it concerns is STALE in its `freshness` when a commit was expected *(D10c-1)*.
   - When freshness is assessed (`--base-commit` or `--target-commit`), that side is **STALE**, with the mismatch as its first reason. Under `--require-fresh-baseline` a mismatched base therefore exits 7. That keeps ADR-0044's meaning of exit 7: the base is not the build the caller expects.
   - Without an expected commit the mismatch is reported but changes no exit code.
 - **Freshness per image.** `--base-commit` and `--target-commit` apply to every selected image, each assessed on its own (ADR-0044 D5), with that image's name as its configuration under the order above.
@@ -126,36 +133,40 @@ elf = "build/boot/boot.elf"
 }
 ```
 
-  - `verb` is `analyze`, `diff` or `gate`. `document` is exactly the single-image document of that verb (analysis 1, diff 2, gate-results 1), referenced by `$ref` and never redefined.
-  - `status` is one of `ok`, `missing`, `unreadable`, `noBaseline` or `configMismatch`.
+  - `verb` is `analyze` or `diff` in D10c-1; `gate` is added with D10c-2.
+  - `document` is the verb's single-image *portable* document: `diff:2` for `diff` (the same bytes `diff --json` prints for that image), and `analysis:1` for `analyze`. For `analyze` this is not the `analyze --json` document, which is `p0-internal` and has no schema; it is the portable projection the Release Bundle carries *(D10c-1)*.
+  - The dependency-free schema checker cannot load one schema file from another. So `images.schema.json` declares `document` and `analysis` as objects, and `schemas::validate_images` checks each one against its own contract, reporting a failure under its row's pointer *(D10c-1)*.
+  - `status` is one of `ok`, `missing`, `unreadable`, `noBaseline`, `unchanged` or `configMismatch`.
     - `ok` carries `document`.
     - `configMismatch` carries `document` and `reason`: the image was still judged.
     - `noBaseline` (diff) carries `reason` and `analysis`, the judged image's analysis 1 document, so its sizes are not lost.
+    - `unchanged` (diff) carries `analysis`. Base and target are the same bytes. A single `diff` refuses that as a usage error, but in a set an untouched image (a bootloader, say) is ordinary *(D10c-1)*.
     - `missing` and `unreadable` carry `reason` only.
+    - `noBaseline` and `unchanged` rows carry `freshness` (the `diff:2` shape) when a commit was expected, because they have no diff document to carry it *(D10c-1)*.
   - The object is closed (`additionalProperties: false`), with a contract test, as `04_TECH/26` requires.
 - **`--junit` (gate):** one `<testsuite>` per image inside the one `<testsuites>`, named `FirmwareSight release Gate · <name>`.
   - A `missing` or `unreadable` image is a suite with one test case in `<error>`. This is the first use of JUnit errors, which until now were always `errors="0"`.
   - Otherwise ADR-0040's rules are unchanged: REVIEW is skipped, BLOCK is a failure, and no timestamps, host names or paths.
-- **`--summary-md`:** one block with the same marker, `<!-- firmwaresight-summary -->`.
+- **`--summary-md` (diff; gate with D10c-2):** one block with the same marker, `<!-- firmwaresight-summary -->`. `analyze` has no `--summary-md`, as today.
   - The block holds: the image table; then the project-wide findings once (gate); then, per image, only its non-PASS findings or its top movers (diff).
   - ADR-0040's caps still apply. With 32 images the block stays far below the comment limit, because names are cut and rows are bounded.
 - **`--markdown`:** one file with one section per image, each the single-image report.
 
 ### D7. Exit codes
 
-- Exit 2 (usage) and exit 6 (export) behave as today. Usage is checked before any work, and an export failure stops at the write. A store failure under `--record` stops the run at once with its existing code (ADR-0042), because a half-recorded set is worse than none.
+- Exit 2 (usage) and exit 6 (export) behave as today. Usage is checked before any work, and an export failure stops at the write. A store failure under `--record` stops the run at once with its existing code (exit 6, ADR-0042). Each image is recorded in its own transaction, so images recorded before the failure stay recorded. Each one has its own `diagnostics: image <name>: recorded` line on stderr *(D10c-1)*.
 - Otherwise every selected image is processed and every output written first. Then the run exits with the first code that applies:
 
 | Order | Condition | Exit |
 |---|---|---|
-| 1 | Any selected image on the judged side is `missing` or `unreadable` | **3** |
+| 1 | Any selected image is `missing`, or `unreadable` on either side | **3** |
 | 2 | `gate`: any image BLOCK | **5** |
 | 3 | `gate`: any image REVIEW | **4** |
 | 4 | `diff --require-fresh-baseline`: any image's base STALE (including `configMismatch`) | **7** |
 | 5 | Otherwise | **0** |
 
 - An incomplete run outranks a verdict, because exit 5 would hide that a declared image was never judged. The per-image outcome is always in the outputs.
-- `noBaseline` passes: a new image has nothing to be fresh against. It is printed on every output.
+- `noBaseline` and `unchanged` pass. A new image has nothing to be fresh against, and an untouched one has nothing to compare. Both are printed on every output. An `unchanged` base is still assessed, so a STALE one exits 7.
 
 ### D8. Where the base comes from
 

@@ -296,6 +296,13 @@ impl<'a> Schema<'a> {
             }
             // A Git object id is either full SHA-1 or SHA-256, never an abbreviated prefix.
             "^([0-9a-f]{40}|[0-9a-f]{64})$" => (text.len() == 40 || text.len() == 64) && hex(text),
+            // A configuration or image name (ADR-0044 D2, ADR-0045 D1).
+            "^[A-Za-z0-9._-]{1,64}$" => {
+                (1..=64).contains(&text.len())
+                    && text
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+            }
             other => {
                 panic!("schema declares an unimplemented pattern: {other}");
             }

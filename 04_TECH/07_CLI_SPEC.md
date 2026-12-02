@@ -148,6 +148,57 @@ fwsight diff base.elf app.elf --record [--store FILE]
   - `--summary-md` adds one line per side.
 - **`--require-fresh-baseline`** needs `--base-commit`. It exits `7` when the base is STALE, after every requested output is written. Every other verdict exits `0` with its reasons.
 
+## Multi-image workflow (D10c-1, `ADR-0045`)
+
+```bash
+fwsight analyze --images [--project DIR] [--root DIR] [--image NAME]... [--json | --markdown FILE]
+fwsight analyze --images --record [--store FILE] --commit <sha> [--dirty]
+fwsight diff --images --base-root OLD [--root NEW] [--project DIR] [--image NAME]... \
+    [--json] [--markdown FILE] [--summary-md FILE] \
+    [--record [--store FILE]] [--base-commit <sha>] [--target-commit <sha>] [--require-fresh-baseline]
+```
+
+- **The set.** `--images` runs every `[[images]]` entry of `firmwaresight.toml` (`04_TECH/08` D10c-1), in config order.
+  - `--project` names the directory holding the config. The default is the current directory.
+  - `--root` names the build tree the entry paths are read under. The default is the project directory.
+  - `diff` reads the older side under `--base-root`, which it requires.
+  - `--image NAME` (repeatable) runs only those entries.
+- **One row per image, with a status:**
+
+  | Status | Meaning |
+  |---|---|
+  | `ok` | Analyzed, or compared. |
+  | `missing` | The ELF is not under the root. |
+  | `unreadable` | The ELF is there but cannot be analyzed. A base-side failure says `base side:`. |
+  | `noBaseline` (diff) | The image exists only in the new tree. |
+  | `unchanged` (diff) | Both trees hold the same bytes. |
+  | `configMismatch` | The image's embedded `config=` names another entry. On a `noBaseline` or `unchanged` row, the mismatch shows in `reason` and in that row's STALE freshness instead. |
+
+  A declared MAP that is absent is reported on stderr, and that image is analyzed without it.
+- **Outputs:**
+  - text prints one table, then each image's own report;
+  - `--json` prints one `urn:firmwaresight:schema:images:1` document (`04_TECH/26` D10c-1);
+  - `--markdown` writes the same report as Markdown;
+  - `diff --summary-md` writes one block under the usual `<!-- firmwaresight-summary -->` marker, with one table row and a `#### name` section per image. `analyze` has no `--summary-md`.
+  - No output carries a host path: rows name images by their entry name and file name.
+- **Recording:**
+  - `analyze --images --record --commit SHA` records each image with a declared provenance row: the commit, `--dirty`, and the entry name as its configuration. That gives ADR-0044 its configuration key without a `--config` per image. Without `--commit`, each image is still recorded, with its embedded provenance only, and stderr says the name was not stored.
+  - `diff --images --record` records both sides of every image.
+  - Each image is a transaction of its own, and stderr says `diagnostics: image <name>: recorded` after each one. A store failure stops the run with exit `6`, and the images recorded before it stay recorded.
+- **Freshness.** `--base-commit` and `--target-commit` assess each image with the entry name as its weakest configuration source, below the image's embedded `config=` and below the store's records.
+  - Rows without a diff document (`noBaseline`, `unchanged`) carry their freshness in the row.
+  - An embedded configuration that names another entry is `configMismatch`, and that side is STALE.
+- **Usage errors (exit `2`), checked before any work:**
+  - a config that declares no `[[images]]`, or an unknown `--image`, is `ERR-CONFIG-7004`;
+  - `--images` with a positional ELF, `--map`/`--old-map`/`--new-map`, `--config`, `--workspace`, `--objects` or the visual exports is refused by clap;
+  - so are `--project`, `--root`, `--base-root` and `--image` without `--images`.
+- **Exit code**, worst first:
+  - `3` when any image is `missing`, or `unreadable` on either side;
+  - else `7` under `--require-fresh-baseline` when any image's base is STALE, a `configMismatch` included;
+  - else `0`.
+
+  `noBaseline` and `unchanged` pass. D10c-2 adds `gate --images` with `5`/`4` between `3` and `7`.
+
 ## Exit codes
 
 - `0` success / gate pass
@@ -156,7 +207,7 @@ fwsight diff base.elf app.elf --record [--store FILE]
 - `4` gate review
 - `5` gate block
 - `6` export error
-- `7` stale baseline (`diff --require-fresh-baseline`, ADR-0044)
+- `7` stale baseline (`diff --require-fresh-baseline`, ADR-0044; per image under `--images`, ADR-0045)
 - `10+` reserved
 
 CI 不允许通过解析自然语言判断结果。

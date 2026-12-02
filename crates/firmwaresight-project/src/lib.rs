@@ -41,8 +41,8 @@ pub use bundle::{
     prepare_with_attachments, verify_bundle,
 };
 pub use config::{
-    CONFIG_FILE_NAME, LoadedProject, ProjectConfig, REQUIRED_ARTIFACT_VOCABULARY,
-    SUPPORTED_SCHEMA_VERSION, to_gate_policy,
+    CONFIG_FILE_NAME, ImageEntry, LoadedProject, MAX_IMAGES, ProjectConfig,
+    REQUIRED_ARTIFACT_VOCABULARY, SUPPORTED_SCHEMA_VERSION, to_gate_policy,
 };
 pub use error::ProjectError;
 pub use evidence::{

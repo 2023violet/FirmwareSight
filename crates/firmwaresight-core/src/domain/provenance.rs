@@ -224,10 +224,28 @@ pub struct BuildProvenance {
     pub embedded_note: Option<String>,
     /// The other stored images of the expected commit; `None` when no store was consulted.
     pub peers: Option<Vec<Peer>>,
+    /// The `[[images]]` entry this build was found in, in an `--images` run (ADR-0045 D5): the weakest
+    /// configuration-name source, and the name an embedded `config=` must agree with.
+    pub slot: Option<String>,
+}
+
+/// Why an image found in the `[[images]]` entry `slot` is another configuration, when its embedded
+/// `config=` names one (ADR-0045 D5). `None` when they agree or the image names none.
+#[must_use]
+pub fn slot_mismatch(embedded_config: Option<&str>, slot: &str) -> Option<String> {
+    let own = embedded_config?;
+    (own != slot).then(|| {
+        format!(
+            "the image says it is configuration `{}`, but it was found where image `{}` belongs",
+            clip(own),
+            clip(slot)
+        )
+    })
 }
 
 impl BuildProvenance {
-    /// The configuration name, strongest source first: embedded, then declared.
+    /// The configuration name, strongest source first: embedded, then declared, then the `[[images]]`
+    /// entry the build was found in (ADR-0044 D3 as amended by ADR-0045 D5).
     #[must_use]
     pub fn config(&self) -> Option<&str> {
         [
@@ -241,6 +259,17 @@ impl BuildProvenance {
                 .filter(|record| record.source == source)
                 .find_map(|record| record.config.as_deref())
         })
+        .or(self.slot.as_deref())
+    }
+
+    /// The ADR-0045 D5 mismatch between the embedded configuration and the slot, if any.
+    #[must_use]
+    pub fn slot_mismatch(&self) -> Option<String> {
+        let slot = self.slot.as_deref()?;
+        let embedded = self
+            .of(ProvenanceSource::Embedded)
+            .find_map(|record| record.config.as_deref());
+        slot_mismatch(embedded, slot)
     }
 
     fn of(&self, source: ProvenanceSource) -> impl Iterator<Item = &ProvenanceRecord> {
@@ -331,6 +360,16 @@ fn decide(expected: &str, build: &BuildProvenance) -> Freshness {
             basis,
             reasons,
         };
+
+    // ADR-0045 D5: bytes that say they are another configuration than the slot they were found in are not
+    // the build the caller expects, whatever their commit.
+    if let Some(mismatch) = build.slot_mismatch() {
+        return verdict(
+            Verdict::Stale,
+            Some(ProvenanceSource::Embedded),
+            vec![mismatch],
+        );
+    }
 
     let embedded: Vec<&ProvenanceRecord> = build.of(ProvenanceSource::Embedded).collect();
     let declared: Vec<&ProvenanceRecord> = build.of(ProvenanceSource::DeclaredAtBuild).collect();

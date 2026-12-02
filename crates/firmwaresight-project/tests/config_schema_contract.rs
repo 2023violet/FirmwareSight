@@ -245,3 +245,40 @@ fn a_document_the_schema_accepts_round_trips_through_the_loader_unchanged() {
     let doc = serde_json::to_value(&second.config).expect("serializes");
     assert!(errors(&doc).is_empty(), "{:?}", errors(&doc));
 }
+
+#[test]
+fn image_entries_are_described_by_the_contract_and_round_trip() {
+    // ADR-0045 D1: additive within major 1, closed per entry, names under the configuration-name rule.
+    let text = "schema_version = 1\n[project]\nname = \"n\"\n[artifacts]\nrequired = [\"elf\"]\n\
+                [[images]]\nname = \"res-default\"\nelf = \"build/res/fw.elf\"\nmap = \"build/res/fw.map\"\n\
+                flash_budget = 4096\n[[images]]\nname = \"boot\"\nelf = \"build/boot/boot.elf\"\n";
+    let first = parse(text).expect("loads");
+    let written = toml::to_string_pretty(&first.config).expect("writes");
+    let second = parse(&written).expect("loads back");
+    assert_eq!(first.config, second.config);
+    let doc = serde_json::to_value(&second.config).expect("serializes");
+    assert!(errors(&doc).is_empty(), "{:?}", errors(&doc));
+
+    let mut bad = doc.clone();
+    bad["images"][0]["name"] = json!("a b");
+    assert!(
+        !errors(&bad).is_empty(),
+        "a name with a space is outside the contract"
+    );
+    let mut extra = doc;
+    extra["images"][1]["signing_key"] = json!("k");
+    assert!(
+        errors(&extra)
+            .iter()
+            .any(|failure| failure.message.contains("not declared")),
+        "an entry is closed"
+    );
+    // A config with no images writes no `images` key at all.
+    let minimal = serde_json::to_value(&minimal_loaded().config).expect("serializes");
+    assert!(minimal.get("images").is_none());
+}
+
+fn minimal_loaded() -> LoadedProject {
+    parse("schema_version = 1\n[project]\nname = \"n\"\n[artifacts]\nrequired = [\"elf\"]\n")
+        .expect("minimal loads")
+}

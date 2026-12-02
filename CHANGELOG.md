@@ -12,6 +12,14 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Several images per commit (ADR-0045, D10c-1).** Declare each image once in `firmwaresight.toml` as an `[[images]]` entry (name, ELF, optional MAP), with paths relative to a build tree.
+  - `fwsight analyze --images` analyzes the whole set and prints one table. `--image NAME` selects entries, and `--root DIR` reads another tree.
+  - `fwsight diff --images --base-root OLD` compares every image with the same path in the older tree. Each image gets a status: ok, missing, unreadable, new (`noBaseline`), `unchanged`, or `configMismatch` when an image says it is another configuration. A missing image exits **3** and is never dropped.
+  - `--json` writes one `urn:firmwaresight:schema:images:1` document that embeds each image's own `diff:2` or `analysis:1` document. `--summary-md` and `--markdown` cover the whole set.
+  - `analyze --images --record --commit SHA` stores each image under its entry name, so images that share a file name stay distinguishable for the freshness check. `--require-fresh-baseline` exits **7** when any image's base is STALE.
+  - `fwsight project doctor` lists the declared images. `docs/ci/multi-image.md` has the CI recipe.
+  - The project config contract gains an optional `images` array within `project-config:1`. Declaring images does not change the policy fingerprint.
+
 - **Baseline freshness (ADR-0044).** A comparison can now check that each build comes from the commit you expect.
   - An image may name its own commit, dirty state and configuration in a non-allocated `.fwsight.provenance` section. It occupies no device memory and leaves the `.bin` unchanged; `docs/ci/provenance.md` has make, CMake and objcopy recipes.
   - `analyze --record` can also record a commit declared by the build (`--commit`, `--dirty`, `--config`) and the workspace's Git HEAD (`--workspace`).

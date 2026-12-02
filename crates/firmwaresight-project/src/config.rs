@@ -165,6 +165,52 @@ pub struct ProjectConfig {
     pub gate: GateSection,
     #[serde(default)]
     pub sbom: SbomSection,
+    /// `[[images]]` (ADR-0045 D1): the images one build produces, each a layout relative to a root the
+    /// caller names on every run. Last, because a TOML array of tables must follow every plain table.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ImageEntry>,
+}
+
+impl ImageEntry {
+    /// The entry's ELF and MAP under `root` (ADR-0045 D2). The paths were validated when the config loaded,
+    /// so a refusal here means the entry did not come from a loaded config.
+    ///
+    /// # Errors
+    ///
+    /// [`ProjectError::UnsafeConfigPath`] for a path that cannot be placed inside `root`.
+    pub fn place(&self, root: &Path) -> Result<(PathBuf, Option<PathBuf>), ProjectError> {
+        let one = |path: &str, key: &str| {
+            place_project_relative(path)
+                .map(|placed| root.join(placed))
+                .map_err(|refusal| ProjectError::UnsafeConfigPath {
+                    path: path.to_owned(),
+                    detail: format!("`images.{key}` of `{}`: {}", self.name, refusal.reason()),
+                })
+        };
+        let elf = one(&self.elf, "elf")?;
+        let map = self.map.as_deref().map(|map| one(map, "map")).transpose()?;
+        Ok((elf, map))
+    }
+}
+
+/// The most `[[images]]` entries one config may declare (ADR-0045 D1).
+pub const MAX_IMAGES: usize = 32;
+
+/// One `[[images]]` entry (ADR-0045 D1). Its paths are relative to a root, never to a host location, and
+/// its budgets replace `[memory]` for this image only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageEntry {
+    /// The image's name, which is also its ADR-0044 configuration name.
+    pub name: String,
+    /// The ELF, relative to the root.
+    pub elf: String,
+    /// The linker MAP, relative to the root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash_budget: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ram_budget: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -377,6 +423,8 @@ pub fn config_from_policy(base: &ProjectConfig, policy: &GatePolicy) -> ProjectC
             },
         },
         sbom: base.sbom.clone(),
+        // The policy holds no image; a policy save keeps the entries the release owner wrote (ADR-0045 D1).
+        images: base.images.clone(),
     }
 }
 
@@ -397,6 +445,7 @@ pub fn new_config(name: &str, policy: &GatePolicy) -> ProjectConfig {
         diff: DiffSection::default(),
         gate: GateSection::default(),
         sbom: SbomSection::default(),
+        images: Vec::new(),
     };
     config_from_policy(&placeholder, policy)
 }
@@ -516,6 +565,8 @@ pub fn validate(config: &ProjectConfig) -> Result<Vec<String>, ProjectError> {
         });
     }
 
+    validate_images(&config.images)?;
+
     if config.sbom.enabled {
         warnings.push(
             "`[sbom] enabled = true` is recorded, but SBOM is not an MVP Gate capability: the Gate \
@@ -524,6 +575,65 @@ pub fn validate(config: &ProjectConfig) -> Result<Vec<String>, ProjectError> {
         );
     }
     Ok(warnings)
+}
+
+/// `[[images]]` (ADR-0045 D1): at most [`MAX_IMAGES`] entries, unique valid names, relative paths, one
+/// entry per ELF, and no zero budget.
+fn validate_images(images: &[ImageEntry]) -> Result<(), ProjectError> {
+    if images.len() > MAX_IMAGES {
+        return Err(ProjectError::ConfigValueInvalid {
+            field: "images".to_owned(),
+            detail: format!(
+                "{} entries are declared; at most {MAX_IMAGES} are allowed",
+                images.len()
+            ),
+        });
+    }
+    let mut names = BTreeSet::new();
+    let mut elves = BTreeSet::new();
+    for (index, image) in images.iter().enumerate() {
+        let field = |key: &str| format!("images[{index}].{key}");
+        if !firmwaresight_core::domain::provenance::is_valid_config_name(&image.name) {
+            return Err(ProjectError::ConfigValueInvalid {
+                field: field("name"),
+                detail: "an image name is 1 to 64 characters of letters, digits, `.`, `_` or `-`"
+                    .to_owned(),
+            });
+        }
+        if !names.insert(image.name.as_str()) {
+            return Err(ProjectError::ConfigValueInvalid {
+                field: field("name"),
+                detail: format!("the image name `{}` is declared twice", image.name),
+            });
+        }
+        require_project_relative(&image.elf, &field("elf"))?;
+        if let Some(map) = image.map.as_deref() {
+            require_project_relative(map, &field("map"))?;
+        }
+        // Compared after placement, so `a/../fw.elf` and `fw.elf` are the one file they name.
+        let placed = place_project_relative(&image.elf).map_err(|refusal| {
+            ProjectError::UnsafeConfigPath {
+                path: image.elf.clone(),
+                detail: format!("`{}`: {}", field("elf"), refusal.reason()),
+            }
+        })?;
+        if !elves.insert(placed) {
+            return Err(ProjectError::ConfigValueInvalid {
+                field: field("elf"),
+                detail: format!(
+                    "image `{}` names an ELF another entry already names",
+                    image.name
+                ),
+            });
+        }
+        if image.flash_budget == Some(0) || image.ram_budget == Some(0) {
+            return Err(ProjectError::ConfigValueInvalid {
+                field: field("flash_budget / ram_budget"),
+                detail: "a budget must be greater than zero when present".to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A configured relative path that cannot be placed inside a project root. Everything it holds is a fixed
@@ -697,6 +807,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "diff",
         "gate",
         "sbom",
+        "images",
     ];
     for key in table.keys() {
         if !top_level.contains(&key.as_str()) {
@@ -704,6 +815,20 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         }
     }
     for (key, value) in table {
+        // `[[images]]` is an array of tables, so its entries are checked here rather than below.
+        if key == "images"
+            && let Some(entries) = value.as_array()
+        {
+            for name in entries
+                .iter()
+                .filter_map(toml::Value::as_table)
+                .flat_map(toml::Table::keys)
+            {
+                if !IMAGE_KEYS.contains(&name.as_str()) {
+                    found.insert(format!("images.{name}"));
+                }
+            }
+        }
         let allowed: &[&str] = match key.as_str() {
             "project" => &["name"],
             "artifacts" => &["required"],
@@ -746,6 +871,8 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     }
     found.into_iter().collect()
 }
+
+const IMAGE_KEYS: [&str; 5] = ["name", "elf", "map", "flash_budget", "ram_budget"];
 
 const ON_UNKNOWN_KEYS: [&str; 7] = [
     "git_clean",

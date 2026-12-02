@@ -54,7 +54,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0036](../09_ADR/ADR-0036-armlink-map-adapter.md) | armlink (Keil MDK / Arm Compiler) MAP adapter (BASELINE 2026-10-18) |
 | [0043](../09_ADR/ADR-0043-lto-aware-symbol-and-object-comparison.md) | LTO-aware symbol and object comparison; diff schema major 2 (D10a, 2026-11-26) |
 | [0044](../09_ADR/ADR-0044-build-provenance-and-baseline-freshness.md) | Build provenance and baseline freshness; store schema 10, exit 7 (D10b, 2026-12-01) |
-| [0045](../09_ADR/ADR-0045-multi-image-workflow.md) | The multi-image workflow: `[[images]]`, `--images` on analyze, diff and gate; PROPOSED, design only (D10c, 2026-12-01) |
+| [0045](../09_ADR/ADR-0045-multi-image-workflow.md) | The multi-image workflow: `[[images]]`, `--images` on analyze, diff and gate; BASELINE, D10c-1 implemented, D10c-2 and D10c-3 each need approval (D10c, 2026-12-01) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 
@@ -146,3 +146,4 @@ The first real user report (FalconFOC: AT32F415, Arm GNU Toolchain 14.3.Rel1, `-
 | G4 | Constraints unchanged: Core synchronous, headless and dependency-free; no network; no backfill (DR1); Unknown never shown as zero; push only on explicit approval as an ordinary fast-forward. |
 | G5 | Real-sample evidence from FalconFOC is committed as summaries, commands and hashes only; the builds are reproducible from its public commits `2a2f3b5` and `10858bc`. |
 | G6 | **Next round, approved 2026-12-01 (session plan `zippy-chasing-gem`, after FalconFOC validated `33026df`).** Four steps, each on its own branch and push approval: (1) D10a-3, fragments pair across sides (ADR-0043 A1); (2) D10b as designed in G2 (ADR-0044); (3) D10c, the multi-image workflow, ADR-0045 design first, implementation approved separately; (4) a read-only D11 DWARF spike outside the workspace, a report and a draft ADR only. Not this round: caller analysis, buffer risk profiles, an IDE plugin, more trend visuals, toolchain cohorts without a real user. |
+| G7 | **ADR-0045 approved and D10c-1 authorized, 2026-12-01.** The Owner's words in chat: "批准，开始 D10c-1". Scope as in ADR-0045 "Slices": `[[images]]` config and schema, `analyze --images` (with `--record --commit`), `diff --images --base-root`, the `images:1` envelope, text, `--summary-md` and `--markdown`, `configMismatch`, the ADR-0044 D3 amendment, `project doctor` image listing, docs. Implementation settled five points the design left open (the `unchanged` status, the portable `analysis:1` document, row freshness, `unreadable` on either side, store-failure wording), recorded in ADR-0045. D10c-2 (`gate --images`) and D10c-3 (the store as a base) are not authorized. |

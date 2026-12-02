@@ -27,7 +27,7 @@ pub const NAME_LIMIT: usize = 120;
 /// How many movers each budget lists.
 const MOVERS: usize = 5;
 
-fn short(raw: &str) -> String {
+pub(crate) fn short(raw: &str) -> String {
     if raw.chars().count() <= NAME_LIMIT {
         raw.to_owned()
     } else {
@@ -37,7 +37,7 @@ fn short(raw: &str) -> String {
     }
 }
 
-fn footer(out: &mut String) {
+pub(crate) fn footer(out: &mut String) {
     out.push_str(&format!(
         "\n_FirmwareSight {} · analysed locally, nothing uploaded._\n",
         env!("CARGO_PKG_VERSION")
@@ -78,6 +78,19 @@ pub fn comparison_with_freshness(
         ));
     }
 
+    details(&mut out, result, base, target);
+    footer(&mut out);
+    out
+}
+
+/// The part of a comparison summary below its budget table: the largest movers (or section growth), the LTO
+/// note, the warning codes and the freshness lines. Shared with the multi-image summary (ADR-0045 D6).
+pub(crate) fn details(
+    out: &mut String,
+    result: &DiffResult,
+    base: Option<&Freshness>,
+    target: Option<&Freshness>,
+) {
     let mut any = false;
     for (budget, name) in [(Side::Nonvolatile, "Flash"), (Side::Runtime, "RAM")] {
         let fall = growth_waterfall(result, budget, false, MOVERS);
@@ -160,8 +173,6 @@ pub fn comparison_with_freshness(
             ));
         }
     }
-    footer(&mut out);
-    out
 }
 
 /// `fwsight gate --summary-md`: the verdict, the sentence that explains it, and every finding that is
