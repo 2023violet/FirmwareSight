@@ -58,6 +58,10 @@ pub struct DiffResultDto {
     /// Additive within major 2, so a document without it is still a whole major-2 document.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub freshness: Option<FreshnessPairDto>,
+    /// Inline attribution from DWARF (ADR-0046 D11-1): present only when a side has DWARF. Additive within
+    /// major 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inlining: Option<crate::inlining::InliningDto>,
 }
 
 /// The freshness of each side a commit was expected for.
@@ -696,7 +700,18 @@ impl DiffResultDto {
                 })
                 .collect(),
             freshness: None,
+            inlining: None,
         }
+    }
+
+    /// The same document with its inline attribution (ADR-0046 D11-1). Unchanged when neither side has DWARF.
+    #[must_use]
+    pub fn with_inlining(
+        mut self,
+        inlining: &firmwaresight_core::domain::inlining::InlineDiff,
+    ) -> Self {
+        self.inlining = crate::inlining::InliningDto::from_diff(inlining);
+        self
     }
 
     /// The same document with the freshness of the sides a commit was expected for (ADR-0044 D6). With

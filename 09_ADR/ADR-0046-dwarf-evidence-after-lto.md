@@ -5,14 +5,14 @@ product: "FirmwareSight"
 version: "0.9.0"
 status: "BASELINE"
 owner: "Engineering"
-last_updated: "2026-12-01"
+last_updated: "2026-12-02"
 ---
 
 # ADR-0046: DWARF evidence after link-time optimization
 
 ## Status
 
-**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. No slice is authorized. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them.
+**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them. **D11-1 (inline attribution)** was authorized on 2026-12-02 (G11); what its implementation settled is under "D11-1 clarifications" below. D11-2 and D11-3 are not authorized.
 
 ## Context
 
@@ -86,6 +86,34 @@ Each slice needs its own approval and its own ADR amendment or clarification.
 2. Whether struct identity across builds is the name alone, or the name plus the declaring file.
 3. Whether the desktop shows the three facts in the first slice that delivers them, or only after the CLI and the reports carry them.
 4. Whether a second real user on another toolchain (IAR, Keil, ESP-IDF; G6) must confirm the facts before D11-2 and D11-3 widen beyond GCC.
+
+## D11-1 clarifications
+
+What the implementation of inline attribution settled, against P1–P4 and the open questions. *(D11-1)*
+
+- **Open question 1, where the facts go.** `diff:2` gains an optional `inlining` object, additive within major 2, with a contract test (`04_TECH/26`). It is present only when at least one side has DWARF, so a comparison of two builds without `-g` writes exactly the document it wrote before. `analysis:1` is unchanged in this slice. `fwsight analyze` prints an "Inlining (DWARF)" text section and one `diagnostics: inlining …` line.
+- **Open question 3, the desktop.** The CLI and the reports first. The desktop does not show the split in D11-1, and its build does not enable the feature.
+- **Where the evidence lives.** The pipeline's `Analysis` carries the inline records next to the snapshot, not inside it: snapshot ids do not change, and the store keeps no DWARF facts. A base read from the store (ADR-0045 D8) is therefore unavailable, with the reason "a stored build keeps no DWARF facts".
+- **What is counted.**
+  - Only outermost inline sites inside a concrete function (one with code). A nested site is already inside its outermost one, so no byte is counted twice. A site inside an abstract function describes no code of this image.
+  - A site counts toward a function symbol by the overlap of its ranges with the symbol's extent, with the Thumb bit cleared. A site that straddles a function and its split-off `.cold` fragment counts in each by its own bytes.
+  - A function symbol whose start lies in no DWARF function is **unattributed**, counted with its bytes, never "all its own code" (P2).
+  - An inline record without ranges, and one whose origin cannot be named, are counted apart. Neither is shown as a 0-byte site.
+  - Only ranges inside the image's code sections count. The linker leaves the DWARF of a function it discarded pointing at address 0, which on a part whose flash starts at 0 would look like real code.
+  - Every byte is counted once. A function described by two units (LTO's early debug and its partition, say) gives the same site twice; it is read once.
+  - An origin is named by its `DW_AT_name`, through `abstract_origin` and `specification`. Two different functions with one name, two `static init` in two files say, are summed under that name. Qualified names wait for a user who needs them.
+  - Ranges and symbols are compared with bit 0 cleared, as Thumb requires. On an instruction set with odd addresses that could shift one byte; FirmwareSight's targets have none.
+- **Comparison rows.**
+  - The rows are Core's own pairing (ADR-0043): a renamed function, or a parent with its folded fragments, is split as the one row the comparison shows. An ambiguous row is left out, because which symbol it is is not known.
+  - A row is listed when either side holds inlined code.
+  - A name held by more than one function symbol on a side, covered by DWARF or not, is not split on that side: which symbol the row means is not known.
+  - On a side that is split, an inlined function the side does not hold is a known 0. On a side that is not split, every number is `null`.
+  - `sizeDelta` is the symbol row's own size change, known from the symbol table even where a side is not split.
+  - At most 20 functions with 8 inlined functions each are listed, ordered by the change in inlined bytes, then the change in size, then name. The rest are counted.
+- **Bounds (P4).** Each `.debug_*` section is read up to 64 MiB after decompression; at most 4,000,000 DIEs, a nesting depth of 256, 4,096 ranges per DIE and 8 `abstract_origin` / `specification` links per name. Past any of them, or on any read error, the side is unavailable with the reason. The analysis itself never fails on DWARF.
+- **The dependency (P1).** `gimli` 0.34.0 with `default-features = false, features = ["read"]`. That needs neither `std` nor any other crate, so `gimli` is the only crate added to `Cargo.lock`. Rewriting the lock file also re-points some existing dependency edges to versions already locked (`windows-sys`, `syn`); no other crate is added or removed.
+- **Privacy (P4).** The split carries function names and byte counts only. `DW_AT_comp_dir` and `DW_AT_decl_file` are not read into any output. The committed fixtures are built with `-ffile-prefix-map` and checked for host paths.
+- **Cost.** On the reporting project's `-g` image, reading DWARF adds about 20–25 ms to `analyze` in a release build ([evidence/D11-1-INLINE](../evidence/D11-1-INLINE/README.md)).
 
 ## Consequences
 

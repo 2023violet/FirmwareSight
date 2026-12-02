@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod dwarf;
 pub mod elf;
 pub mod error;
 pub mod intake;

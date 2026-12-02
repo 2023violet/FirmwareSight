@@ -29,7 +29,7 @@ use firmwaresight_storage::StoredImage;
 
 use super::{
     AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE, GateArgs,
-    SAME_DESTINATION, build_provenance, file_name, gate_exit_code, git_state, map_state,
+    SAME_DESTINATION, build_provenance, file_name, gate_exit_code, git_state, inline, map_state,
     open_store, outputs_collide, record, report_config_error, report_export_error,
     report_recorded_provenance, store_failure, write_export, write_markdown,
 };
@@ -266,7 +266,13 @@ pub(crate) fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
             freshness: None,
             freshness_pair: None,
             text: (!args.json).then(|| {
-                render::render_human_with_region_usage(&dto, &analysis.memory.region_usage)
+                format!(
+                    "{}{}",
+                    render::render_human_with_region_usage(&dto, &analysis.memory.region_usage),
+                    firmwaresight_report::inlining::render_analysis(&inline::attribution(
+                        &analysis
+                    ))
+                )
             }),
             markdown: args
                 .markdown
@@ -639,6 +645,11 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         .collect();
         let mismatch = (!mismatches.is_empty()).then(|| mismatches.join("; "));
 
+        // ADR-0046 D11-1: a stored base keeps no DWARF, so its side is unavailable, never 0.
+        let base_inline = match &base {
+            Base::File(analysis, _) => inline::attribution(analysis),
+            Base::Stored(..) | Base::Absent { .. } => inline::stored(),
+        };
         let absent = match base {
             Base::File(analysis, _) => Ok(DiffSnapshotInput::from_snapshot(&analysis.snapshot)),
             Base::Stored(_, input) => Ok(*input),
@@ -714,8 +725,14 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                 continue;
             }
         };
+        let inline_diff = firmwaresight_core::domain::inlining::compare(
+            &base_inline,
+            &inline::attribution(&target),
+            &result,
+        );
         let dto = DiffResultDto::from_diff(&result)
-            .with_freshness(base_freshness.as_ref(), target_freshness.as_ref());
+            .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+            .with_inlining(&inline_diff);
         let (flash, ram) = images::diff_cells(&result);
         rows.push(ImageRow {
             name: entry.name.clone(),
@@ -735,18 +752,22 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             freshness_pair: None,
             text: (!args.json).then(|| {
                 format!(
-                    "{}{}",
+                    "{}{}{}",
                     diff_render::render_human(&result),
                     diff_render::render_freshness(
                         base_freshness.as_ref(),
                         target_freshness.as_ref()
-                    )
+                    ),
+                    firmwaresight_report::inlining::render_diff(&inline_diff)
                 )
             }),
-            markdown: args
-                .markdown
-                .is_some()
-                .then(|| markdown::comparison(&result)),
+            markdown: args.markdown.is_some().then(|| {
+                format!(
+                    "{}{}",
+                    markdown::comparison(&result),
+                    firmwaresight_report::inlining::markdown_diff(&inline_diff)
+                )
+            }),
             summary: args.summary_md.is_some().then(|| {
                 images::summary_details(&result, base_freshness.as_ref(), target_freshness.as_ref())
             }),

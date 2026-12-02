@@ -8,7 +8,8 @@
     "scripts/gen_m2_object_fixtures.py",
     "scripts/gen_d4_armlink_fixtures.py",
     "scripts/gen_lto_fixtures.py",
-    "scripts/gen_provenance_fixtures.py"
+    "scripts/gen_provenance_fixtures.py",
+    "scripts/gen_dwarf_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -106,6 +107,30 @@
       "path": "fixtures/elf/d4-armlink/target/source/drv/uart.c",
       "sha256": "5f5bca62c85bb10c76b9cc88316c9c51be3dfce819aafce4338336f6572e2f78",
       "fixture": "d4-armlink-target",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/dwarf/nolto/firmware.elf",
+      "sha256": "71b70423811b77878e379139cee61f368241a7b7ca2c70cce84bf704439df5d6",
+      "fixture": "dwarf-nolto",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/dwarf/nolto/fixture.toml",
+      "sha256": "59665ee14fb3e97f481767b89846aacc6baf47ddf2c25bdb89782e3e0b8bbf83",
+      "fixture": "dwarf-nolto",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/dwarf/partial/firmware.elf",
+      "sha256": "d6ffed1cef2bf6617fba065f627f1990f7939a8fbebbe8117d2e0a8ffd207b2b",
+      "fixture": "dwarf-partial",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/dwarf/partial/fixture.toml",
+      "sha256": "29203fc80ca3b7f7dd894c3b951b9a7ffd4c18b79ae1d6e1982517933f7c03df",
+      "fixture": "dwarf-partial",
       "purpose": "fixture-support"
     },
     {

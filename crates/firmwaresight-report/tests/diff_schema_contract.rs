@@ -928,3 +928,93 @@ fn freshness_is_optional_within_major_two_and_closed_when_present() {
         assert!(!validate(&invented).is_empty(), "{pointer} is closed");
     }
 }
+
+#[test]
+fn inlining_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0046 D11-1 added `inlining` inside major 2 (`04_TECH/26`: additive, with a contract test). Neither
+    // side with DWARF omits the key; one side without DWARF names its reason and its numbers are null.
+    use firmwaresight_core::domain::inlining::{
+        FunctionInlineChange, InlineDiff, OriginChange, SideSplit, SideState,
+    };
+
+    let result = rich_diff();
+    let neither = InlineDiff {
+        base: SideState::Unavailable {
+            reason: "no .debug_info".to_owned(),
+        },
+        target: SideState::Unavailable {
+            reason: "no .debug_info".to_owned(),
+        },
+        functions: Vec::new(),
+        omitted_functions: 0,
+    };
+    let plain = DiffResultDto::from_diff(&result).with_inlining(&neither);
+    let plain: Value = serde_json::from_str(&diff_render::render_json(&plain)).expect("JSON");
+    assert!(
+        plain.get("inlining").is_none(),
+        "no DWARF on either side, no key"
+    );
+    assert!(validate(&plain).is_empty());
+
+    let one_side = InlineDiff {
+        base: SideState::Unavailable {
+            reason: "the image carries no DWARF (.debug_info)".to_owned(),
+        },
+        target: SideState::Available,
+        functions: vec![FunctionInlineChange {
+            name: "mqtt_task".to_owned(),
+            size_delta: Some(-64),
+            base: None,
+            target: Some(SideSplit {
+                size: 128,
+                own: 80,
+                inlined: 48,
+            }),
+            origins: vec![OriginChange {
+                origin: "crc16".to_owned(),
+                base: None,
+                target: Some(48),
+            }],
+            omitted_origins: 0,
+        }],
+        omitted_functions: 2,
+    };
+    let dto = DiffResultDto::from_diff(&result).with_inlining(&one_side);
+    let doc: Value = serde_json::from_str(&diff_render::render_json(&dto)).expect("JSON");
+    assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+    assert_eq!(doc["inlining"]["source"], "dwarf");
+    assert_eq!(doc["inlining"]["base"]["state"], "unavailable");
+    assert!(doc["inlining"]["target"].get("reason").is_none());
+    assert!(
+        doc["inlining"]["functions"][0]["base"].is_null(),
+        "unknown, never 0"
+    );
+    assert!(doc["inlining"]["functions"][0]["origins"][0]["base"].is_null());
+    assert_eq!(doc["inlining"]["functions"][0]["target"]["inlined"], 48);
+    assert_eq!(
+        doc["inlining"]["functions"][0]["sizeDelta"], -64,
+        "a shrink is negative"
+    );
+
+    for (pointer, bad) in [
+        ("/inlining/source", serde_json::json!("guess")),
+        ("/inlining/base/state", serde_json::json!("partial")),
+        (
+            "/inlining/functions/0/target/inlined",
+            serde_json::json!(-1),
+        ),
+        (
+            "/inlining/functions/0/origins/0/target",
+            serde_json::json!("48"),
+        ),
+        ("/inlining/omittedFunctions", serde_json::json!(null)),
+        ("/inlining/functions/0/sizeDelta", serde_json::json!("-64")),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+    let mut extra = doc;
+    extra["inlining"]["functions"][0]["share"] = serde_json::json!(0.5);
+    assert!(!validate(&extra).is_empty(), "rows are closed");
+}

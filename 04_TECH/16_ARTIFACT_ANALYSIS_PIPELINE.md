@@ -86,6 +86,10 @@ Missing/malformed DWARF:
 - capability warning；
 - base ELF analysis remains available。
 
+Inline attribution (ADR-0046 D11-1): `dwarf::inline_evidence` reads the outermost inline sites of every concrete
+function into plain records on `pipeline::Analysis`, beside the snapshot and not inside it, under the bounds in
+ADR-0046. Core's `domain::inlining` splits function bytes and diff rows from those records.
+
 ## 6. MAP
 
 Toolchain adapter interface:

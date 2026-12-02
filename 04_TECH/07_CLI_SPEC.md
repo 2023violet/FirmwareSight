@@ -242,6 +242,16 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
   - `--images` with `--artifact`, `--map`, `--baseline`, `--baseline-map` or `--attach`. An attachment belongs to one image's release.
   - `--root`, `--baseline-root` or `--image` without `--images`.
 
+## Inline attribution (D11-1, `ADR-0046`)
+
+- **What it needs.** An ELF built with `-g`. `-g` adds only non-allocated sections, so the `.bin` that ships is unchanged. Without DWARF, a side is "not available" with its reason, never 0.
+- **`fwsight analyze`** prints an "Inlining (DWARF)" section after the report: how many function bytes are code inlined into other functions, the functions with no DWARF (not split), and the ten functions holding the most inlined code with their three largest inlined functions. stderr adds `diagnostics: inlining …`. `analyze --json` is unchanged.
+- **`fwsight diff`** prints an "Inlining (DWARF)" section when either side has DWARF: for each changed function that holds inlined code on either side, its size change split into its own code and inlined code, then the bytes of each inlined function on each side. A side that is not split shows `unknown`. stderr adds `diagnostics: inlining old … · new …`.
+  - `--json` adds an optional `inlining` object, additive within diff major 2: `source`, each side's `state` and `reason`, `functions[]` (`name`, `sizeDelta`, `base` / `target` as `{size, own, inlined}` or `null`, `origins[]` with `base` / `target` bytes or `null`, `omittedOrigins`) and `omittedFunctions`. With neither side carrying DWARF, the key is absent and the document is unchanged.
+  - `--markdown` adds the same table. `--summary-md`, `--html` and the visual exports are unchanged.
+- **`--images`.** Each image's text, Markdown and `diff:2` document carry the same section. A base read with `--base-from-store` is not split: the store keeps no DWARF facts.
+- At most 20 functions and 8 inlined functions per function are listed; the rest are counted.
+
 ## Exit codes
 
 - `0` success / gate pass

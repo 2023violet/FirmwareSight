@@ -111,8 +111,10 @@ impl<'a> Schema<'a> {
             });
         }
 
-        if let Some(min) = schema.get("minimum").and_then(Value::as_u64)
-            && let Some(number) = doc.as_u64()
+        // Compared as f64 so a negative number is checked too: `as_u64` is `None` for -1, which used to
+        // let any negative value pass `minimum: 0`.
+        if let Some(min) = schema.get("minimum").and_then(Value::as_f64)
+            && let Some(number) = doc.as_f64()
             && number < min
         {
             errors.push(Failure {

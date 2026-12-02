@@ -329,6 +329,7 @@ fn diff() -> DiffResultDto {
             message: "one row could not be paired & was left out".to_owned(),
         }],
         freshness: None,
+        inlining: None,
     }
 }
 

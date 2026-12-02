@@ -65,6 +65,9 @@ pub struct Analysis {
     pub provenance: firmwaresight_core::domain::provenance::EmbeddedProvenance,
     /// SHA-256 of the `.comment` section, the toolchain fingerprint (ADR-0044 D3).
     pub toolchain_sha256: Option<String>,
+    /// What the image's DWARF says about inlining (ADR-0046 D11-1), or why it says nothing. Outside the
+    /// snapshot, so it changes no snapshot id, and a stored build does not keep it.
+    pub inlining: firmwaresight_core::domain::inlining::InlineEvidence,
     /// Wall-clock stage timings for `P0_PERFORMANCE_REPORT.md`.
     ///
     /// They live here and never in the DTO: a benchmark number must not leak into the
@@ -103,6 +106,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
 
     let parse_start = std::time::Instant::now();
     let mut facts = elf::parse(&input.bytes, &input.sha256)?;
+    let inlining = crate::dwarf::inline_evidence(&input.bytes);
 
     let mut map_input = None;
     let mut map_evidence = None;
@@ -213,6 +217,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         memory,
         provenance: facts.provenance,
         toolchain_sha256: facts.toolchain_sha256,
+        inlining,
         parse_ms,
         normalize_ms: normalize_start.elapsed().as_millis(),
     })

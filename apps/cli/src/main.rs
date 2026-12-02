@@ -19,6 +19,7 @@
 //! (§33). Like `gate`, it writes no database.
 
 mod images;
+mod inline;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -645,9 +646,11 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 // stdout carries nothing but the JSON document.
                 print!("{}", render::render_json(&dto));
             } else {
+                let inlined = inline::attribution(&analysis);
                 print!(
-                    "{}",
-                    render::render_human_with_region_usage(&dto, &analysis.memory.region_usage)
+                    "{}{}",
+                    render::render_human_with_region_usage(&dto, &analysis.memory.region_usage),
+                    firmwaresight_report::inlining::render_analysis(&inlined)
                 );
                 if args.objects {
                     print!(
@@ -656,6 +659,7 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                     );
                 }
                 eprintln!("diagnostics: map {}", map_state(&analysis));
+                eprintln!("diagnostics: inlining {}", inline::state(&inlined));
                 eprintln!("diagnostics: provenance {}", provenance_line(&analysis));
                 eprintln!(
                     "diagnostics: hash {} ms, read {} ms, parse {} ms, normalize {} ms, operation {operation_id}",
@@ -775,8 +779,12 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     }
     let [base_freshness, target_freshness] = assessed;
 
+    let (base_inline, target_inline) = (inline::attribution(&base), inline::attribution(&target));
+    let inline_diff =
+        firmwaresight_core::domain::inlining::compare(&base_inline, &target_inline, &result);
     let dto = DiffResultDto::from_diff(&result)
-        .with_freshness(base_freshness.as_ref(), target_freshness.as_ref());
+        .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+        .with_inlining(&inline_diff);
 
     if args.svg.is_some() || args.png.is_some() || args.report_html.is_some() {
         let report = VisualReport::compare(&dto, &result);
@@ -797,7 +805,11 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     if let Some(path) = &args.markdown
         && let Some(code) = write_markdown(
             path,
-            &markdown::comparison(&result),
+            &format!(
+                "{}{}",
+                markdown::comparison(&result),
+                firmwaresight_report::inlining::markdown_diff(&inline_diff)
+            ),
             args.json,
             operation_id,
         )
@@ -835,11 +847,17 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     } else {
         print!("{}", diff_render::render_human(&result));
         print!(
-            "{}",
-            diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+            "{}{}",
+            diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref()),
+            firmwaresight_report::inlining::render_diff(&inline_diff)
         );
         eprintln!("diagnostics: old map {}", map_state(&base));
         eprintln!("diagnostics: new map {}", map_state(&target));
+        eprintln!(
+            "diagnostics: inlining old {} · new {}",
+            inline::state(&base_inline),
+            inline::state(&target_inline)
+        );
         if args.html.is_some() {
             eprintln!("diagnostics: html written to the requested file");
         }

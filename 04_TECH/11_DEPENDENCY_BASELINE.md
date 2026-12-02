@@ -46,6 +46,7 @@ Use ELF-specific low-level APIs only where needed.
 ### `gimli`
 Only for DWARF-derived evidence.
 DWARF absence must degrade capability, not fail an ELF import.
+In `firmwaresight-artifact` only, behind its `dwarf` feature, read-only (`default-features = false`, `read`); Core never sees a `gimli` type (ADR-0046 P1, D11-1).
 
 ### MAP parser
 Project-owned adapters.

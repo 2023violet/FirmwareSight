@@ -300,6 +300,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── cli/
 │   │   ├── src/
 │   │   │   ├── images.rs
+│   │   │   ├── inline.rs
 │   │   │   └── main.rs
 │   │   ├── tests/
 │   │   │   ├── ci_cli.rs
@@ -308,6 +309,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── gate_cli.rs
 │   │   │   ├── golden.rs
 │   │   │   ├── images_cli.rs
+│   │   │   ├── inlining_cli.rs
 │   │   │   ├── lto_cli.rs
 │   │   │   ├── markdown_cli.rs
 │   │   │   ├── objects_cli.rs
@@ -697,6 +699,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── crates/
 │   ├── firmwaresight-artifact/
 │   │   ├── src/
+│   │   │   ├── dwarf.rs
 │   │   │   ├── elf.rs
 │   │   │   ├── error.rs
 │   │   │   ├── intake.rs
@@ -708,6 +711,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   ├── tests/
 │   │   │   ├── composition_conservation.rs
 │   │   │   ├── d4_armlink_fixtures.rs
+│   │   │   ├── dwarf_fixtures.rs
 │   │   │   ├── m2_object_fixtures.rs
 │   │   │   ├── map_companion_identity.rs
 │   │   │   ├── p0_acceptance.rs
@@ -726,6 +730,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   │   │   └── tests.rs
 │   │   │   │   │   ├── symbol_match.rs
 │   │   │   │   │   └── tests.rs
+│   │   │   │   ├── inlining/
+│   │   │   │   │   └── tests.rs
 │   │   │   │   ├── provenance/
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── artifact.rs
@@ -737,6 +743,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── evidence.rs
 │   │   │   │   ├── gate.rs
 │   │   │   │   ├── identity.rs
+│   │   │   │   ├── inlining.rs
 │   │   │   │   ├── lto.rs
 │   │   │   │   ├── memory.rs
 │   │   │   │   ├── mod.rs
@@ -782,6 +789,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── gate.rs
 │   │   │   ├── gate_render.rs
 │   │   │   ├── images.rs
+│   │   │   ├── inlining.rs
 │   │   │   ├── junit.rs
 │   │   │   ├── lib.rs
 │   │   │   ├── markdown.rs
@@ -868,6 +876,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D10B-FRESHNESS/
 │   │   └── README.md
 │   ├── D10C-MULTI-IMAGE/
+│   │   └── README.md
+│   ├── D11-1-INLINE/
 │   │   └── README.md
 │   ├── D11-SPIKE/
 │   │   └── README.md
@@ -984,6 +994,13 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │       ├── firmware.map
 │   │   │       ├── fixture.toml
 │   │   │       └── objects.sct
+│   │   ├── dwarf/
+│   │   │   ├── nolto/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   └── fixture.toml
+│   │   │   └── partial/
+│   │   │       ├── firmware.elf
+│   │   │       └── fixture.toml
 │   │   ├── interop-clang/
 │   │   │   ├── aarch64-none-elf.o
 │   │   │   ├── aarch64_be-none-elf.o
@@ -1313,6 +1330,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── crosscheck_iar_samples.py
 │   ├── gen_d4_armlink_fixtures.py
 │   ├── gen_desktop_icons.py
+│   ├── gen_dwarf_fixtures.py
 │   ├── gen_interop_fixtures.py
 │   ├── gen_lto_fixtures.py
 │   ├── gen_m2_object_fixtures.py

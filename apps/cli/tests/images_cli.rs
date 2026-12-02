@@ -940,3 +940,54 @@ fn gate_usage_errors_exit_two_before_any_work() {
         assert!(stdout(&output).is_empty() || stdout(&output).contains("ERR-CONFIG-7004"));
     }
 }
+
+#[test]
+fn a_stored_base_has_no_dwarf_facts_and_a_file_base_does() {
+    // ADR-0046 D11-1: the store keeps the snapshot, not the image's DWARF, so a stored base is not split.
+    let tree = Tree::new(TWO);
+    tree.place("base", "build/a/firmware.elf", "dwarf/nolto/firmware.elf");
+    tree.place("base", "build/b/firmware.elf", "dwarf/partial/firmware.elf");
+    tree.place(
+        "target",
+        "build/a/firmware.elf",
+        "dwarf/partial/firmware.elf",
+    );
+    tree.place(
+        "target",
+        "build/b/firmware.elf",
+        "dwarf/partial/firmware.elf",
+    );
+    let store = tree.path("store.sqlite");
+    record_set(&tree, "base", &store, A);
+
+    let stored = diff_from_store(&tree, &store, &["--json"]);
+    assert_eq!(stored.status.code(), Some(0), "{}", stderr(&stored));
+    let doc = json(&stored);
+    let failures = schemas::validate_images(&doc);
+    assert!(failures.is_empty(), "{failures:?}");
+    let inlining = &doc["images"][0]["document"]["inlining"];
+    assert_eq!(inlining["base"]["state"], "unavailable");
+    assert_eq!(
+        inlining["base"]["reason"],
+        "a stored build keeps no DWARF facts"
+    );
+    assert_eq!(inlining["target"]["state"], "available");
+
+    let from_files = run(&[
+        "diff",
+        "--images",
+        "--project",
+        &tree.project(),
+        "--root",
+        &tree.path("target"),
+        "--base-root",
+        &tree.path("base"),
+        "--json",
+    ]);
+    assert_eq!(from_files.status.code(), Some(0), "{}", stderr(&from_files));
+    let doc = json(&from_files);
+    assert_eq!(
+        doc["images"][0]["document"]["inlining"]["base"]["state"],
+        "available"
+    );
+}

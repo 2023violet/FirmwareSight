@@ -5,24 +5,24 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "ACTIVE_TASK"
 owner: "Engineering"
-last_updated: "2026-12-01"
+last_updated: "2026-12-02"
 ---
 
 # Active Task
 
 ```text
-D10C3_STORE_BASE
+D11_1_INLINE_ATTRIBUTION
 ```
 
-- **Authorized by:** the Owner in chat on 2026-12-02 ("都批准"; `.ai/DECISIONS.md` G10), together with ADR-0046.
-- **Branch:** `feature/d10c3-store-base` from `main` `c132b13`.
+- **Authorized by:** the Owner in chat on 2026-12-02 ("开始 D11-1"; `.ai/DECISIONS.md` G11).
+- **Branch:** `feature/d11-1-inline-attribution` from `main` `3b37a17`.
 - **What it does:**
-  - `fwsight diff --images --base-from-store --base-commit SHA [--store FILE]`: each image's base is its stored build of that commit, matched by the entry's name and file name, read from the store alone;
-  - several stored builds with different bytes, or only unnamed ones, leave the image uncompared, with the INCONSISTENT or configuration-indistinguishable verdict in its row;
-  - a found base is assessed by Core like any other side, so a STALE one exits 7 under `--require-fresh-baseline`;
-  - `Database::images_of_commit`, which `provenance_peers` now reads through;
-  - ADR-0046 moves to BASELINE.
-- **Next:** the Owner decides on the push. Each D11 slice (inline attribution, struct/union layout, frame sizes) needs its own approval.
-- **Last task:** `D11_DWARF_SPIKE`, on `main` at `c132b13` (CI run `46832222702`, 11/11).
+  - `firmwaresight-artifact` reads DWARF inline records with `gimli` 0.34.0 behind the `dwarf` feature (`dwarf::inline_evidence`), under explicit bounds; the CLI enables the feature;
+  - Core's `domain::inlining` splits each function into its own code and code inlined from each function, and a diff's changed functions the same way; no DWARF is unavailable with its reason, never 0;
+  - `diff:2` gains an optional `inlining` object; `analyze` and `diff` print an "Inlining (DWARF)" section, and `--markdown` carries it;
+  - fixtures `fixtures/elf/dwarf/{nolto,partial}` (`scripts/gen_dwarf_fixtures.py`).
+- **Found on the way, not in this slice:** a `-g` build carries symbols in non-allocated debug sections (unnamed locals, LTO's `<file>.c.<hash>` weak anchors). They enter the symbol comparison as `Added`/`Unknown` and ambiguous rows: 1,556 ambiguous rows between the reporting project's builds with and without `-g`, and 48 between the two `-g` fixtures ([evidence/D11-1-INLINE](../evidence/D11-1-INLINE/README.md)). Excluding them would be an ADR-0043 amendment.
+- **Next:** the Owner decides on the push. D11-2 (struct and union layout) and D11-3 (frame sizes) each need their own approval.
+- **Last task:** `D10C3_STORE_BASE`, on `main` at `3b37a17` (CI run `46841151615`, 11/11).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).

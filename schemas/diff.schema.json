@@ -75,6 +75,9 @@
     "freshness": {
       "$ref": "#/$defs/freshnessPair"
     },
+    "inlining": {
+      "$ref": "#/$defs/inlining"
+    },
     "extensions": {
       "type": "object",
       "additionalProperties": true,
@@ -1300,6 +1303,165 @@
             "type": "string",
             "minLength": 1
           }
+        }
+      }
+    },
+    "inlining": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "base",
+        "target",
+        "functions",
+        "omittedFunctions"
+      ],
+      "description": "Each changed function's size change split into its own code and the code inlined into it, from DWARF (ADR-0046 D11-1). Optional within major 2: present only when at least one side has DWARF. A side without DWARF is named with its reason and its numbers are null, never 0.",
+      "properties": {
+        "source": {
+          "enum": [
+            "dwarf"
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "target": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inlineFunction"
+          }
+        },
+        "omittedFunctions": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "inlineSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "inlineSplit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size",
+        "own",
+        "inlined"
+      ],
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "own": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inlined": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "inlineFunction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sizeDelta",
+        "base",
+        "target",
+        "origins",
+        "omittedOrigins"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sizeDelta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The comparison's size change for this function, as in its symbol row; known even where a side is not split."
+        },
+        "base": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/inlineSplit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/inlineSplit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inlineOrigin"
+          }
+        },
+        "omittedOrigins": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "inlineOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "base",
+        "target"
+      ],
+      "properties": {
+        "origin": {
+          "type": "string"
+        },
+        "base": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "target": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       }
     }

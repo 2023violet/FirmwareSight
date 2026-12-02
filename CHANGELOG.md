@@ -12,6 +12,13 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **What inlining did to a function (ADR-0046, D11-1).** For an ELF built with `-g`, FirmwareSight now splits a function's bytes into its own code and the code inlined into it, from the DWARF inline records. `-g` leaves the shipped `.bin` unchanged.
+  - `fwsight diff` splits each changed function's size change the same way. On the first user's real builds, `foc_board_calibration_poll` grew by 5,416 B with LTO, and 11,652 of its 12,772 B are inlined callees (`cal_electrical` 6,460 B, …).
+  - `fwsight analyze` lists the functions holding the most inlined code.
+  - A side without DWARF says so with its reason, and its numbers are unknown, never 0. A function no DWARF covers is "not split", not "all its own code". A base read from the store is not split: the store keeps no DWARF facts.
+  - The diff JSON gains an optional `inlining` object within major 2, present only when a side has DWARF. `--markdown` carries the same table. The analysis JSON and the desktop are unchanged in this release.
+  - DWARF is read with `gimli` (MIT OR Apache-2.0) in the artifact crate, behind the `dwarf` feature, under explicit bounds. It never fails an analysis.
+
 - **Several images per commit (ADR-0045, D10c-1).** Declare each image once in `firmwaresight.toml` as an `[[images]]` entry (name, ELF, optional MAP), with paths relative to a build tree.
   - `fwsight analyze --images` analyzes the whole set and prints one table. `--image NAME` selects entries, and `--root DIR` reads another tree.
   - `fwsight diff --images --base-root OLD` compares every image with the same path in the older tree. Each image gets a status: ok, missing, unreadable, new (`noBaseline`), `unchanged`, or `configMismatch` when an image says it is another configuration. A missing image exits **3** and is never dropped.
