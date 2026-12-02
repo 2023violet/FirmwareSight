@@ -21,6 +21,7 @@ const DWARF_PARTIAL: &str = "fixtures/elf/dwarf/partial/firmware.elf";
 /// The same sources built without `-g`.
 const PLAIN_NOLTO: &str = "fixtures/elf/lto/nolto/firmware.elf";
 const PLAIN_FULL: &str = "fixtures/elf/lto/full/firmware.elf";
+const PLAIN_PARTIAL: &str = "fixtures/elf/lto/partial/firmware.elf";
 
 fn run(args: &[&str]) -> Output {
     let output = Command::new(env!("CARGO_BIN_EXE_fwsight"))
@@ -178,4 +179,57 @@ fn the_markdown_carries_the_same_split() {
     assert!(markdown.contains("## Inlining (DWARF)"));
     assert!(markdown.contains("| `telemetry_flush` |"));
     assert!(markdown.contains("`control_idle` 0 B →"));
+}
+
+/// ADR-0043 A2: the `-g` partial-LTO build holds 48 symbols in `.debug_info` (46 unnamed labels and the two
+/// `<file>.c.<hash>` anchors). They leave the symbol comparison, so the `-g` pair reads exactly as the same pair
+/// built without `-g`, and the document counts them per side.
+#[test]
+fn symbols_in_debug_sections_leave_the_comparison_so_g_reads_as_without_it() {
+    let with_g = json(&run(&["diff", DWARF_NOLTO, DWARF_PARTIAL, "--json"]));
+    let without_g = json(&run(&["diff", PLAIN_NOLTO, PLAIN_PARTIAL, "--json"]));
+    validate(&with_g);
+    validate(&without_g);
+
+    let symbol_counts = |document: &Value| {
+        [
+            "symbolsAdded",
+            "symbolsRemoved",
+            "symbolsChanged",
+            "symbolsAmbiguous",
+        ]
+        .map(|key| document["counts"][key].as_u64().expect("count"))
+    };
+    assert_eq!(symbol_counts(&with_g), [1, 2, 8, 2]);
+    assert_eq!(symbol_counts(&with_g), symbol_counts(&without_g));
+    assert_eq!(
+        with_g["unchanged"]["symbols"],
+        without_g["unchanged"]["symbols"]
+    );
+
+    let excluded = &with_g["symbolComparison"]["excluded"];
+    assert_eq!(excluded["base"]["debug"], 0, "-g without LTO leaves none");
+    assert_eq!(excluded["target"]["debug"], 48);
+    for side in ["base", "target"] {
+        assert_eq!(
+            without_g["symbolComparison"]["excluded"][side]["debug"], 0,
+            "written as 0, never omitted"
+        );
+    }
+    assert!(
+        with_g["symbolChanges"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .all(|row| row["kind"] != "Unknown"),
+        "no debug-section row is left"
+    );
+
+    let report = text(&run(&["diff", DWARF_NOLTO, DWARF_PARTIAL]).stdout);
+    assert!(
+        report.contains("SECTION, 48 in debug sections (both sides)"),
+        "{report}"
+    );
+    let plain = text(&run(&["diff", PLAIN_NOLTO, PLAIN_PARTIAL]).stdout);
+    assert!(!plain.contains("debug sections"), "{plain}");
 }

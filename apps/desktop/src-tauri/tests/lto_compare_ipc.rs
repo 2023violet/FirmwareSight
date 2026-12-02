@@ -151,3 +151,49 @@ fn a_stored_lto_pair_reaches_the_page_with_pairing_evidence_and_the_partition_gr
         "no partition file name reaches the page"
     );
 }
+
+/// ADR-0043 A2 from storage: the `-g` builds in `fixtures/elf/dwarf`, stored and compared from the store, leave
+/// the 48 symbols the partial-LTO build holds in `.debug_info` out of the comparison. The store keeps the rows;
+/// the rule reads each stored section's role.
+#[test]
+fn a_stored_g_pair_leaves_its_debug_section_symbols_out() {
+    let db = TempDb::new("debug");
+    let session =
+        Session::open(FixtureCatalog::from_environment(), &db.0).expect("a session opens");
+    let mut ids = Vec::new();
+    for variant in ["nolto", "partial"] {
+        let elf = repo_root()
+            .join("fixtures/elf/dwarf")
+            .join(variant)
+            .join("firmware.elf");
+        let selection = session
+            .stage_artifact(elf, "op-stage")
+            .expect("the fixture stages");
+        let summary = session
+            .analyze_selection(&selection.selection_id, "op-analyze")
+            .expect("the fixture analyzes and stores");
+        ids.push(summary.identity.snapshot_id.clone());
+    }
+    let summary = session
+        .compare_snapshots(
+            &CompareRequestDto {
+                base_snapshot_id: ids[0].clone(),
+                target_snapshot_id: ids[1].clone(),
+            },
+            "op-compare",
+        )
+        .expect("the stored pair compares");
+
+    let symbols = &summary.counts.symbols;
+    assert_eq!(
+        (
+            symbols.added,
+            symbols.removed,
+            symbols.changed,
+            symbols.ambiguous
+        ),
+        (1, 2, 8, 2)
+    );
+    assert_eq!(summary.symbol_comparison.excluded_base.debug, 0);
+    assert_eq!(summary.symbol_comparison.excluded_target.debug, 48);
+}

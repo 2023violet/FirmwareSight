@@ -3,4 +3,8 @@
 /**
  * Bookkeeping symbols of one side, left out of the comparison.
  */
-export type BookkeepingCountsDto = { mapping: number, file: number, section: number, };
+export type BookkeepingCountsDto = { mapping: number, file: number, section: number, 
+/**
+ * Symbols defined in a debug section (ADR-0043 A2).
+ */
+debug: number, };

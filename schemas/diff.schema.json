@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:firmwaresight:schema:diff:2",
   "title": "FirmwareSight Portable Build Diff v2",
-  "description": "The JSON document `fwsight diff --json` writes and `fwsight diff --html` is derived from. Produced by the Core diff engine and projected by the report layer; no consumer recomputes a delta. Keys are camelCase, matching the CLI/DTO convention of the document itself (`04_TECH/26_PORTABLE_SCHEMA_POLICY.md` fixes semantics and strictness, not key case). Absence is always `null`, never `0`: a row present on one side only has the other side as `null` with a reason. No field carries a wall-clock timestamp or a host path. Major 2 (ADR-0043): bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries) are counted in `symbolComparison` and left out of the symbol comparison; symbols pair in three rounds (exact, binding change, LTO rename); `lto` carries each side's LTO evidence; each side's memory carries region spans.",
+  "description": "The JSON document `fwsight diff --json` writes and `fwsight diff --html` is derived from. Produced by the Core diff engine and projected by the report layer; no consumer recomputes a delta. Keys are camelCase, matching the CLI/DTO convention of the document itself (`04_TECH/26_PORTABLE_SCHEMA_POLICY.md` fixes semantics and strictness, not key case). Absence is always `null`, never `0`: a row present on one side only has the other side as `null` with a reason. No field carries a wall-clock timestamp or a host path. Major 2 (ADR-0043): bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries, and since A2 symbols defined in a debug section) are counted in `symbolComparison` and left out of the symbol comparison; symbols pair in three rounds (exact, binding change, LTO rename); `lto` carries each side's LTO evidence; each side's memory carries region spans.",
   "type": "object",
   "required": [
     "schema",
@@ -1068,6 +1068,11 @@
         "section": {
           "type": "integer",
           "minimum": 0
+        },
+        "debug": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ADR-0043 A2: symbols defined in one of the side's debug sections (`.debug_*`) that the other counters did not already count. Optional within major 2: documents written before A2 omit the key; from A2 on it is always written, 0 included."
         }
       }
     },

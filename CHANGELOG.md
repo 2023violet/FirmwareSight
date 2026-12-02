@@ -12,6 +12,12 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **A `-g` build no longer floods the symbol comparison (ADR-0043 A2, D10a-4).** With `-g` and LTO, GCC defines symbols in `.debug_info`: unnamed labels and one weak `<file>.c.<hash>` anchor per unit. They were compared as added `Unknown` symbols, most of them ambiguous. Between the first user's builds with and without `-g` (identical `.bin`), the diff listed 1,597 added `Unknown` rows. On the repository's `-g` fixtures, all 48 such rows leave.
+  - They now leave the symbol comparison, like ARM mapping, FILE and SECTION symbols, and are counted per side as `symbolComparison.excluded.{base,target}.debug`. The key is optional within diff major 2 and always written from now on.
+  - The rule reads only the section's debug role. A section GNU ld wrote without `SHF_ALLOC` because it is empty (`.spim`, `.export_exit`) keeps its symbols: `_spim_start` and its like are real addresses.
+  - The snapshot and the store keep every symbol, so builds stored earlier compare under the same rule.
+  - The "not compared" line in text, Markdown, HTML and the desktop names the debug-section group when a side has one.
+
 - **What inlining did to a function (ADR-0046, D11-1).** For an ELF built with `-g`, FirmwareSight now splits a function's bytes into its own code and the code inlined into it, from the DWARF inline records. `-g` leaves the shipped `.bin` unchanged.
   - `fwsight diff` splits each changed function's size change the same way. On the first user's real builds, `foc_board_calibration_poll` grew by 5,416 B with LTO, and 11,652 of its 12,772 B are inlined callees (`cal_electrical` 6,460 B, …).
   - `fwsight analyze` lists the functions holding the most inlined code.

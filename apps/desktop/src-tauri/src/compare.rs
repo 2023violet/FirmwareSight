@@ -943,6 +943,7 @@ fn bookkeeping(
         mapping: counts.mapping,
         file: counts.file,
         section: counts.section,
+        debug: counts.debug,
     }
 }
 

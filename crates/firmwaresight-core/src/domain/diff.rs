@@ -989,18 +989,21 @@ pub enum BindingChange {
     Globalized,
 }
 
-/// Bookkeeping symbols one side holds and the comparison leaves out (ADR-0043 D1).
+/// Bookkeeping symbols one side holds and the comparison leaves out (ADR-0043 D1, A2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BookkeepingCounts {
     pub mapping: usize,
     pub file: usize,
     pub section: usize,
+    /// Symbols defined in one of the side's debug sections that D1 did not already count (A2): a `-g` LTO
+    /// build's unnamed labels and `<file>.c.<hash>` anchors in `.debug_info`.
+    pub debug: usize,
 }
 
 impl BookkeepingCounts {
     #[must_use]
     pub const fn total(&self) -> usize {
-        self.mapping + self.file + self.section
+        self.mapping + self.file + self.section + self.debug
     }
 }
 
@@ -1149,8 +1152,12 @@ pub fn compare(
     }
 
     let (section_changes, sections_unchanged) = diff_sections(base, target);
-    let (symbol_changes, symbols_unchanged, symbol_comparison) =
-        symbol_match::diff_symbols(&base.symbols, &target.symbols);
+    let (symbol_changes, symbols_unchanged, symbol_comparison) = symbol_match::diff_symbols_in(
+        &base.symbols,
+        &base.sections,
+        &target.symbols,
+        &target.sections,
+    );
     let counts = count_changes(&section_changes, &symbol_changes);
     let lto_base = lto_of(base);
     let lto_target = lto_of(target);

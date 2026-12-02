@@ -516,13 +516,19 @@ fn render_counts(dto: &DiffResultDto, out: &mut String) {
         dto.unchanged.sections, dto.unchanged.symbols
     ));
     out.push_str("</p>");
-    // ADR-0043 D1, D2: what the symbol comparison left out, and how its pairs were made.
+    // ADR-0043 D1, D2, A2: what the symbol comparison left out, and how its pairs were made.
     let comparison = &dto.symbol_comparison;
-    let excluded = |side: &crate::diff::BookkeepingDto| side.mapping + side.file + side.section;
+    let excluded =
+        |side: &crate::diff::BookkeepingDto| side.mapping + side.file + side.section + side.debug;
     let bookkeeping = excluded(&comparison.excluded.base) + excluded(&comparison.excluded.target);
     if bookkeeping > 0 {
+        let groups = if comparison.excluded.base.debug + comparison.excluded.target.debug > 0 {
+            "ARM mapping, FILE, SECTION, in debug sections"
+        } else {
+            "ARM mapping, FILE, SECTION"
+        };
         out.push_str(&format!(
-            "<p class=\"meta\">Not compared: {bookkeeping} bookkeeping symbol(s) (ARM mapping, FILE, SECTION).</p>"
+            "<p class=\"meta\">Not compared: {bookkeeping} bookkeeping symbol(s) ({groups}).</p>"
         ));
     }
     let binding = comparison.binding_change.localized + comparison.binding_change.globalized;
@@ -1125,7 +1131,8 @@ fn push_lto(out: &mut String, result: &DiffResult) {
     ));
 }
 
-/// ADR-0043 D1, D2: what the symbol comparison left out and how its pairs were made.
+/// ADR-0043 D1, D2, A2: what the symbol comparison left out and how its pairs were made. The debug-section
+/// group is named only when it holds a symbol, so a build without `-g` reads as before.
 fn push_symbol_comparison(out: &mut String, result: &DiffResult) {
     let comparison = &result.symbol_comparison;
     let excluded = comparison.excluded_base.total() + comparison.excluded_target.total();
@@ -1133,8 +1140,12 @@ fn push_symbol_comparison(out: &mut String, result: &DiffResult) {
         let both = |pick: fn(&BookkeepingCounts) -> usize| {
             pick(&comparison.excluded_base) + pick(&comparison.excluded_target)
         };
+        let debug = match both(|c| c.debug) {
+            0 => String::new(),
+            count => format!(", {count} in debug sections"),
+        };
         out.push_str(&format!(
-            "  Not compared: {excluded} bookkeeping symbol(s), {} ARM mapping, {} FILE, {} SECTION (both sides)\n",
+            "  Not compared: {excluded} bookkeeping symbol(s), {} ARM mapping, {} FILE, {} SECTION{debug} (both sides)\n",
             both(|c| c.mapping),
             both(|c| c.file),
             both(|c| c.section)

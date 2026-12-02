@@ -879,6 +879,9 @@ pub struct BookkeepingCountsDto {
     pub file: usize,
     #[ts(type = "number")]
     pub section: usize,
+    /// Symbols defined in a debug section (ADR-0043 A2).
+    #[ts(type = "number")]
+    pub debug: usize,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]

@@ -1,6 +1,7 @@
 //! Pairing the symbols of two builds (ADR-0043 D1, D2).
 //!
-//! Bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries) are counted and left out. Each side's
+//! Bookkeeping symbols (ARM mapping symbols, FILE and SECTION entries, and since A2 every symbol defined in
+//! one of that side's debug sections) are counted and left out. Each side's
 //! fragments (`f.part.0`, `f.cold`) are folded into their parent when the parent is on that side. What remains
 //! is paired in three rounds, each seeing only what the rounds before it left:
 //!
@@ -11,14 +12,15 @@
 //! A key that repeats is never paired by guesswork: its rows stay unpaired and ambiguous. A clone
 //! (`.isra.N`, `.constprop.N`) is never paired with the function it was cloned from.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::identity::Fact;
+use crate::domain::section::SectionRole;
 use crate::domain::symbol::{SuffixClass, is_mapping_symbol_name, read_suffixes};
 
 use super::{
-    BindingChange, BookkeepingCounts, ByteChange, ChangeKind, Comparability, DiffSymbol,
-    ParentAbsent, SymbolChange, SymbolComparison, SymbolPairing, compare_values,
+    BindingChange, BookkeepingCounts, ByteChange, ChangeKind, Comparability, DiffSection,
+    DiffSymbol, ParentAbsent, SymbolChange, SymbolComparison, SymbolPairing, compare_values,
 };
 
 /// One comparable symbol of one side, with any fragments folded into it.
@@ -47,7 +49,30 @@ struct Side {
     raw_total: usize,
 }
 
-fn bookkeeping(symbol: &DiffSymbol) -> Option<fn(&mut BookkeepingCounts)> {
+/// The header indices of one side's debug sections (ADR-0043 A2). The role is the one the ELF reader stored, so a
+/// build stored before A2 is read the same way. A section that is only not allocated is not one of them: GNU ld
+/// writes an empty output section such as `.spim` without `SHF_ALLOC`, and its boundary symbols are real.
+fn debug_sections(sections: &[DiffSection]) -> BTreeSet<i64> {
+    sections
+        .iter()
+        .filter(|section| SectionRole::from_name(&section.role) == Some(SectionRole::Debug))
+        .map(|section| section.index)
+        .collect()
+}
+
+/// The section header index a symbol is defined relative to, from its stored reference (`Index(n)`). `Undefined`,
+/// `Absolute` and `Unknown` name no section.
+fn section_index(section_ref: &str) -> Option<i64> {
+    section_ref
+        .strip_prefix("Index(")?
+        .strip_suffix(')')?
+        .parse()
+        .ok()
+}
+
+/// Which bookkeeping counter a symbol belongs to, if any. D1's three kinds are decided first, so the
+/// `.debug_info` SECTION symbol stays a `section`; only then does a debug section claim it (A2).
+fn bookkeeping(symbol: &DiffSymbol, debug: &BTreeSet<i64>) -> Option<fn(&mut BookkeepingCounts)> {
     match symbol.kind.as_str() {
         "File" => Some(|counts| counts.file += 1),
         "Section" => Some(|counts| counts.section += 1),
@@ -58,16 +83,20 @@ fn bookkeeping(symbol: &DiffSymbol) -> Option<fn(&mut BookkeepingCounts)> {
         {
             Some(|counts| counts.mapping += 1)
         }
+        _ if section_index(&symbol.section_ref).is_some_and(|index| debug.contains(&index)) => {
+            Some(|counts| counts.debug += 1)
+        }
         _ => None,
     }
 }
 
-fn split(rows: &[DiffSymbol]) -> Side {
+fn split(rows: &[DiffSymbol], sections: &[DiffSection]) -> Side {
+    let debug = debug_sections(sections);
     let mut excluded = BookkeepingCounts::default();
     let mut named = Vec::new();
     let mut nameless = Vec::new();
     for row in rows {
-        if let Some(count) = bookkeeping(row) {
+        if let Some(count) = bookkeeping(row, &debug) {
             count(&mut excluded);
             continue;
         }
@@ -170,14 +199,26 @@ fn rename_key(entry: &Entry) -> (String, String) {
     )
 }
 
-/// Compare the symbols of two builds. Returns the changed rows, how many pairs were identical, and the
-/// accounting of what was compared.
+/// [`diff_symbols_in`] for two sides with no sections, so no symbol sits in a debug section.
+#[cfg(test)]
 pub(super) fn diff_symbols(
     base: &[DiffSymbol],
     target: &[DiffSymbol],
 ) -> (Vec<SymbolChange>, usize, SymbolComparison) {
-    let base = split(base);
-    let target = split(target);
+    diff_symbols_in(base, &[], target, &[])
+}
+
+/// Compare the symbols of two builds. Each side's sections say which of its symbols sit in a debug section
+/// (ADR-0043 A2). Returns the changed rows, how many pairs were identical, and the accounting of what was
+/// compared.
+pub(super) fn diff_symbols_in(
+    base: &[DiffSymbol],
+    base_sections: &[DiffSection],
+    target: &[DiffSymbol],
+    target_sections: &[DiffSection],
+) -> (Vec<SymbolChange>, usize, SymbolComparison) {
+    let base = split(base, base_sections);
+    let target = split(target, target_sections);
     let mut comparison = SymbolComparison {
         raw_total_base: base.raw_total,
         raw_total_target: target.raw_total,

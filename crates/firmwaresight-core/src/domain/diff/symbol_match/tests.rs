@@ -52,7 +52,8 @@ fn bookkeeping_symbols_are_counted_and_left_out() {
         BookkeepingCounts {
             mapping: 3,
             file: 1,
-            section: 1
+            section: 1,
+            debug: 0,
         }
     );
     assert_eq!(comparison.excluded_target.mapping, 1);
@@ -348,4 +349,149 @@ fn a_clone_is_never_part_of_a_fragment_group() {
         rows.iter()
             .any(|row| row.pairing == Some(SymbolPairing::Clone))
     );
+}
+
+// ADR-0043 A2: symbols defined in a debug section. The shapes are those of `fixtures/elf/dwarf/partial`
+// (unnamed `NOTYPE LOCAL` labels and a weak `<file>.c.<hash>` anchor in `.debug_info`) and of the reporting
+// project's linker script (`_export_init_start` in an empty output section GNU ld writes without `SHF_ALLOC`).
+
+fn section(index: i64, name: &str, role: &str, alloc: bool) -> DiffSection {
+    DiffSection {
+        index,
+        name: Fact::known(name.to_owned()),
+        role: role.to_owned(),
+        alloc,
+        write: false,
+        execute: false,
+        virtual_address: Fact::known(0),
+        load_address: Fact::unknown("not present in the section header table"),
+        file_offset: None,
+        file_size: 0,
+        memory_size: Fact::unknown("the section declares no size and carries no payload"),
+        region: Fact::unknown("no memory-region evidence was supplied"),
+    }
+}
+
+fn in_section(mut symbol: DiffSymbol, index: i64) -> DiffSymbol {
+    symbol.section_ref = format!("Index({index})");
+    symbol
+}
+
+fn unnamed_label(ordinal: i64, section: i64) -> DiffSymbol {
+    in_section(
+        DiffSymbol {
+            name: Fact::unknown("the symbol entry has an empty name"),
+            size: Fact::unknown("the symbol entry records size 0"),
+            ..sym(ordinal, "", "Unknown", "Local", 0)
+        },
+        section,
+    )
+}
+
+fn sections_with_debug_info() -> Vec<DiffSection> {
+    vec![
+        section(1, ".text", "Code", true),
+        section(5, ".debug_info", "Debug", false),
+    ]
+}
+
+#[test]
+fn symbols_in_a_debug_section_are_counted_and_left_out() {
+    let base = vec![func(0, "main", "Global", 8)];
+    let target = vec![
+        func(0, "main", "Global", 8),
+        unnamed_label(1, 5),
+        unnamed_label(2, 5),
+        unnamed_label(3, 5),
+        in_section(sym(4, "control.c.454275d6", "Unknown", "Weak", 0), 5),
+    ];
+    let (rows, unchanged, comparison) = diff_symbols_in(
+        &base,
+        &[section(1, ".text", "Code", true)],
+        &target,
+        &sections_with_debug_info(),
+    );
+    assert!(rows.is_empty(), "{rows:?}");
+    assert_eq!(unchanged, 1);
+    assert_eq!(comparison.excluded_target.debug, 4);
+    assert_eq!(comparison.excluded_target.total(), 4);
+    assert_eq!(comparison.excluded_base, BookkeepingCounts::default());
+    assert_eq!(
+        comparison.raw_total_target, 5,
+        "the raw total still counts every row"
+    );
+}
+
+#[test]
+fn d1_decides_first_so_a_debug_section_symbol_or_mapping_symbol_keeps_its_counter() {
+    let target = vec![
+        in_section(sym(0, ".debug_info", "Section", "Local", 0), 5),
+        in_section(sym(1, "$d", "NotType", "Local", 0), 5),
+        unnamed_label(2, 5),
+    ];
+    let (_, _, comparison) = diff_symbols_in(&[], &[], &target, &sections_with_debug_info());
+    assert_eq!(
+        comparison.excluded_target,
+        BookkeepingCounts {
+            mapping: 1,
+            file: 0,
+            section: 1,
+            debug: 1,
+        }
+    );
+}
+
+#[test]
+fn a_section_that_is_only_not_allocated_keeps_its_symbols() {
+    // `.export_init` is empty and written without `SHF_ALLOC` in one build, 24 B and allocated in the other.
+    let base_sections = vec![section(4, ".export_init", "Other", false)];
+    let target_sections = vec![section(4, ".export_init", "ReadOnlyData", true)];
+    let base = vec![in_section(
+        sym(0, "_export_init_start", "NotType", "Global", 0),
+        4,
+    )];
+    let target = vec![in_section(
+        sym(0, "_export_init_start", "NotType", "Global", 0),
+        4,
+    )];
+    let (rows, unchanged, comparison) =
+        diff_symbols_in(&base, &base_sections, &target, &target_sections);
+    assert!(rows.is_empty(), "paired as itself, not added: {rows:?}");
+    assert_eq!(unchanged, 1);
+    assert_eq!(
+        comparison.excluded_base.total() + comparison.excluded_target.total(),
+        0
+    );
+}
+
+#[test]
+fn a_section_index_the_side_does_not_hold_is_never_guessed_to_be_debug() {
+    // Index 5 is `.debug_info` in the target only; the base holds no section 5. A symbol that names no section
+    // (`Absolute`) is never in a debug section either.
+    let absolute = |ordinal| {
+        let mut symbol = func(ordinal, "abs_symbol", "Global", 4);
+        symbol.section_ref = "Absolute".to_owned();
+        symbol
+    };
+    let base = vec![in_section(func(0, "orphan", "Global", 4), 5), absolute(1)];
+    let target = vec![
+        in_section(func(0, "orphan", "Global", 4), 5),
+        absolute(1),
+        unnamed_label(2, 5),
+    ];
+    let (_, _, comparison) = diff_symbols_in(
+        &base,
+        &[section(1, ".text", "Code", true)],
+        &target,
+        &sections_with_debug_info(),
+    );
+    assert_eq!(
+        comparison.excluded_base.debug, 0,
+        "no section 5 on the base side"
+    );
+    assert_eq!(
+        comparison.excluded_target.debug, 2,
+        "section 5 is `.debug_info` on the target side"
+    );
+    assert_eq!(comparison.exact, 1, "`abs_symbol` is compared");
 }

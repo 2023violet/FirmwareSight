@@ -215,6 +215,7 @@ export const compare = {
   'lto.movementUnknown': '{count} more have no known size or size change.',
   'lto.partitionsUnknown': 'Which source objects an LTO partition holds is Unknown: the linker MAP records partitions, not sources.',
   'moved.bookkeeping': '{count} bookkeeping symbols not compared (ARM mapping, FILE, SECTION)',
+  'moved.bookkeepingDebug': '{count} bookkeeping symbols not compared (ARM mapping, FILE, SECTION, in debug sections)',
   'moved.pairing': 'Paired by the name before an LTO rename: {renamed}. Binding changed: {binding} ({localized} localized, {globalized} globalized). With fragments: {fragments}. Unpaired clones: {clones}.',
   'col.pairing': 'Pairing',
   'pairing.exact': 'By name',

@@ -180,6 +180,8 @@ pub struct BookkeepingDto {
     pub mapping: usize,
     pub file: usize,
     pub section: usize,
+    /// Symbols defined in a debug section (ADR-0043 A2). Always written; a document written before A2 omits it.
+    pub debug: usize,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -449,6 +451,7 @@ fn bookkeeping(counts: BookkeepingCounts) -> BookkeepingDto {
         mapping: counts.mapping,
         file: counts.file,
         section: counts.section,
+        debug: counts.debug,
     }
 }
 

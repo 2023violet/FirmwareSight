@@ -452,8 +452,8 @@ function comparison(overrides: Partial<CompareSummaryDto> = {}): CompareSummaryD
     sectionRankingExclusions: { hostMetadata: 0, notLoaded: 0, undecided: 0, unpairedAdditions: 0 },
     warnings: [],
     symbolComparison: {
-      excludedBase: { mapping: 0, file: 0, section: 0 },
-      excludedTarget: { mapping: 0, file: 0, section: 0 },
+      excludedBase: { mapping: 0, file: 0, section: 0, debug: 0 },
+      excludedTarget: { mapping: 0, file: 0, section: 0, debug: 0 },
       exact: 340,
       renamed: 0,
       clone: 0,
@@ -1926,8 +1926,8 @@ describe('D10a-2 LTO-aware comparison (ADR-0043)', () => {
   const ltoSummary = (): CompareSummaryDto =>
     comparison({
       symbolComparison: {
-        excludedBase: { mapping: 855, file: 83, section: 16 },
-        excludedTarget: { mapping: 721, file: 45, section: 16 },
+        excludedBase: { mapping: 855, file: 83, section: 16, debug: 0 },
+        excludedTarget: { mapping: 721, file: 45, section: 16, debug: 0 },
         exact: 525,
         renamed: 38,
         clone: 6,
@@ -1976,6 +1976,27 @@ describe('D10a-2 LTO-aware comparison (ADR-0043)', () => {
     expect(moved.textContent).toContain('1736 bookkeeping symbols not compared');
     expect(moved.textContent).toContain('Paired by the name before an LTO rename: 38');
     expect(moved.textContent).toContain('18 localized, 44 globalized');
+    expect(moved.textContent).not.toContain('debug sections');
+  });
+
+  it('names the debug-section group only when a side has one (ADR-0043 A2)', async () => {
+    const base = ltoSummary();
+    await openCompare({
+      ...base,
+      symbolComparison: {
+        ...base.symbolComparison,
+        excludedTarget: { mapping: 721, file: 45, section: 16, debug: 48 },
+        bookkeepingTotal: 1784,
+      },
+    });
+    await runCompare();
+
+    const moved = await screen.findByRole('region', { name: 'What moved' });
+    await waitFor(() =>
+      expect(moved.textContent).toContain(
+        '1784 bookkeeping symbols not compared (ARM mapping, FILE, SECTION, in debug sections)',
+      ),
+    );
   });
 
   it('shows no LTO block when neither build carries evidence', async () => {

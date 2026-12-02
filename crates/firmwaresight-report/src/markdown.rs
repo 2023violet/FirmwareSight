@@ -441,12 +441,17 @@ pub fn comparison(result: &DiffResult) -> String {
         "\nIdentical, so left out: {} section(s), {} symbol(s). A row whose name repeats is never paired, and is never counted as a change.\n",
         result.unchanged.sections, result.unchanged.symbols
     ));
-    // ADR-0043 D1, D2.
+    // ADR-0043 D1, D2, A2.
     let comparison = &result.symbol_comparison;
     let bookkeeping = comparison.excluded_base.total() + comparison.excluded_target.total();
     if bookkeeping > 0 {
+        let groups = if comparison.excluded_base.debug + comparison.excluded_target.debug > 0 {
+            "ARM mapping, FILE, SECTION, in debug sections"
+        } else {
+            "ARM mapping, FILE, SECTION"
+        };
         out.push_str(&format!(
-            "\nNot compared: {bookkeeping} bookkeeping symbol(s) (ARM mapping, FILE, SECTION).\n"
+            "\nNot compared: {bookkeeping} bookkeeping symbol(s) ({groups}).\n"
         ));
     }
     let binding = comparison.localized + comparison.globalized;

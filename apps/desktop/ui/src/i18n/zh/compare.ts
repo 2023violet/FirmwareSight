@@ -217,6 +217,7 @@ export const compare: CatalogFor<'compare'> = {
   'lto.movementUnknown': '另有 {count} 个大小或大小变化未知。',
   'lto.partitionsUnknown': 'LTO 分区里包含哪些源目标文件：Unknown。链接器 MAP 只记录分区，不记录来源。',
   'moved.bookkeeping': '{count} 个记账类符号未参与比较（ARM 映射符号、FILE、SECTION）',
+  'moved.bookkeepingDebug': '{count} 个记账类符号未参与比较（ARM 映射符号、FILE、SECTION、调试节中的符号）',
   'moved.pairing': '按 LTO 改名前的名字配对：{renamed}。binding 变化：{binding}（本地化 {localized}，全局化 {globalized}）。含片段：{fragments}。未配对的克隆：{clones}。',
   'col.pairing': '配对方式',
   'pairing.exact': '按名称',

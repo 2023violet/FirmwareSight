@@ -1243,6 +1243,8 @@ function WhatMoved({
 }) {
   const { t } = useI18n();
   const bookkeeping = comparison.bookkeepingTotal;
+  // ADR-0043 A2: the debug-section group is named only when either side has one, so a build without `-g` reads as before.
+  const debugGroup = comparison.excludedBase.debug > 0 || comparison.excludedTarget.debug > 0;
   const binding = comparison.bindingChanges;
   const paired = comparison.renamed > 0 || binding > 0 || comparison.withFragments > 0 || comparison.clone > 0;
   return (
@@ -1252,9 +1254,11 @@ function WhatMoved({
         <CountRow term={t('compare', 'moved.sectionsTerm')} counts={counts.sections} unchanged={counts.unchangedSections} />
         <CountRow term={t('compare', 'moved.symbolsTerm')} counts={counts.symbols} unchanged={counts.unchangedSymbols} />
       </div>
-      {/* ADR-0043 D1, D2: what the symbol comparison left out, and the pairs it made beyond an exact name. */}
+      {/* ADR-0043 D1, D2, A2: what the symbol comparison left out, and the pairs it made beyond an exact name. */}
       {bookkeeping === 0 ? null : (
-        <p className={styles['status']}>{t('compare', 'moved.bookkeeping', { count: bookkeeping })}</p>
+        <p className={styles['status']}>
+          {t('compare', debugGroup ? 'moved.bookkeepingDebug' : 'moved.bookkeeping', { count: bookkeeping })}
+        </p>
       )}
       {paired ? (
         <p className={styles['status']}>

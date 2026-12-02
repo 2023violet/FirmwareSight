@@ -878,6 +878,44 @@ fn parent_absent_is_optional_within_major_two_and_closed_when_present() {
 }
 
 #[test]
+fn excluded_debug_is_optional_within_major_two_and_always_written_from_a2() {
+    // ADR-0043 A2 added `symbolComparison.excluded.{base,target}.debug` inside major 2 (`04_TECH/26`: additive,
+    // with a contract test). A writer from A2 on always emits it, 0 included, so an omitted key reads as "written
+    // before A2", never as zero. A document without it must still validate.
+    let good = document(&rich_diff());
+    assert!(validate(&good).is_empty(), "the current document validates");
+    for side in ["base", "target"] {
+        assert!(
+            good["symbolComparison"]["excluded"][side]["debug"].is_u64(),
+            "{side}: the counter is written even when it is 0"
+        );
+    }
+
+    let mut older = good.clone();
+    for side in ["base", "target"] {
+        older["symbolComparison"]["excluded"][side]
+            .as_object_mut()
+            .expect("object")
+            .remove("debug");
+    }
+    assert!(
+        validate(&older).is_empty(),
+        "a document from before A2 still validates"
+    );
+
+    let mut negative = good.clone();
+    negative["symbolComparison"]["excluded"]["base"]["debug"] = serde_json::json!(-1);
+    assert!(!validate(&negative).is_empty(), "a count is never negative");
+
+    let mut invented = good;
+    invented["symbolComparison"]["excluded"]["base"]["debugInfo"] = serde_json::json!(1);
+    assert!(
+        !validate(&invented).is_empty(),
+        "the bookkeeping object stays closed"
+    );
+}
+
+#[test]
 fn freshness_is_optional_within_major_two_and_closed_when_present() {
     // ADR-0044 D6 added `freshness` inside major 2 (`04_TECH/26`: additive, with a contract test). A document
     // without an expected commit omits it and must validate; one with it must validate; its sets are closed.
