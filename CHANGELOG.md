@@ -12,6 +12,14 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Baseline freshness (ADR-0044).** A comparison can now check that each build comes from the commit you expect.
+  - An image may name its own commit, dirty state and configuration in a non-allocated `.fwsight.provenance` section. It occupies no device memory and leaves the `.bin` unchanged; `docs/ci/provenance.md` has make, CMake and objcopy recipes.
+  - `analyze --record` can also record a commit declared by the build (`--commit`, `--dirty`, `--config`) and the workspace's Git HEAD (`--workspace`).
+  - `diff --base-commit / --target-commit` prints FRESH, STALE, REVIEW, INCONSISTENT, CONFIG INDISTINGUISHABLE or UNKNOWN per side, with the evidence it rests on. No provenance is UNKNOWN, never fresh.
+  - `--require-fresh-baseline` exits **7** for a STALE base.
+  - `diff --record` stores both builds. The diff JSON gains an optional `freshness` object within major 2.
+  - Store schema version 10 (migration 0010, `build_provenance`): older stores migrate with the usual backup, and builds stored earlier read as UNKNOWN.
+
 - **A function whose parent was inlined away still pairs (ADR-0043 A1).** When one build holds `f` and the other only its split-off fragment `f.part.0`, the comparison now shows one "with fragments" row that names the side holding no parent, instead of a removed and an added function. Found on the reporting project's real builds (`foc_board_encoder_lut_fit`, 1,068 → 932 B).
 
 - **Comparisons of GCC builds with link-time optimization (ADR-0043).** Built from the first real user report (Arm GNU Toolchain 14.3, partial LTO):

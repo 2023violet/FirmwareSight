@@ -2,8 +2,8 @@
 //!
 //! `04_TECH/22_GIT_PROVENANCE_ADAPTER.md` decided the mechanism — the installed `git` CLI, not a
 //! library parser — and this module is the only place that decision becomes code. Everything here is
-//! read-only: `rev-parse`, `tag --points-at` and `status --porcelain`. No `fetch`, no `checkout`, no
-//! `reset`, no mutation, and no network.
+//! read-only: `rev-parse`, `tag --points-at`, `status --porcelain` and `show -s`. No `fetch`, no
+//! `checkout`, no `reset`, no mutation, and no network.
 //!
 //! Three properties are structural rather than promised:
 //! - the executable and its arguments reach the OS as an argv vector, never through a shell;
@@ -108,6 +108,16 @@ impl GitProbe {
         normalize(&head, &tags, &status, self.timeout)
     }
 
+    /// HEAD's committer time in seconds since the Unix epoch, or `None` when Git cannot say. Read-only
+    /// (`show -s`), bounded like every other command here. ADR-0044 D6 compares it with an image's
+    /// modification time; the result can only raise a REVIEW, so `None` is a safe answer.
+    #[must_use]
+    pub fn head_commit_time(&self, root: &Path) -> Option<i64> {
+        self.git(root, &["show", "-s", "--format=%ct", "HEAD"])
+            .output()
+            .and_then(|output| output.trim().parse().ok())
+    }
+
     /// One read-only Git subcommand, aimed at `root` by `-C`, with nothing else on the command line.
     fn git(&self, root: &Path, subcommand: &[&str]) -> RunOutcome {
         let argv = argv_for(root, subcommand);
@@ -208,10 +218,7 @@ fn normalize(
 
 /// The one shape `git rev-parse HEAD` must answer with: 40 or 64 lowercase hex characters.
 fn looks_like_object_id(value: &str) -> bool {
-    (value.len() == 40 || value.len() == 64)
-        && value
-            .chars()
-            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    firmwaresight_core::domain::provenance::is_full_commit_id(value)
 }
 
 /// Why the repository itself could not be consulted.
@@ -587,6 +594,13 @@ mod tests {
             "a repository with no tag at HEAD reports the absence, not a guess"
         );
         assert_eq!(untagged.facts.dirty, Fact::known(true));
+
+        // ADR-0044 D6: the commit time a `--workspace` record compares an image's age with.
+        let time = probe
+            .head_commit_time(&workspace.root)
+            .expect("a real repository has a HEAD commit time");
+        assert!(time > 1_000_000_000, "{time}");
+        assert_eq!(probe.head_commit_time(Path::new(".;echo-pwned")), None);
     }
 
     fn sleeper() -> (&'static str, &'static [&'static str]) {

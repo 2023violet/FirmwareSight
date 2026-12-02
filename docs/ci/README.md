@@ -16,6 +16,7 @@ Background: ADR-0040 (`09_ADR/ADR-0040-ci-integration-junit-summary-action.md`),
 | `2` | usage or `firmwaresight.toml` error | fail (fix the job) |
 | `3` | the artifact or MAP could not be read | fail (fix the build) |
 | `6` | an export could not be written (for example, the file already exists) | fail (use a fresh path) |
+| `7` | `diff --require-fresh-baseline`: the base build is STALE against `--base-commit` | fail (rebuild the baseline) |
 
 Never decide by parsing the text output: the exit code is the contract.
 
@@ -40,3 +41,4 @@ Exports never replace an existing file, so write them to a fresh directory on ea
 - [`github-actions.yml`](github-actions.yml): the composite Action with a baseline from the target branch, the job summary and one PR comment.
 - [`gitlab-ci.yml`](gitlab-ci.yml): the CLI in a GitLab job, with the JUnit report shown in the merge request.
 - [`pre-push`](pre-push): a Git hook that runs the Gate before every push.
+- [`provenance.md`](provenance.md): embed the commit in the image (GNU make, CMake, objcopy) and stop a comparison against a stale baseline.

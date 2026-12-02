@@ -22,6 +22,7 @@ use firmwaresight_core::domain::diff::{
     REGIONS_NOT_STORED_REASON, SectionChange, SymbolChange, SymbolPairing,
 };
 use firmwaresight_core::domain::lto::LtoEvidence;
+use firmwaresight_core::domain::provenance::Freshness;
 
 /// The emitted document's own identity, so a reader can find the schema without side channel.
 pub const DIFF_SCHEMA_ID: &str = "urn:firmwaresight:schema:diff:2";
@@ -53,6 +54,43 @@ pub struct DiffResultDto {
     pub symbol_changes: Vec<SymbolChangeDto>,
     pub object_changes: ObjectChangesDto,
     pub warnings: Vec<DiffWarningDto>,
+    /// Baseline freshness (ADR-0044 D6): present only when `--base-commit` or `--target-commit` was given.
+    /// Additive within major 2, so a document without it is still a whole major-2 document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub freshness: Option<FreshnessPairDto>,
+}
+
+/// The freshness of each side a commit was expected for.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreshnessPairDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<FreshnessDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<FreshnessDto>,
+}
+
+/// One side's verdict, read off Core's [`Freshness`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreshnessDto {
+    pub expected: String,
+    pub verdict: &'static str,
+    /// The source the verdict rests on, or `null` when there is none.
+    pub basis: Option<&'static str>,
+    pub reasons: Vec<String>,
+}
+
+impl FreshnessDto {
+    #[must_use]
+    pub fn from_freshness(freshness: &Freshness) -> Self {
+        Self {
+            expected: freshness.expected.clone(),
+            verdict: freshness.verdict.as_str(),
+            basis: freshness.basis.map(|source| source.as_str()),
+            reasons: freshness.reasons.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -657,6 +695,20 @@ impl DiffResultDto {
                     message: warning.message.clone(),
                 })
                 .collect(),
+            freshness: None,
         }
+    }
+
+    /// The same document with the freshness of the sides a commit was expected for (ADR-0044 D6). With
+    /// neither side it is unchanged.
+    #[must_use]
+    pub fn with_freshness(mut self, base: Option<&Freshness>, target: Option<&Freshness>) -> Self {
+        if base.is_some() || target.is_some() {
+            self.freshness = Some(FreshnessPairDto {
+                base: base.map(FreshnessDto::from_freshness),
+                target: target.map(FreshnessDto::from_freshness),
+            });
+        }
+        self
     }
 }

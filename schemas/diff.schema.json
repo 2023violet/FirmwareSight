@@ -72,6 +72,9 @@
         "$ref": "#/$defs/warning"
       }
     },
+    "freshness": {
+      "$ref": "#/$defs/freshnessPair"
+    },
     "extensions": {
       "type": "object",
       "additionalProperties": true,
@@ -1241,6 +1244,61 @@
               "type": "integer",
               "minimum": 0
             }
+          }
+        }
+      }
+    },
+    "freshnessPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Baseline freshness (ADR-0044 D6). Optional within major 2: present only when an expected commit was given for a side.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/freshness"
+        },
+        "target": {
+          "$ref": "#/$defs/freshness"
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expected",
+        "verdict",
+        "basis",
+        "reasons"
+      ],
+      "properties": {
+        "expected": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "verdict": {
+          "enum": [
+            "fresh",
+            "stale",
+            "review",
+            "inconsistent",
+            "configIndistinguishable",
+            "unknown"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "embedded",
+            "declared-at-build",
+            "observed-at-record",
+            null
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }

@@ -28,6 +28,10 @@ use firmwaresight_artifact::intake::GuardConfig;
 use firmwaresight_artifact::pipeline::{self, AnalysisRequest};
 use firmwaresight_core::domain::diff::{DiffError, DiffSnapshotInput, compare};
 use firmwaresight_core::domain::gate::{EffectiveSeverity, GateGrowthFacts};
+use firmwaresight_core::domain::provenance::{
+    self, BuildProvenance, EmbeddedProvenance, Freshness, ProvenanceRecord, ProvenanceSource,
+    Verdict,
+};
 use firmwaresight_core::domain::release::ReleaseError;
 use firmwaresight_project::evidence::{SnapshotFacts, growth_facts, observe_release_notes};
 use firmwaresight_project::readiness::{ProjectReadiness, ReadinessNotes};
@@ -54,6 +58,9 @@ const EXIT_GATE_BLOCK: u8 = 5;
 /// The requested export or bundle could not be written, or a bundle that was written did not verify against
 /// its own bytes. §34 puts every destination and source-file problem behind this one code.
 const EXIT_EXPORT: u8 = 6;
+/// `diff --require-fresh-baseline`: the base build is STALE against `--base-commit` (ADR-0044 D6). Every other
+/// freshness verdict passes, with its reasons printed.
+const EXIT_STALE_BASELINE: u8 = 7;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -214,6 +221,24 @@ struct AnalyzeArgs {
     /// The store file `--record` writes. Defaults to the desktop's own store on this machine.
     #[arg(long, value_name = "FILE", requires = "record")]
     store: Option<PathBuf>,
+
+    /// Record the commit this image was built from, as declared by the build (ADR-0044). A full 40- or
+    /// 64-character lowercase hex commit id.
+    #[arg(long, value_name = "SHA", requires = "record", value_parser = commit_id)]
+    commit: Option<String>,
+
+    /// With --commit: the build had uncommitted changes.
+    #[arg(long, requires = "commit")]
+    dirty: bool,
+
+    /// With --commit: the build configuration's name (1-64 of A-Z a-z 0-9 . _ -).
+    #[arg(long, value_name = "NAME", requires = "commit", value_parser = config_name)]
+    config: Option<String>,
+
+    /// Also record the Git HEAD of this workspace as observed when recording (ADR-0044). It says where the
+    /// workspace is now, not which commit the image was built from.
+    #[arg(long, value_name = "DIR", requires = "record")]
+    workspace: Option<PathBuf>,
 }
 
 #[derive(Debug, Parser)]
@@ -260,6 +285,27 @@ struct DiffArgs {
     /// A short Markdown block for a pull-request comment or a CI job summary (ADR-0040).
     #[arg(long, value_name = "FILE")]
     summary_md: Option<PathBuf>,
+
+    /// Also store both builds in the local store, with their embedded provenance (ADR-0042, ADR-0044).
+    #[arg(long)]
+    record: bool,
+
+    /// The store `--record` writes and the freshness check reads. Defaults to the desktop's own store.
+    /// Without --store or --record the store is not touched.
+    #[arg(long, value_name = "FILE")]
+    store: Option<PathBuf>,
+
+    /// The commit the older build should come from; prints its freshness verdict (ADR-0044).
+    #[arg(long, value_name = "SHA", value_parser = commit_id)]
+    base_commit: Option<String>,
+
+    /// The commit the newer build should come from; prints its freshness verdict (ADR-0044).
+    #[arg(long, value_name = "SHA", value_parser = commit_id)]
+    target_commit: Option<String>,
+
+    /// Exit 7 when the older build is STALE against --base-commit. Every other verdict passes.
+    #[arg(long, requires = "base_commit")]
+    require_fresh_baseline: bool,
 }
 
 #[derive(Debug, Parser)]
@@ -489,11 +535,18 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
 
             // Like the exports, before stdout: a failed record leaves one document (the error) under
             // --json, never the analysis followed by an error.
-            if args.record
-                && let Some(code) =
-                    record(&analysis, args.store.as_deref(), args.json, operation_id)
-            {
-                return ExitCode::from(code);
+            if args.record {
+                let declared = declared_records(&args);
+                let recorded = open_store(args.store.as_deref(), args.json, operation_id).and_then(
+                    |mut db| {
+                        record(&mut db, &analysis, &declared, args.json, operation_id)?;
+                        Ok(db)
+                    },
+                );
+                match recorded {
+                    Ok(db) => report_recorded_provenance(&db, &analysis, &args.path, &declared),
+                    Err(code) => return ExitCode::from(code),
+                }
             }
 
             if args.json {
@@ -511,6 +564,7 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                     );
                 }
                 eprintln!("diagnostics: map {}", map_state(&analysis));
+                eprintln!("diagnostics: provenance {}", provenance_line(&analysis));
                 eprintln!(
                     "diagnostics: hash {} ms, read {} ms, parse {} ms, normalize {} ms, operation {operation_id}",
                     analysis.input.hash_ms,
@@ -573,7 +627,49 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         Ok(result) => result,
         Err(err) => return report_diff_error(&err, args.json, operation_id),
     };
-    let dto = DiffResultDto::from_diff(&result);
+
+    // ADR-0044 D6: record, then assess. Both before any export or stdout, so a store failure leaves one
+    // document under --json and the exports carry the same verdicts as the report. Without --record or
+    // --store the store is not opened.
+    let mut db = None;
+    if args.record || args.store.is_some() {
+        match open_store(args.store.as_deref(), args.json, operation_id) {
+            Ok(opened) => db = Some(opened),
+            Err(code) => return ExitCode::from(code),
+        }
+    }
+    if args.record
+        && let Some(db) = db.as_mut()
+    {
+        for analysis in [&base, &target] {
+            if let Err(code) = record(db, analysis, &[], args.json, operation_id) {
+                return ExitCode::from(code);
+            }
+        }
+    }
+    let mut assessed: [Option<Freshness>; 2] = [None, None];
+    for (slot, (expected, analysis, path)) in assessed.iter_mut().zip([
+        (&args.base_commit, &base, &args.old),
+        (&args.target_commit, &target, &args.new),
+    ]) {
+        let Some(expected) = expected else { continue };
+        match build_provenance(analysis, path, db.as_ref(), expected) {
+            Ok(side) => *slot = Some(provenance::assess(expected, &side)),
+            Err(err) => {
+                return ExitCode::from(store_failure(
+                    err.stable_code(),
+                    err.to_string(),
+                    err.remediation(),
+                    args.json,
+                    operation_id,
+                ));
+            }
+        }
+    }
+    let [base_freshness, target_freshness] = assessed;
+
+    let dto = DiffResultDto::from_diff(&result)
+        .with_freshness(base_freshness.as_ref(), target_freshness.as_ref());
 
     if args.svg.is_some() || args.png.is_some() || args.report_html.is_some() {
         let report = VisualReport::compare(&dto, &result);
@@ -604,7 +700,11 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     if let Some(path) = &args.summary_md
         && let Some(code) = write_export(
             path,
-            &summary::comparison(&result),
+            &summary::comparison_with_freshness(
+                &result,
+                base_freshness.as_ref(),
+                target_freshness.as_ref(),
+            ),
             "summary Markdown",
             args.json,
             operation_id,
@@ -627,12 +727,27 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         print!("{}", diff_render::render_json(&dto));
     } else {
         print!("{}", diff_render::render_human(&result));
+        print!(
+            "{}",
+            diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+        );
         eprintln!("diagnostics: old map {}", map_state(&base));
         eprintln!("diagnostics: new map {}", map_state(&target));
         if args.html.is_some() {
             eprintln!("diagnostics: html written to the requested file");
         }
         eprintln!("diagnostics: operation {operation_id}");
+    }
+    // The verdict is the exit code, after every requested output exists (ADR-0044 D6).
+    if args.require_fresh_baseline
+        && let Some(freshness) = &base_freshness
+        && freshness.verdict == Verdict::Stale
+    {
+        eprintln!(
+            "error: the base build is STALE against {}; --require-fresh-baseline stops here (exit {EXIT_STALE_BASELINE})",
+            freshness.expected
+        );
+        return ExitCode::from(EXIT_STALE_BASELINE);
     }
     ExitCode::from(EXIT_OK)
 }
@@ -1211,74 +1326,292 @@ fn outputs_collide(paths: &[&Option<PathBuf>]) -> bool {
         .any(|(i, path)| named[i + 1..].contains(path))
 }
 
-/// `analyze --record` (ADR-0042): store the analysis in the local store the desktop reads.
-///
-/// The same project and the same call the desktop uses, so the same build is stored once whichever of
-/// the two writes it first. A failure is exit 6 with the store's own code and words.
-fn record(
-    analysis: &pipeline::Analysis,
+/// Report a store failure as exit 6 with the store's own code and words (ADR-0042 D4). Under `--json` the
+/// error is the one document.
+fn store_failure(
+    code: &str,
+    message: String,
+    remediation: &str,
+    json: bool,
+    operation_id: &str,
+) -> u8 {
+    let envelope =
+        render::ErrorEnvelope::new(code, message, operation_id).with_remediation(remediation);
+    if json {
+        println!("{}", envelope.to_json());
+    }
+    eprintln!(
+        "error: {} (code {}, operation {operation_id}); {}",
+        envelope.message,
+        envelope.code,
+        envelope.remediation.as_deref().unwrap_or_default()
+    );
+    tracing::error!(operation_id, code = envelope.code, "store failed");
+    EXIT_EXPORT
+}
+
+/// Open the store `--store` names, or the desktop's own (ADR-0042 D2). Opening migrates an older store with
+/// the desktop's backup, as `--record` always has.
+fn open_store(
     store: Option<&Path>,
     json: bool,
     operation_id: &str,
-) -> Option<u8> {
-    let fail = |code: &str, message: String, remediation: &str| {
-        let envelope =
-            render::ErrorEnvelope::new(code, message, operation_id).with_remediation(remediation);
-        if json {
-            println!("{}", envelope.to_json());
-        }
-        eprintln!(
-            "error: {} (code {}, operation {operation_id}); {}",
-            envelope.message,
-            envelope.code,
-            envelope.remediation.as_deref().unwrap_or_default()
-        );
-        tracing::error!(operation_id, code = envelope.code, "record failed");
-        Some(EXIT_EXPORT)
-    };
-
+) -> Result<firmwaresight_storage::Database, u8> {
     let path = match store {
         Some(path) => path.to_path_buf(),
         None => {
             let Some(path) = firmwaresight_storage::default_store_path() else {
-                return fail(
+                return Err(store_failure(
                     "ERR-STORAGE-4001",
                     "No application-data folder is set for this user, so the local store has no place."
                         .to_owned(),
                     "Name a store file with --store FILE.",
-                );
+                    json,
+                    operation_id,
+                ));
             };
             // The desktop creates this folder on first start; a CLI that runs first creates it too.
             if let Some(parent) = path.parent()
                 && let Err(err) = std::fs::create_dir_all(parent)
             {
-                return fail(
+                return Err(store_failure(
                     "ERR-STORAGE-4001",
                     format!("The local store folder could not be created: {err}"),
                     "Name a writable store file with --store FILE.",
-                );
+                    json,
+                    operation_id,
+                ));
             }
             path
         }
     };
+    firmwaresight_storage::Database::open(&path).map_err(|err| {
+        store_failure(
+            err.stable_code(),
+            err.to_string(),
+            err.remediation(),
+            json,
+            operation_id,
+        )
+    })
+}
 
-    let outcome = firmwaresight_storage::Database::open(&path).and_then(|mut db| {
-        db.record_snapshot(
+/// `--record` (ADR-0042, ADR-0044 D6): store the analysis, its embedded provenance and any `declared`
+/// records in the local store the desktop reads, in one transaction.
+///
+/// The same project and the same call the desktop uses, so the same build is stored once whichever of
+/// the two writes it first. A failure is exit 6 with the store's own code and words.
+fn record(
+    db: &mut firmwaresight_storage::Database,
+    analysis: &pipeline::Analysis,
+    declared: &[ProvenanceRecord],
+    json: bool,
+    operation_id: &str,
+) -> Result<String, u8> {
+    let mut records: Vec<ProvenanceRecord> =
+        analysis.provenance.record().cloned().into_iter().collect();
+    records.extend(declared.iter().cloned());
+    let (outcome, writes) = db
+        .record_build(
             firmwaresight_storage::LOCAL_PROJECT_ID,
             firmwaresight_storage::LOCAL_PROJECT_NAME,
             &analysis.snapshot,
+            &records,
+            analysis.toolchain_sha256.as_deref(),
         )
-    });
-    match outcome {
-        Ok(firmwaresight_storage::RecordOutcome::Stored(id)) => {
+        .map_err(|err| {
+            store_failure(
+                err.stable_code(),
+                err.to_string(),
+                err.remediation(),
+                json,
+                operation_id,
+            )
+        })?;
+    match &outcome {
+        firmwaresight_storage::RecordOutcome::Stored(id) => {
             eprintln!("diagnostics: recorded build {id} in the local store");
-            None
         }
-        Ok(firmwaresight_storage::RecordOutcome::AlreadyStored(id)) => {
+        firmwaresight_storage::RecordOutcome::AlreadyStored(id) => {
             eprintln!("diagnostics: build {id} was already recorded in the local store");
-            None
         }
-        Err(err) => fail(err.stable_code(), err.to_string(), err.remediation()),
+    }
+    for write in writes {
+        match write {
+            firmwaresight_storage::ProvenanceWrite::Stored(record) => eprintln!(
+                "diagnostics: provenance {} commit {} recorded",
+                record.source.as_str(),
+                record.commit
+            ),
+            firmwaresight_storage::ProvenanceWrite::AlreadyStored(record) => eprintln!(
+                "diagnostics: provenance {} commit {} was already recorded",
+                record.source.as_str(),
+                record.commit
+            ),
+            firmwaresight_storage::ProvenanceWrite::KeptEarlier { kept, .. } => eprintln!(
+                "diagnostics: warning: provenance {} commit {} was recorded earlier with other values; the earlier record is kept",
+                kept.source.as_str(),
+                kept.commit
+            ),
+        }
+    }
+    Ok(outcome.build_id().to_owned())
+}
+
+/// What is known about one analyzed build's provenance: the image's own section and, with a store, the
+/// store's records and the other images of `expected` (ADR-0044 D3).
+fn build_provenance(
+    analysis: &pipeline::Analysis,
+    path: &Path,
+    db: Option<&firmwaresight_storage::Database>,
+    expected: &str,
+) -> Result<BuildProvenance, firmwaresight_storage::StorageError> {
+    let mut records: Vec<ProvenanceRecord> =
+        analysis.provenance.record().cloned().into_iter().collect();
+    let mut peers = None;
+    if let Some(db) = db {
+        let build_id = db.build_id_for_snapshot(analysis.snapshot.id().as_str())?;
+        if let Some(build_id) = &build_id {
+            for stored in db.build_provenance(build_id)? {
+                if !records.contains(&stored) {
+                    records.push(stored);
+                }
+            }
+        }
+        peers = Some(db.provenance_peers(expected, build_id.as_deref())?);
+    }
+    records.sort_by(|a, b| (a.source, &a.commit).cmp(&(b.source, &b.commit)));
+    Ok(BuildProvenance {
+        sha256: analysis.sha256().hex().to_owned(),
+        file_name: file_name(path),
+        toolchain_sha256: analysis.toolchain_sha256.clone(),
+        records,
+        embedded_note: match &analysis.provenance {
+            EmbeddedProvenance::Malformed(reason) => Some(reason.clone()),
+            _ => None,
+        },
+        peers,
+    })
+}
+
+/// The records `analyze --record --commit / --workspace` adds to the image's own (ADR-0044 D6), and one
+/// diagnostics line for a workspace Git could not read.
+fn declared_records(args: &AnalyzeArgs) -> Vec<ProvenanceRecord> {
+    let mut records = Vec::new();
+    if let Some(commit) = &args.commit {
+        records.push(ProvenanceRecord {
+            source: ProvenanceSource::DeclaredAtBuild,
+            commit: commit.clone(),
+            dirty: args.dirty.then_some(true),
+            config: args.config.clone(),
+            artifact_predates_head: None,
+        });
+    }
+    if let Some(workspace) = &args.workspace {
+        let probe = GitProbe::system();
+        let observation = probe.observe(workspace);
+        match observation.facts.head_commit.value() {
+            Some(head) => {
+                let modified = std::fs::metadata(&args.path)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .and_then(|age| i64::try_from(age.as_secs()).ok());
+                let predates = match (modified, probe.head_commit_time(workspace)) {
+                    (Some(modified), Some(committed)) => Some(modified < committed),
+                    _ => None,
+                };
+                records.push(ProvenanceRecord {
+                    source: ProvenanceSource::ObservedAtRecord,
+                    commit: head.clone(),
+                    dirty: observation.facts.dirty.value().copied(),
+                    config: None,
+                    artifact_predates_head: predates,
+                });
+            }
+            None => eprintln!(
+                "diagnostics: warning: no workspace provenance was recorded: {}",
+                observation
+                    .facts
+                    .head_commit
+                    .reason_if_unknown()
+                    .unwrap_or("git could not say which commit the workspace is at")
+            ),
+        }
+    }
+    records
+}
+
+/// After `analyze --record`: what the stored provenance says about this build, as Core assesses it against
+/// its own strongest commit (ADR-0044 D6). A source conflict, a dirty source, an image older than HEAD and
+/// a peer finding are each one diagnostics line; a clean, consistent build prints nothing more.
+fn report_recorded_provenance(
+    db: &firmwaresight_storage::Database,
+    analysis: &pipeline::Analysis,
+    path: &Path,
+    declared: &[ProvenanceRecord],
+) {
+    if let EmbeddedProvenance::Malformed(reason) = &analysis.provenance {
+        eprintln!("diagnostics: warning: {reason}");
+    }
+    // Every commit this run recorded by the build's own evidence, embedded first; a workspace observation
+    // only when there is none. A build may carry several commits (ADR-0044 correction 2), and each one
+    // this run stated is the one its warnings belong to (review of D10b).
+    let mut own: Vec<&ProvenanceRecord> = analysis.provenance.record().into_iter().collect();
+    own.extend(
+        declared
+            .iter()
+            .filter(|record| record.source == ProvenanceSource::DeclaredAtBuild),
+    );
+    if own.is_empty() {
+        own.extend(declared.iter());
+    }
+    let mut commits: Vec<&str> = Vec::new();
+    for record in own {
+        if !commits.contains(&record.commit.as_str()) {
+            commits.push(&record.commit);
+        }
+    }
+    let note = match &analysis.provenance {
+        EmbeddedProvenance::Malformed(reason) => Some(reason.as_str()),
+        _ => None,
+    };
+    for commit in commits {
+        let Ok(side) = build_provenance(analysis, path, Some(db), commit) else {
+            continue;
+        };
+        let assessed = provenance::assess(commit, &side);
+        if assessed.verdict == Verdict::Fresh {
+            continue;
+        }
+        for reason in assessed
+            .reasons
+            .iter()
+            .filter(|reason| Some(reason.as_str()) != note)
+        {
+            eprintln!(
+                "diagnostics: warning: provenance {} for commit {commit}: {reason}",
+                diff_render::verdict_word(assessed.verdict)
+            );
+        }
+    }
+}
+
+/// The image's own provenance, as one diagnostics line of `analyze` text output.
+fn provenance_line(analysis: &pipeline::Analysis) -> String {
+    match &analysis.provenance {
+        EmbeddedProvenance::Absent => format!("none ({} section absent)", provenance::SECTION_NAME),
+        EmbeddedProvenance::Malformed(reason) => reason.clone(),
+        EmbeddedProvenance::Present(record) => {
+            let mut line = format!("embedded commit {}", record.commit);
+            if let Some(dirty) = record.dirty {
+                line.push_str(if dirty { ", dirty" } else { ", clean" });
+            }
+            if let Some(config) = &record.config {
+                line.push_str(&format!(", config {config}"));
+            }
+            line
+        }
     }
 }
 
@@ -1323,6 +1656,27 @@ fn map_state(analysis: &pipeline::Analysis) -> String {
 #[must_use]
 pub fn exit_code_for(_err: &ArtifactError) -> u8 {
     EXIT_PARSE_IMPORT
+}
+
+/// A full commit id for `--commit`, `--base-commit` and `--target-commit` (ADR-0044 D2).
+fn commit_id(value: &str) -> Result<String, String> {
+    if provenance::is_full_commit_id(value) {
+        Ok(value.to_owned())
+    } else {
+        Err(
+            "expected a full 40- or 64-character lowercase hex commit id; a prefix is not accepted"
+                .to_owned(),
+        )
+    }
+}
+
+/// A configuration name for `--config` (ADR-0044 D2).
+fn config_name(value: &str) -> Result<String, String> {
+    if provenance::is_valid_config_name(value) {
+        Ok(value.to_owned())
+    } else {
+        Err("expected 1 to 64 characters of letters, digits, `.`, `_` or `-`".to_owned())
+    }
 }
 
 fn file_name(path: &std::path::Path) -> String {

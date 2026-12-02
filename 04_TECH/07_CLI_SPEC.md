@@ -112,7 +112,7 @@ fwsight analyze build/app.elf --map build/app.map --record
 fwsight analyze build/app.elf --map build/app.map --record --store ./history.sqlite
 ```
 
-- `analyze --record` stores the analysis in the desktop's local store, so the build appears in the desktop's History and Trends. Without `--record` the CLI writes nothing, as before.
+- `analyze --record` stores the analysis in the desktop's local store, so the build appears in the desktop's History and Trends. Without `--record` the CLI writes nothing, as before. Since D10b, `diff --record` stores both builds too (see "Baseline freshness").
 - The default store is the desktop's own: `<data dir>/com.firmwaresight.desktop/firmwaresight-p0.sqlite`, where `<data dir>` is `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, and `$XDG_DATA_HOME` or `~/.local/share` elsewhere. `--store FILE` names another file; it needs `--record`.
 - The build is filed under the desktop's local project. The same files give the same snapshot, so a build recorded twice, or by the CLI and the desktop at the same moment, is stored once.
 - stdout and `--json` do not change. stderr says `diagnostics: recorded build <id> in the local store`, or that it was already recorded.
@@ -127,6 +127,27 @@ fwsight analyze build/app.elf --map build/app.map --record --store ./history.sql
 - `fwsight analyze` prints each region's span and gaps, and a "Link-time optimization" block. `analyze --json` gains an `lto` object, omitted when there is no evidence.
 - Bundle verification reads `diff.json` under major 1 or 2.
 
+## Baseline freshness (D10b, `ADR-0044`)
+
+```bash
+fwsight analyze build/app.elf --record --commit <sha> [--dirty] [--config NAME] [--workspace DIR]
+fwsight diff base.elf app.elf --base-commit <sha> --target-commit <sha> [--require-fresh-baseline]
+fwsight diff base.elf app.elf --record [--store FILE]
+```
+
+- **The image's own provenance.** An ELF may carry a non-allocated `.fwsight.provenance` section of `key=value` lines: `commit` (required), `dirty`, `config`. `docs/ci/provenance.md` has the recipes. `analyze` prints it as one `diagnostics: provenance …` line, and every `--record` stores it.
+- **`analyze --record`** may add two more sources:
+  - `--commit SHA` records the build's declared commit (Declared). `--dirty` and `--config NAME` need `--commit`.
+  - `--workspace DIR` records the workspace's Git HEAD (Derived).
+  - All three need `--record`.
+  - A commit id is a full 40- or 64-character lowercase hex id, and a prefix is a usage error (exit `2`). A configuration name is 1–64 of `A–Z a–z 0–9 . _ -`.
+- **`diff --record`** stores both builds with their embedded provenance, as `analyze --record` does. `--store FILE` names the store.
+- **`diff --base-commit` / `--target-commit`** print a "Baseline freshness" block, one verdict per named side: `FRESH`, `STALE`, `REVIEW`, `INCONSISTENT`, `CONFIG INDISTINGUISHABLE` or `UNKNOWN`, each with the source it rests on and its reasons. ADR-0044 D5 has the table.
+  - The store is read only when `--store` or `--record` is given; otherwise the CLI touches no store. Opening an older store migrates it, with the desktop's pre-migration backup, as `--record` does.
+  - `--json` adds an optional `freshness { base?, target? }` object, additive within diff major 2.
+  - `--summary-md` adds one line per side.
+- **`--require-fresh-baseline`** needs `--base-commit`. It exits `7` when the base is STALE, after every requested output is written. Every other verdict exits `0` with its reasons.
+
 ## Exit codes
 
 - `0` success / gate pass
@@ -135,6 +156,7 @@ fwsight analyze build/app.elf --map build/app.map --record --store ./history.sql
 - `4` gate review
 - `5` gate block
 - `6` export error
+- `7` stale baseline (`diff --require-fresh-baseline`, ADR-0044)
 - `10+` reserved
 
 CI 不允许通过解析自然语言判断结果。

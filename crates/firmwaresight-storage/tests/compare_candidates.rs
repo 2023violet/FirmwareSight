@@ -645,6 +645,8 @@ fn compare_added_no_schema_change() {
             "0008_baseline_pins.sql",
             // D8 / ADR-0041: per-region usage for History trends.
             "0009_region_usage.sql",
+            // D10b / ADR-0044: build provenance for baseline freshness.
+            "0010_build_provenance.sql",
         ],
         "every migration belongs to a named stage"
     );

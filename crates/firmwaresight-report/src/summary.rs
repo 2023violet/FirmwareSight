@@ -11,6 +11,7 @@
 
 use firmwaresight_core::domain::composition::Side;
 use firmwaresight_core::domain::diff::DiffResult;
+use firmwaresight_core::domain::provenance::Freshness;
 use firmwaresight_core::domain::waterfall::{StepKind, growth_waterfall};
 
 use crate::gate::GateResultsDto;
@@ -46,6 +47,16 @@ fn footer(out: &mut String) {
 /// `fwsight diff --summary-md`: the two budgets, the largest movers, and the warning codes.
 #[must_use]
 pub fn comparison(result: &DiffResult) -> String {
+    comparison_with_freshness(result, None, None)
+}
+
+/// [`comparison`] with one line per side a commit was expected for (ADR-0044 D6).
+#[must_use]
+pub fn comparison_with_freshness(
+    result: &DiffResult,
+    base: Option<&Freshness>,
+    target: Option<&Freshness>,
+) -> String {
     let memory = &result.memory;
     let mut out = format!("{MARKER}\n### FirmwareSight · size change\n\n");
     out.push_str(&format!(
@@ -133,6 +144,21 @@ pub fn comparison(result: &DiffResult) -> String {
             .map(|warning| cell_code(&short(&warning.code)))
             .collect();
         out.push_str(&format!("\nWarnings: {}\n", codes.join(", ")));
+    }
+    let sides: Vec<(&str, &Freshness)> = [("Base", base), ("Target", target)]
+        .into_iter()
+        .filter_map(|(side, freshness)| freshness.map(|f| (side, f)))
+        .collect();
+    if !sides.is_empty() {
+        out.push('\n');
+        for (side, freshness) in sides {
+            out.push_str(&format!(
+                "**{side} freshness: {}** · expected {} · {}\n\n",
+                crate::diff_render::verdict_word(freshness.verdict),
+                cell_code(freshness.expected.get(..12).unwrap_or(&freshness.expected)),
+                escape(&short(freshness.reasons.first().map_or("", String::as_str)))
+            ));
+        }
     }
     footer(&mut out);
     out

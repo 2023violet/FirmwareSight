@@ -619,11 +619,8 @@ pub fn require_project_relative(path: &str, field: &str) -> Result<(), ProjectEr
 /// `release.expected_commit` must be a full Git object id: 40 hex (SHA-1) or 64 hex (SHA-256),
 /// lowercase. A truncated or non-hex value is a config error, never a silent mismatch.
 fn require_git_object_id(commit: &str) -> Result<(), ProjectError> {
-    let well_shaped = commit.len() == 40 || commit.len() == 64;
-    let hex = commit
-        .chars()
-        .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
-    if well_shaped && hex {
+    // One check for every commit id the product reads (ADR-0044 D2).
+    if firmwaresight_core::domain::provenance::is_full_commit_id(commit) {
         Ok(())
     } else {
         Err(ProjectError::ConfigValueInvalid {

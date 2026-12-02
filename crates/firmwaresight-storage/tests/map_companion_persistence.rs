@@ -336,6 +336,7 @@ fn closing_the_identity_gap_adds_no_schema_version_and_no_migration() {
             (8, "0008_baseline_pins".to_owned()),
             // 0009 is D8's per-region usage (ADR-0041).
             (9, "0009_region_usage".to_owned()),
+            (10, "0010_build_provenance".to_owned()),
         ],
         "every migration belongs to a named stage, and none of them is the identity closure's"
     );

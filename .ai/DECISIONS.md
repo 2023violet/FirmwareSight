@@ -53,6 +53,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0035](../09_ADR/ADR-0035-apache-2-open-source-license.md) | FirmwareSight is open source under Apache-2.0 (BASELINE 2026-10-18) |
 | [0036](../09_ADR/ADR-0036-armlink-map-adapter.md) | armlink (Keil MDK / Arm Compiler) MAP adapter (BASELINE 2026-10-18) |
 | [0043](../09_ADR/ADR-0043-lto-aware-symbol-and-object-comparison.md) | LTO-aware symbol and object comparison; diff schema major 2 (D10a, 2026-11-26) |
+| [0044](../09_ADR/ADR-0044-build-provenance-and-baseline-freshness.md) | Build provenance and baseline freshness; store schema 10, exit 7 (D10b, 2026-12-01) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 

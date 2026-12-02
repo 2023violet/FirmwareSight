@@ -7,7 +7,8 @@
     "scripts/gen_p5_compat_fixtures.py",
     "scripts/gen_m2_object_fixtures.py",
     "scripts/gen_d4_armlink_fixtures.py",
-    "scripts/gen_lto_fixtures.py"
+    "scripts/gen_lto_fixtures.py",
+    "scripts/gen_provenance_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -598,6 +599,78 @@
       "sha256": "210ad51570f5cffb0e789d2dbcc4f10f36c38f042106a189c4f96fd219acd3d9",
       "fixture": "p5-ram-exec",
       "purpose": "compatibility-acceptance"
+    },
+    {
+      "path": "fixtures/elf/provenance/clean/firmware.elf",
+      "sha256": "bbd4fb02033dc1931274fe334df4c6096373867b856b1bafcdcbc844dae655c9",
+      "fixture": "provenance-clean",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/provenance/clean/fixture.toml",
+      "sha256": "e46d1db394b8b2caf394a5768549307bc703294cd72d212b0af57b76aa92cbaf",
+      "fixture": "provenance-clean",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/clean/provenance.txt",
+      "sha256": "394239317ac6793081f402268590c714ce93576748e33d554bbede9d093862e2",
+      "fixture": "provenance-clean",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/dirty/firmware.elf",
+      "sha256": "dfbb59ee87098e47333d4e963271c3fd3f3ea37f8408e092a120a9a37f81ac7f",
+      "fixture": "provenance-dirty",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/provenance/dirty/fixture.toml",
+      "sha256": "01842f47b9a81cda3efa3203e96eaceaabb8bf01d60d43e5e51e3f7dba68a2c2",
+      "fixture": "provenance-dirty",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/dirty/provenance.txt",
+      "sha256": "08b402bb5cf79cca5deda88dc6ce4cac98cb55820e569688754e5fcd34aedf5c",
+      "fixture": "provenance-dirty",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/malformed/firmware.elf",
+      "sha256": "add74a38c1f8252d44dc60666458523146cb7175f70a97603202693dfad07b2c",
+      "fixture": "provenance-malformed",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/provenance/malformed/fixture.toml",
+      "sha256": "1aa4c3c4bb4ae516b52d6e9548f013dd1257b692cc91cb56ddd28a8e3a0013e1",
+      "fixture": "provenance-malformed",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/malformed/provenance.txt",
+      "sha256": "f75b29c65f9919aba6bddae1df20e0aae619c9732ef6cab2e0027c2ad505b514",
+      "fixture": "provenance-malformed",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/other/firmware.elf",
+      "sha256": "001d6959a77a5a1780ad9b64f3f3cfccd1e64d926c2a45e3aa3053fd56bb5d77",
+      "fixture": "provenance-other",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/provenance/other/fixture.toml",
+      "sha256": "fb19f00a707dcd0024b2180368d3ac080b1010a26e75600fa4d3b29ae6cb416a",
+      "fixture": "provenance-other",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/provenance/other/provenance.txt",
+      "sha256": "179dd497a06852c467be034c7eea254b748dbba3a1681e6c35f02c69a2c21151",
+      "fixture": "provenance-other",
+      "purpose": "fixture-support"
     },
     {
       "path": "fixtures/malformed/empty.bin",

@@ -194,7 +194,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ADR-0040-ci-integration-junit-summary-action.md
 │   ├── ADR-0041-region-usage-history-and-trends.md
 │   ├── ADR-0042-cli-records-to-local-store.md
-│   └── ADR-0043-lto-aware-symbol-and-object-comparison.md
+│   ├── ADR-0043-lto-aware-symbol-and-object-comparison.md
+│   └── ADR-0044-build-provenance-and-baseline-freshness.md
 ├── 10_AUDIT/
 │   ├── SOURCE_PROMPTS/
 │   │   ├── FirmwareSight_A0_Truthfulness_Corrective_v1.0.txt
@@ -309,6 +310,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── p2_golden.rs
 │   │   │   ├── p4_golden.rs
 │   │   │   ├── project_doctor.rs
+│   │   │   ├── provenance_cli.rs
 │   │   │   ├── record_cli.rs
 │   │   │   └── release_cli.rs
 │   │   └── Cargo.toml
@@ -707,6 +709,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── p0_acceptance.rs
 │   │   │   ├── p2_fixture_pair.rs
 │   │   │   ├── p5_compat_fixtures.rs
+│   │   │   ├── provenance_fixtures.rs
 │   │   │   └── toolchain_interop.rs
 │   │   └── Cargo.toml
 │   ├── firmwaresight-core/
@@ -718,6 +721,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   │   ├── symbol_match/
 │   │   │   │   │   │   └── tests.rs
 │   │   │   │   │   ├── symbol_match.rs
+│   │   │   │   │   └── tests.rs
+│   │   │   │   ├── provenance/
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── artifact.rs
 │   │   │   │   ├── attribution.rs
@@ -731,6 +736,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── lto.rs
 │   │   │   │   ├── memory.rs
 │   │   │   │   ├── mod.rs
+│   │   │   │   ├── provenance.rs
 │   │   │   │   ├── release.rs
 │   │   │   │   ├── section.rs
 │   │   │   │   ├── symbol.rs
@@ -799,7 +805,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   ├── 0006_release_attachments.sql
 │       │   ├── 0007_object_contributions.sql
 │       │   ├── 0008_baseline_pins.sql
-│       │   └── 0009_region_usage.sql
+│       │   ├── 0009_region_usage.sql
+│       │   └── 0010_build_provenance.sql
 │       ├── src/
 │       │   ├── backup.rs
 │       │   ├── baseline.rs
@@ -812,12 +819,14 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   ├── history.rs
 │       │   ├── lib.rs
 │       │   ├── local.rs
+│       │   ├── provenance.rs
 │       │   ├── query.rs
 │       │   ├── release.rs
 │       │   └── trend.rs
 │       ├── tests/
 │       │   ├── analyze_queries.rs
 │       │   ├── baseline_pins.rs
+│       │   ├── build_provenance.rs
 │       │   ├── compare_candidates.rs
 │       │   ├── gate_history.rs
 │       │   ├── history_reads.rs
@@ -834,6 +843,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   ├── github-actions.yml
 │   │   ├── gitlab-ci.yml
 │   │   ├── pre-push
+│   │   ├── provenance.md
 │   │   └── README.md
 │   └── images/
 │       ├── analyze-en.png
@@ -847,6 +857,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── README.md
 │   ├── D10A2-QA/
 │   │   ├── D10A2-QA-screens.zip
+│   │   └── README.md
+│   ├── D10B-FRESHNESS/
 │   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv
@@ -1048,50 +1060,67 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │       ├── firmware.ld
 │   │   │       ├── firmware.map
 │   │   │       └── fixture.toml
-│   │   └── p5-compat/
-│   │       ├── clang-arm/
-│   │       │   ├── source/
-│   │       │   │   └── main.c
+│   │   ├── p5-compat/
+│   │   │   ├── clang-arm/
+│   │   │   │   ├── source/
+│   │   │   │   │   └── main.c
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── plain.ld
+│   │   │   ├── dma-region/
+│   │   │   │   ├── source/
+│   │   │   │   │   └── main.c
+│   │   │   │   ├── dma-region.ld
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── extsram/
+│   │   │   │   ├── source/
+│   │   │   │   │   └── main.c
+│   │   │   │   ├── extsram.ld
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── long-preamble/
+│   │   │   │   ├── source/
+│   │   │   │   │   └── main.c
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── plain.ld
+│   │   │   ├── no-debug/
+│   │   │   │   ├── source/
+│   │   │   │   │   └── main.c
+│   │   │   │   ├── firmware-nodebug.elf
+│   │   │   │   ├── firmware-stripped.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── plain.ld
+│   │   │   └── ram-exec/
+│   │   │       ├── source/
+│   │   │       │   └── main.c
+│   │   │       ├── firmware.elf
+│   │   │       ├── firmware.map
+│   │   │       ├── fixture.toml
+│   │   │       └── ram-exec.ld
+│   │   └── provenance/
+│   │       ├── clean/
 │   │       │   ├── firmware.elf
-│   │       │   ├── firmware.map
 │   │       │   ├── fixture.toml
-│   │       │   └── plain.ld
-│   │       ├── dma-region/
-│   │       │   ├── source/
-│   │       │   │   └── main.c
-│   │       │   ├── dma-region.ld
+│   │       │   └── provenance.txt
+│   │       ├── dirty/
 │   │       │   ├── firmware.elf
-│   │       │   ├── firmware.map
-│   │       │   └── fixture.toml
-│   │       ├── extsram/
-│   │       │   ├── source/
-│   │       │   │   └── main.c
-│   │       │   ├── extsram.ld
-│   │       │   ├── firmware.elf
-│   │       │   ├── firmware.map
-│   │       │   └── fixture.toml
-│   │       ├── long-preamble/
-│   │       │   ├── source/
-│   │       │   │   └── main.c
-│   │       │   ├── firmware.elf
-│   │       │   ├── firmware.map
 │   │       │   ├── fixture.toml
-│   │       │   └── plain.ld
-│   │       ├── no-debug/
-│   │       │   ├── source/
-│   │       │   │   └── main.c
-│   │       │   ├── firmware-nodebug.elf
-│   │       │   ├── firmware-stripped.elf
-│   │       │   ├── firmware.map
+│   │       │   └── provenance.txt
+│   │       ├── malformed/
+│   │       │   ├── firmware.elf
 │   │       │   ├── fixture.toml
-│   │       │   └── plain.ld
-│   │       └── ram-exec/
-│   │           ├── source/
-│   │           │   └── main.c
+│   │       │   └── provenance.txt
+│   │       └── other/
 │   │           ├── firmware.elf
-│   │           ├── firmware.map
 │   │           ├── fixture.toml
-│   │           └── ram-exec.ld
+│   │           └── provenance.txt
 │   ├── malformed/
 │   │   ├── empty.bin
 │   │   ├── README.md
@@ -1279,6 +1308,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_p0_workload.py
 │   ├── gen_p2_fixtures.py
 │   ├── gen_p5_compat_fixtures.py
+│   ├── gen_provenance_fixtures.py
 │   ├── gen_third_party_licenses.py
 │   ├── generate_baseline_artifacts.py
 │   ├── generate_design_tokens.py

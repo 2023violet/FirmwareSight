@@ -12,6 +12,7 @@ pub mod gate;
 pub mod identity;
 pub mod lto;
 pub mod memory;
+pub mod provenance;
 pub mod release;
 pub mod section;
 pub mod symbol;

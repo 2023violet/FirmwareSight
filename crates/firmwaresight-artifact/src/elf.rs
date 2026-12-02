@@ -16,6 +16,7 @@ use firmwaresight_core::domain::capability::{Availability, FormatSupport};
 use firmwaresight_core::domain::identity::{
     Architecture, ArtifactKind, Bitness, Endianness, Fact, Sha256,
 };
+use firmwaresight_core::domain::provenance::{self, EmbeddedProvenance};
 use firmwaresight_core::domain::section::{Section, SectionFlags, SectionRole};
 use firmwaresight_core::domain::symbol::{Symbol, SymbolBinding, SymbolKind, SymbolSectionRef};
 
@@ -36,6 +37,11 @@ pub struct ElfFacts {
     pub debug_sections_present: bool,
     pub elf_support: FormatSupport,
     pub debug_support: Availability,
+    /// The `.fwsight.provenance` section (ADR-0044 D2). It is not part of the snapshot.
+    pub provenance: EmbeddedProvenance,
+    /// SHA-256 of the `.comment` section's bytes, the toolchain fingerprint (ADR-0044 D3); `None` when the
+    /// ELF has no readable `.comment`.
+    pub toolchain_sha256: Option<String>,
 }
 
 fn map_architecture(value: ObjectArchitecture) -> Architecture {
@@ -297,6 +303,17 @@ pub fn parse(bytes: &[u8], _sha256: &Sha256) -> Result<ElfFacts, ArtifactError> 
     let symbol_table_present = !symbols.is_empty();
 
     let build_id = extract_build_id(&file);
+    let provenance = extract_provenance(&file);
+    let toolchain_sha256 = file
+        .section_by_name(".comment")
+        .and_then(|section| section.data().ok())
+        // A `.comment` with no bytes in the file fingerprints nothing; it must not make unrelated builds
+        // share the hash of the empty string (review of D10b).
+        .filter(|data| !data.is_empty())
+        .map(|data| {
+            use sha2::Digest;
+            crate::intake::lowercase_hex(&sha2::Sha256::digest(data))
+        });
 
     Ok(ElfFacts {
         architecture: map_architecture(file.architecture()),
@@ -315,7 +332,32 @@ pub fn parse(bytes: &[u8], _sha256: &Sha256) -> Result<ElfFacts, ArtifactError> 
         } else {
             Availability::Unavailable
         },
+        provenance,
+        toolchain_sha256,
     })
+}
+
+/// The `.fwsight.provenance` section, read only when its declared size is within the convention's bound so
+/// a hostile header cannot make the parser copy a large region (ADR-0044 D2).
+fn extract_provenance(file: &object::File<'_>) -> EmbeddedProvenance {
+    let Some(section) = file.section_by_name(provenance::SECTION_NAME) else {
+        return EmbeddedProvenance::Absent;
+    };
+    if section.size() > provenance::MAX_SECTION_BYTES {
+        return EmbeddedProvenance::Malformed(format!(
+            "the {} section declares {} bytes, more than the {} this convention allows",
+            provenance::SECTION_NAME,
+            section.size(),
+            provenance::MAX_SECTION_BYTES
+        ));
+    }
+    match section.data() {
+        Ok(data) => provenance::parse_section(data),
+        Err(_) => EmbeddedProvenance::Malformed(format!(
+            "the {} section could not be read from the file",
+            provenance::SECTION_NAME
+        )),
+    }
 }
 
 /// Build-id from `.note.gnu.build-id`, with explicit bounds checks on every length read from

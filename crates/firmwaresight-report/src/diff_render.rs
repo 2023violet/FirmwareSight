@@ -17,6 +17,7 @@ use firmwaresight_core::domain::diff::{
 use firmwaresight_core::domain::attribution::LTO_PARTITIONS_KEY;
 
 use crate::diff::{ByteChangeDto, DiffResultDto, ObjectChangesDto};
+use firmwaresight_core::domain::provenance::{Freshness, Verdict};
 
 /// Every colour, size and radius below is a value from `assets/design-tokens.json` (0.4.0, light
 /// theme), restated here because a standalone file cannot read the desktop's `tokens.css`.
@@ -781,6 +782,47 @@ fn render_objects(attribution: &ObjectChangesDto, out: &mut String) {
         "<p class=\"meta\">Not claimable here: {}</p>\n",
         escape_html(&attribution.reason)
     ));
+}
+
+/// The printed word for a freshness verdict (ADR-0044 D5).
+#[must_use]
+pub const fn verdict_word(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Fresh => "FRESH",
+        Verdict::Stale => "STALE",
+        Verdict::Review => "REVIEW",
+        Verdict::Inconsistent => "INCONSISTENT",
+        Verdict::ConfigIndistinguishable => "CONFIG INDISTINGUISHABLE",
+        Verdict::Unknown => "UNKNOWN",
+    }
+}
+
+/// The "Baseline freshness" block of the text report (ADR-0044 D6): one entry per side a commit was expected
+/// for, empty when neither was. Every word is Core's.
+#[must_use]
+pub fn render_freshness(base: Option<&Freshness>, target: Option<&Freshness>) -> String {
+    use crate::text::{heading, state_tag, wrap};
+
+    if base.is_none() && target.is_none() {
+        return String::new();
+    }
+    let mut out = heading("Baseline freshness");
+    for (side, freshness) in [("Base", base), ("Target", target)] {
+        let Some(freshness) = freshness else { continue };
+        out.push_str(&format!(
+            "  {side:<7}{} expected {}, {}\n",
+            state_tag(verdict_word(freshness.verdict)),
+            freshness.expected,
+            freshness.basis.map_or_else(
+                || "no provenance".to_owned(),
+                |basis| format!("on {} evidence", basis.as_str())
+            )
+        ));
+        for reason in &freshness.reasons {
+            out.push_str(&wrap(reason, "           · ", "             "));
+        }
+    }
+    out
 }
 
 /// The CLI's human default: summary plus the contributors a reader asks about first.

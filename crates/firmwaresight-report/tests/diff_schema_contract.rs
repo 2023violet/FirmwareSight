@@ -876,3 +876,55 @@ fn parent_absent_is_optional_within_major_two_and_closed_when_present() {
     invented["symbolChanges"][0]["parentAbsent"] = serde_json::json!("inlined");
     assert!(!validate(&invented).is_empty(), "the value set is closed");
 }
+
+#[test]
+fn freshness_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0044 D6 added `freshness` inside major 2 (`04_TECH/26`: additive, with a contract test). A document
+    // without an expected commit omits it and must validate; one with it must validate; its sets are closed.
+    use firmwaresight_core::domain::provenance::{Freshness, ProvenanceSource, Verdict};
+
+    let result = rich_diff();
+    let plain = document(&result);
+    assert!(
+        plain.get("freshness").is_none(),
+        "no expected commit, no key"
+    );
+    assert!(validate(&plain).is_empty());
+
+    let stale = Freshness {
+        expected: "a10b5e0000000000000000000000000000000001".to_owned(),
+        verdict: Verdict::Stale,
+        basis: Some(ProvenanceSource::Embedded),
+        reasons: vec!["the image says it was built from commit b20c…, not a10b…".to_owned()],
+    };
+    let unknown = Freshness {
+        expected: "b20c6f0000000000000000000000000000000002".to_owned(),
+        verdict: Verdict::Unknown,
+        basis: None,
+        reasons: vec!["which commit this build came from cannot be proven".to_owned()],
+    };
+    let dto = DiffResultDto::from_diff(&result).with_freshness(Some(&stale), Some(&unknown));
+    let doc: Value =
+        serde_json::from_str(&diff_render::render_json(&dto)).expect("the renderer emits JSON");
+    assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+    assert_eq!(doc["freshness"]["base"]["verdict"], "stale");
+    assert_eq!(doc["freshness"]["base"]["basis"], "embedded");
+    assert!(doc["freshness"]["target"]["basis"].is_null());
+
+    let only_target = DiffResultDto::from_diff(&result).with_freshness(None, Some(&unknown));
+    let doc_target: Value = serde_json::from_str(&diff_render::render_json(&only_target))
+        .expect("the renderer emits JSON");
+    assert!(doc_target["freshness"].get("base").is_none());
+    assert!(validate(&doc_target).is_empty());
+
+    for (pointer, bad) in [
+        ("/freshness/base/verdict", serde_json::json!("probablyFine")),
+        ("/freshness/base/basis", serde_json::json!("guessed")),
+        ("/freshness/base/expected", serde_json::json!("a10b5e0")),
+        ("/freshness/base/reasons", serde_json::json!([])),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+}

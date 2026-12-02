@@ -131,10 +131,11 @@ fn a_build_stored_before_0007_reads_unavailable_after_the_migration() {
         let mut db = Database::open(&file.0).expect("opens");
         db.import_snapshot("p", "P", &snapshot).expect("imports");
         // Step the store back to what migration 0006 left: no object table, no pin log, no region usage,
-        // no 0007-0009 record.
+        // no build provenance, no 0007-0010 record.
         db.connection()
             .execute_batch(
-                "DROP TABLE region_usage;
+                "DROP TABLE build_provenance;
+                 DROP TABLE region_usage;
                  DROP TABLE region_usage_sets;
                  DROP TABLE baseline_pin_events;
                  DROP TABLE object_contributions;
@@ -143,15 +144,16 @@ fn a_build_stored_before_0007_reads_unavailable_after_the_migration() {
             .expect("stepped down to 6");
     }
 
-    let db = Database::open(&file.0).expect("migrates 6 -> 9");
+    let db = Database::open(&file.0).expect("migrates 6 -> 10");
     let version: i64 = db
         .connection()
         .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
             row.get(0)
         })
         .expect("reads");
-    // 0007, R5's 0008 (the baseline pin log) and D8's 0009 (region usage) are applied in order.
-    assert_eq!(version, 9);
+    // 0007, R5's 0008 (the baseline pin log), D8's 0009 (region usage) and D10b's 0010 (build provenance)
+    // are applied in order.
+    assert_eq!(version, 10);
     assert_eq!(
         db.object_attribution(&snapshot_id).expect("reads"),
         None,

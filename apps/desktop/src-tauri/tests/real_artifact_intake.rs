@@ -780,6 +780,8 @@ fn the_selection_path_adds_no_schema_migration() {
             "0008_baseline_pins".to_owned(),
             // D8 / ADR-0041: per-region usage for History trends.
             "0009_region_usage".to_owned(),
+            // D10b / ADR-0044: build provenance for baseline freshness.
+            "0010_build_provenance".to_owned(),
         ],
         "every migration belongs to a named stage, and none of them is the selection path's"
     );

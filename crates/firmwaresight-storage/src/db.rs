@@ -13,7 +13,7 @@ use firmwaresight_core::domain::memory::{
 };
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_evidence_keyed_by_build.sql");
@@ -24,6 +24,7 @@ const MIGRATION_0006: &str = include_str!("../migrations/0006_release_attachment
 const MIGRATION_0007: &str = include_str!("../migrations/0007_object_contributions.sql");
 const MIGRATION_0008: &str = include_str!("../migrations/0008_baseline_pins.sql");
 const MIGRATION_0009: &str = include_str!("../migrations/0009_region_usage.sql");
+const MIGRATION_0010: &str = include_str!("../migrations/0010_build_provenance.sql");
 
 /// Applied in version order, each in its own transaction, so a failed upgrade leaves the previous
 /// schema and every row in it exactly as they were.
@@ -37,6 +38,7 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
     (7, "0007_object_contributions", MIGRATION_0007),
     (8, "0008_baseline_pins", MIGRATION_0008),
     (9, "0009_region_usage", MIGRATION_0009),
+    (10, "0010_build_provenance", MIGRATION_0010),
 ];
 
 /// Everything the P0 round-trip test compares against the in-memory snapshot.
@@ -258,22 +260,11 @@ impl Database {
             .map_err(|source| StorageError::Write {
                 detail: format!("begin: {source}"),
             })?;
-        let existing: Option<String> = tx
-            .query_row(
-                "SELECT id FROM builds WHERE snapshot_id = ?1 ORDER BY id LIMIT 1",
-                params![snapshot.id().as_str()],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(write_err)?;
-        if let Some(build_id) = existing {
-            return Ok(RecordOutcome::AlreadyStored(build_id));
-        }
-        let build_id = write_build(&tx, project_id, project_name, snapshot)?;
+        let outcome = record_in(&tx, project_id, project_name, snapshot)?;
         tx.commit().map_err(|source| StorageError::Write {
             detail: format!("commit: {source}"),
         })?;
-        Ok(RecordOutcome::Stored(build_id))
+        Ok(outcome)
     }
 
     pub fn summary(&self, build_id: &str) -> Result<BuildSummary, StorageError> {
@@ -372,6 +363,33 @@ impl RecordOutcome {
             Self::Stored(id) | Self::AlreadyStored(id) => id,
         }
     }
+}
+
+/// [`Database::record_snapshot`]'s body, inside the caller's `IMMEDIATE` transaction, so
+/// [`Database::record_build`] can add provenance rows to the same transaction.
+pub(crate) fn record_in(
+    tx: &rusqlite::Transaction<'_>,
+    project_id: &str,
+    project_name: &str,
+    snapshot: &BuildSnapshot,
+) -> Result<RecordOutcome, StorageError> {
+    let existing: Option<String> = tx
+        .query_row(
+            "SELECT id FROM builds WHERE snapshot_id = ?1 ORDER BY id LIMIT 1",
+            params![snapshot.id().as_str()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(write_err)?;
+    if let Some(build_id) = existing {
+        return Ok(RecordOutcome::AlreadyStored(build_id));
+    }
+    Ok(RecordOutcome::Stored(write_build(
+        tx,
+        project_id,
+        project_name,
+        snapshot,
+    )?))
 }
 
 /// Every row of one build, inside the caller's transaction.

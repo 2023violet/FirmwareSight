@@ -61,6 +61,10 @@ pub struct Analysis {
     pub map_evidence: Option<MapEvidence>,
     pub capabilities: Capabilities,
     pub memory: MemoryFootprint,
+    /// The image's own provenance section (ADR-0044 D2). Outside the snapshot, so it changes no snapshot id.
+    pub provenance: firmwaresight_core::domain::provenance::EmbeddedProvenance,
+    /// SHA-256 of the `.comment` section, the toolchain fingerprint (ADR-0044 D3).
+    pub toolchain_sha256: Option<String>,
     /// Wall-clock stage timings for `P0_PERFORMANCE_REPORT.md`.
     ///
     /// They live here and never in the DTO: a benchmark number must not leak into the
@@ -207,6 +211,8 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         map_evidence,
         capabilities,
         memory,
+        provenance: facts.provenance,
+        toolchain_sha256: facts.toolchain_sha256,
         parse_ms,
         normalize_ms: normalize_start.elapsed().as_millis(),
     })
