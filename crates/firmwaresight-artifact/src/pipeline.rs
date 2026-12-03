@@ -68,6 +68,9 @@ pub struct Analysis {
     /// What the image's DWARF says about inlining (ADR-0046 D11-1), or why it says nothing. Outside the
     /// snapshot, so it changes no snapshot id, and a stored build does not keep it.
     pub inlining: firmwaresight_core::domain::inlining::InlineEvidence,
+    /// What the image's DWARF says about struct and union layout (ADR-0046 D11-2), or why it says nothing.
+    /// Outside the snapshot like `inlining`, and read from the same load of the DWARF.
+    pub layout: firmwaresight_core::domain::layout::LayoutEvidence,
     /// Wall-clock stage timings for `P0_PERFORMANCE_REPORT.md`.
     ///
     /// They live here and never in the DTO: a benchmark number must not leak into the
@@ -106,7 +109,10 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
 
     let parse_start = std::time::Instant::now();
     let mut facts = elf::parse(&input.bytes, &input.sha256)?;
-    let inlining = crate::dwarf::inline_evidence(&input.bytes);
+    let crate::dwarf::DwarfEvidence {
+        inlining,
+        layout: type_layout,
+    } = crate::dwarf::evidence(&input.bytes);
 
     let mut map_input = None;
     let mut map_evidence = None;
@@ -218,6 +224,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         provenance: facts.provenance,
         toolchain_sha256: facts.toolchain_sha256,
         inlining,
+        layout: type_layout,
         parse_ms,
         normalize_ms: normalize_start.elapsed().as_millis(),
     })

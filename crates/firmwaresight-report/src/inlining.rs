@@ -31,7 +31,7 @@ pub struct InlineSideDto {
 }
 
 impl InlineSideDto {
-    fn from_state(state: &SideState) -> Self {
+    pub(crate) fn from_state(state: &SideState) -> Self {
         match state {
             SideState::Available => Self {
                 state: "available",
@@ -382,7 +382,7 @@ pub fn render_analysis(attribution: &InlineAttribution) -> String {
     out
 }
 
-fn clip(value: &str, width: usize) -> String {
+pub(crate) fn clip(value: &str, width: usize) -> String {
     if value.chars().count() <= width {
         value.to_owned()
     } else {
@@ -392,13 +392,13 @@ fn clip(value: &str, width: usize) -> String {
     }
 }
 
-fn md_escape(value: &str) -> String {
+pub(crate) fn md_escape(value: &str) -> String {
     value.replace('|', "\\|")
 }
 
 /// A name read from DWARF, which is untrusted input: control characters cannot reach a terminal or a
 /// table row.
-fn printable(value: &str) -> String {
+pub(crate) fn printable(value: &str) -> String {
     value
         .chars()
         .map(|c| if c.is_control() { '?' } else { c })
@@ -406,7 +406,7 @@ fn printable(value: &str) -> String {
 }
 
 /// A name inside a Markdown code span in a table cell: `operator|` must not open a column.
-fn md_name(value: &str) -> String {
+pub(crate) fn md_name(value: &str) -> String {
     md_escape(&printable(value)).replace('`', "'")
 }
 

@@ -62,6 +62,10 @@ pub struct DiffResultDto {
     /// major 2.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inlining: Option<crate::inlining::InliningDto>,
+    /// Struct and union layout from DWARF (ADR-0046 D11-2): present only when a side has DWARF. Additive
+    /// within major 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::layout::LayoutDto>,
 }
 
 /// The freshness of each side a commit was expected for.
@@ -704,6 +708,7 @@ impl DiffResultDto {
                 .collect(),
             freshness: None,
             inlining: None,
+            layout: None,
         }
     }
 
@@ -714,6 +719,14 @@ impl DiffResultDto {
         inlining: &firmwaresight_core::domain::inlining::InlineDiff,
     ) -> Self {
         self.inlining = crate::inlining::InliningDto::from_diff(inlining);
+        self
+    }
+
+    /// The same document with its struct and union layout comparison (ADR-0046 D11-2). Unchanged when
+    /// neither side has DWARF.
+    #[must_use]
+    pub fn with_layout(mut self, layout: &firmwaresight_core::domain::layout::LayoutDiff) -> Self {
+        self.layout = crate::layout::LayoutDto::from_diff(layout);
         self
     }
 

@@ -90,6 +90,11 @@ Inline attribution (ADR-0046 D11-1): `dwarf::inline_evidence` reads the outermos
 function into plain records on `pipeline::Analysis`, beside the snapshot and not inside it, under the bounds in
 ADR-0046. Core's `domain::inlining` splits function bytes and diff rows from those records.
 
+Struct and union layout (ADR-0046 D11-2): `dwarf::evidence` loads the DWARF sections once and reads both facts;
+the layout pass records every struct and union definition with each member's bit offset and bit size into
+`pipeline::Analysis::layout`, beside the snapshot. Core's `domain::layout` names and merges the types, finds
+padding, and compares two builds.
+
 ## 6. MAP
 
 Toolchain adapter interface:

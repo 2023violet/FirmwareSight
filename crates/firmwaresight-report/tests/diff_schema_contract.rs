@@ -1056,3 +1056,115 @@ fn inlining_is_optional_within_major_two_and_closed_when_present() {
     extra["inlining"]["functions"][0]["share"] = serde_json::json!(0.5);
     assert!(!validate(&extra).is_empty(), "rows are closed");
 }
+
+#[test]
+fn layout_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0046 D11-2 added `layout` inside major 2 (`04_TECH/26`: additive, with a contract test). Neither
+    // side with DWARF omits the key; one side without DWARF names its reason and compares nothing.
+    use firmwaresight_core::domain::layout::{
+        Aggregate, LayoutEvidence, LayoutRecords, Layouts, MemberRecord, TypeRecord, compare,
+        layouts,
+    };
+
+    let result = rich_diff();
+    let none = Layouts::Unavailable {
+        reason: "no .debug_info".to_owned(),
+    };
+    let plain = DiffResultDto::from_diff(&result).with_layout(&compare(&none, &none));
+    let plain: Value = serde_json::from_str(&diff_render::render_json(&plain)).expect("JSON");
+    assert!(
+        plain.get("layout").is_none(),
+        "no DWARF on either side, no key"
+    );
+    assert!(validate(&plain).is_empty());
+
+    let member = |name: &str, offset_bits, size_bits, bitfield| MemberRecord {
+        name: Some(name.to_owned()),
+        offset_bits: Some(offset_bits),
+        size_bits: Some(size_bits),
+        bitfield,
+    };
+    let build = |members: Vec<MemberRecord>, size, extra: bool| {
+        let mut types = vec![TypeRecord {
+            kind: Aggregate::Struct,
+            tag: Some("frame".to_owned()),
+            typedef: None,
+            size: Some(size),
+            members,
+        }];
+        if extra {
+            types.push(TypeRecord {
+                kind: Aggregate::Union,
+                tag: Some("word".to_owned()),
+                typedef: None,
+                size: None,
+                members: Vec::new(),
+            });
+        }
+        layouts(&LayoutEvidence::Available(LayoutRecords { types }))
+    };
+    let base = build(
+        vec![member("id", 0, 8, false), member("t", 32, 32, false)],
+        8,
+        false,
+    );
+    let target = build(
+        vec![
+            member("t", 0, 32, false),
+            member("id", 32, 8, false),
+            member("on", 40, 1, true),
+        ],
+        8,
+        true,
+    );
+
+    let one_side = DiffResultDto::from_diff(&result).with_layout(&compare(&none, &target));
+    let one_side: Value = serde_json::from_str(&diff_render::render_json(&one_side)).expect("JSON");
+    assert!(validate(&one_side).is_empty(), "{:?}", validate(&one_side));
+    assert_eq!(one_side["layout"]["base"]["state"], "unavailable");
+    assert_eq!(one_side["layout"]["types"], serde_json::json!([]));
+
+    let dto = DiffResultDto::from_diff(&result).with_layout(&compare(&base, &target));
+    let doc: Value = serde_json::from_str(&diff_render::render_json(&dto)).expect("JSON");
+    assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+    assert_eq!(doc["layout"]["source"], "dwarf");
+    assert_eq!(doc["layout"]["types"][0]["name"], "struct frame");
+    assert_eq!(doc["layout"]["types"][0]["change"], "changed");
+    assert_eq!(doc["layout"]["types"][0]["paddingDeltaBits"], -1);
+    assert_eq!(doc["layout"]["types"][1]["change"], "added");
+    assert!(
+        doc["layout"]["types"][1]["target"]["paddingBits"].is_null(),
+        "unknown, never 0"
+    );
+    let members = doc["layout"]["types"][0]["members"]
+        .as_array()
+        .expect("members");
+    assert!(
+        members
+            .iter()
+            .any(|m| m["change"] == "added" && m["target"]["bitfield"] == true)
+    );
+
+    for (pointer, bad) in [
+        ("/layout/source", serde_json::json!("guess")),
+        ("/layout/types/0/change", serde_json::json!("grown")),
+        (
+            "/layout/types/0/members/0/change",
+            serde_json::json!("shuffled"),
+        ),
+        ("/layout/types/0/target/kind", serde_json::json!("class")),
+        ("/layout/types/0/target/paddingBits", serde_json::json!(-1)),
+        (
+            "/layout/types/0/members/0/target/offsetBits",
+            serde_json::json!("0"),
+        ),
+        ("/layout/unchangedTypes", serde_json::json!(null)),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+    let mut extra = doc;
+    extra["layout"]["types"][0]["holes"] = serde_json::json!([]);
+    assert!(!validate(&extra).is_empty(), "rows are closed");
+}

@@ -78,6 +78,9 @@
     "inlining": {
       "$ref": "#/$defs/inlining"
     },
+    "layout": {
+      "$ref": "#/$defs/layout"
+    },
     "extensions": {
       "type": "object",
       "additionalProperties": true,
@@ -1467,6 +1470,244 @@
             "null"
           ],
           "minimum": 0
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "base",
+        "target",
+        "types",
+        "omittedTypes",
+        "unchangedTypes",
+        "ambiguous",
+        "omittedAmbiguous"
+      ],
+      "description": "Struct and union layout compared between the two builds, from DWARF (ADR-0046 D11-2). Optional within major 2: present only when at least one side has DWARF. Types are matched by name and compared only when both sides have DWARF; otherwise `types` is empty and each side says why. A padding that cannot be worked out is null, never 0.",
+      "properties": {
+        "source": {
+          "enum": [
+            "dwarf"
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "target": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layoutType"
+          }
+        },
+        "omittedTypes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unchangedTypes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ambiguous": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names defined in more than one way on either side; not compared."
+        },
+        "omittedAmbiguous": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "layoutType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "change",
+        "sizeDelta",
+        "paddingDeltaBits",
+        "base",
+        "target",
+        "members",
+        "omittedMembers"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "`struct foo`, `union bar`, or the typedef that names an anonymous type."
+        },
+        "change": {
+          "enum": [
+            "added",
+            "removed",
+            "changed"
+          ]
+        },
+        "sizeDelta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Bytes; null unless both sides have the type with a known size."
+        },
+        "paddingDeltaBits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Null unless both paddings are known."
+        },
+        "base": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/layoutTypeSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/layoutTypeSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layoutMember"
+          }
+        },
+        "omittedMembers": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "layoutTypeSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "size",
+        "paddingBits",
+        "members"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "struct",
+            "union"
+          ]
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Bytes; null when DWARF gives the size as an expression."
+        },
+        "paddingBits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Null when the size or any member's place or size is unknown."
+        },
+        "members": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "layoutMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "change",
+        "base",
+        "target"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Null for an anonymous member."
+        },
+        "change": {
+          "enum": [
+            "added",
+            "removed",
+            "moved",
+            "resized",
+            "movedResized"
+          ]
+        },
+        "base": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/layoutMemberSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/layoutMemberSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "layoutMemberSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offsetBits",
+        "sizeBits",
+        "bitfield"
+      ],
+      "properties": {
+        "offsetBits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "sizeBits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "bitfield": {
+          "type": "boolean"
         }
       }
     }

@@ -20,6 +20,7 @@
 
 mod images;
 mod inline;
+mod layout;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -230,6 +231,11 @@ struct AnalyzeArgs {
     /// the JSON document's shape does not change (ADR-0033 D7).
     #[arg(long, conflicts_with = "json")]
     objects: bool,
+
+    /// Also print the members of the struct or union with this name, with its padding, from the image's
+    /// DWARF (ADR-0046 D11-2). `struct foo`, `foo` or a typedef name. Text only. Not with --images.
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["json", "images"])]
+    layout: Option<String>,
 
     /// Write a Markdown report (GFM, no HTML) for a pull request or a review record, without replacing an
     /// existing file. It is a reading copy and never part of a release bundle.
@@ -647,11 +653,19 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 print!("{}", render::render_json(&dto));
             } else {
                 let inlined = inline::attribution(&analysis);
+                let types = layout::layouts(&analysis);
                 print!(
-                    "{}{}",
+                    "{}{}{}",
                     render::render_human_with_region_usage(&dto, &analysis.memory.region_usage),
-                    firmwaresight_report::inlining::render_analysis(&inlined)
+                    firmwaresight_report::inlining::render_analysis(&inlined),
+                    firmwaresight_report::layout::render_analysis(&types)
                 );
+                if let Some(name) = &args.layout {
+                    print!(
+                        "{}",
+                        firmwaresight_report::layout::render_types(&types, name)
+                    );
+                }
                 if args.objects {
                     print!(
                         "{}",
@@ -660,6 +674,7 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 }
                 eprintln!("diagnostics: map {}", map_state(&analysis));
                 eprintln!("diagnostics: inlining {}", inline::state(&inlined));
+                eprintln!("diagnostics: layout {}", layout::state(&types));
                 eprintln!("diagnostics: provenance {}", provenance_line(&analysis));
                 eprintln!(
                     "diagnostics: hash {} ms, read {} ms, parse {} ms, normalize {} ms, operation {operation_id}",
@@ -782,9 +797,12 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     let (base_inline, target_inline) = (inline::attribution(&base), inline::attribution(&target));
     let inline_diff =
         firmwaresight_core::domain::inlining::compare(&base_inline, &target_inline, &result);
+    let (base_types, target_types) = (layout::layouts(&base), layout::layouts(&target));
+    let layout_diff = firmwaresight_core::domain::layout::compare(&base_types, &target_types);
     let dto = DiffResultDto::from_diff(&result)
         .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
-        .with_inlining(&inline_diff);
+        .with_inlining(&inline_diff)
+        .with_layout(&layout_diff);
 
     if args.svg.is_some() || args.png.is_some() || args.report_html.is_some() {
         let report = VisualReport::compare(&dto, &result);
@@ -806,9 +824,10 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         && let Some(code) = write_markdown(
             path,
             &format!(
-                "{}{}",
+                "{}{}{}",
                 markdown::comparison(&result),
-                firmwaresight_report::inlining::markdown_diff(&inline_diff)
+                firmwaresight_report::inlining::markdown_diff(&inline_diff),
+                firmwaresight_report::layout::markdown_diff(&layout_diff)
             ),
             args.json,
             operation_id,
@@ -847,9 +866,10 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     } else {
         print!("{}", diff_render::render_human(&result));
         print!(
-            "{}{}",
+            "{}{}{}",
             diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref()),
-            firmwaresight_report::inlining::render_diff(&inline_diff)
+            firmwaresight_report::inlining::render_diff(&inline_diff),
+            firmwaresight_report::layout::render_diff(&layout_diff)
         );
         eprintln!("diagnostics: old map {}", map_state(&base));
         eprintln!("diagnostics: new map {}", map_state(&target));
@@ -857,6 +877,11 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             "diagnostics: inlining old {} · new {}",
             inline::state(&base_inline),
             inline::state(&target_inline)
+        );
+        eprintln!(
+            "diagnostics: layout old {} · new {}",
+            layout::state(&base_types),
+            layout::state(&target_types)
         );
         if args.html.is_some() {
             eprintln!("diagnostics: html written to the requested file");

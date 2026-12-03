@@ -9,7 +9,8 @@
     "scripts/gen_d4_armlink_fixtures.py",
     "scripts/gen_lto_fixtures.py",
     "scripts/gen_provenance_fixtures.py",
-    "scripts/gen_dwarf_fixtures.py"
+    "scripts/gen_dwarf_fixtures.py",
+    "scripts/gen_layout_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -131,6 +132,78 @@
       "path": "fixtures/elf/dwarf/partial/fixture.toml",
       "sha256": "29203fc80ca3b7f7dd894c3b951b9a7ffd4c18b79ae1d6e1982517933f7c03df",
       "fixture": "dwarf-partial",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v1/main.c",
+      "sha256": "b5754c0098d71dde83de7477b1e0fa1ae8a7acd803b5a60fea3dc84d9d24ea45",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v1/other.c",
+      "sha256": "9ac024f6a5e8b43c634c3d785a6549f2e9f5437dbf3314fbc2e2728b6d0ec04a",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v1/types.h",
+      "sha256": "0e410025cf69333f9bfc7f5ea22ee0afbc4ee2a9be0f5fd22316625e302fefcb",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v2/main.c",
+      "sha256": "efc591a313def34bffd23fd26f81eb6b3f06540ff6b96050131ccd44ae58a803",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v2/other.c",
+      "sha256": "9ac024f6a5e8b43c634c3d785a6549f2e9f5437dbf3314fbc2e2728b6d0ec04a",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/source/v2/types.h",
+      "sha256": "b3a0b8592331ab20e2eb061e697c5b462612edaf8dbb06fa6b8ad206893483ac",
+      "fixture": "layout-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/v1-dwarf4/firmware.elf",
+      "sha256": "34a2026d52e3f284566410d443ed519fd8537c080f997e4f9eb4431e484d9eb8",
+      "fixture": "layout-v1-dwarf4",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/layout/v1-dwarf4/fixture.toml",
+      "sha256": "5f65debdeaaefe88dccf8df6d19d4cae47f54e4aca14b074b622e1ef457ac468",
+      "fixture": "layout-v1-dwarf4",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/v1/firmware.elf",
+      "sha256": "ed25004c7ef2ae3eeac6cb8292565b5d65081c2773c4c7eef9389c566ae3537d",
+      "fixture": "layout-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/layout/v1/fixture.toml",
+      "sha256": "14f503c0cb736b9587b4f2f267cf6b6ad5f4bd278f3ff05fa329eec5a6f63ab4",
+      "fixture": "layout-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/layout/v2/firmware.elf",
+      "sha256": "4ead1135a41119833e0d5e884cc26876e2ece8109015ee10f8886cf4176d5e3d",
+      "fixture": "layout-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/layout/v2/fixture.toml",
+      "sha256": "168d25d9afcfa738e571542afbc907afde55910b769aca731e740d4076d7757c",
+      "fixture": "layout-v2",
       "purpose": "fixture-support"
     },
     {

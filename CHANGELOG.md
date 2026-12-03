@@ -12,6 +12,12 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Struct and union layout, and what changed between two builds (ADR-0046, D11-2).** For an ELF built with `-g`, FirmwareSight now reads every struct and union from DWARF: its size, each member's offset and size, and the padding between and after them. Bitfields are placed to the bit, from DWARF 4 and DWARF 5 alike.
+  - `fwsight analyze` lists the types with the most padding; `--layout NAME` prints one type's members with the padding where it lies. On the first user's image, `struct foc_board_calibration` is 6,784 B with 108 members and 43 B of padding.
+  - `fwsight diff` compares two `-g` builds: types added and removed, and in a changed type its size and padding change and its added, removed, moved and resized members.
+  - A side without DWARF says so with its reason, and nothing is compared against it. A padding that cannot be worked out is unknown, never 0. A name two files define differently is reported as ambiguous, not merged. A base read from the store has no layout.
+  - The diff JSON gains an optional `layout` object within major 2, present only when a side has DWARF. `--markdown` carries the same table. The analysis JSON and the desktop are unchanged.
+
 - **A `-g` build no longer floods the symbol comparison (ADR-0043 A2, D10a-4).** With `-g` and LTO, GCC defines symbols in `.debug_info`: unnamed labels and one weak `<file>.c.<hash>` anchor per unit. They were compared as added `Unknown` symbols, most of them ambiguous. Between the first user's builds with and without `-g` (identical `.bin`), the diff listed 1,597 added `Unknown` rows. On the repository's `-g` fixtures, all 48 such rows leave.
   - They now leave the symbol comparison, like ARM mapping, FILE and SECTION symbols, and are counted per side as `symbolComparison.excluded.{base,target}.debug`. The key is optional within diff major 2 and always written from now on.
   - The rule reads only the section's debug role. A section GNU ld wrote without `SHF_ALLOC` because it is empty (`.spim`, `.export_exit`) keeps its symbols: `_spim_start` and its like are real addresses.

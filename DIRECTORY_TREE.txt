@@ -301,6 +301,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   ├── src/
 │   │   │   ├── images.rs
 │   │   │   ├── inline.rs
+│   │   │   ├── layout.rs
 │   │   │   └── main.rs
 │   │   ├── tests/
 │   │   │   ├── ci_cli.rs
@@ -310,6 +311,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── golden.rs
 │   │   │   ├── images_cli.rs
 │   │   │   ├── inlining_cli.rs
+│   │   │   ├── layout_cli.rs
 │   │   │   ├── lto_cli.rs
 │   │   │   ├── markdown_cli.rs
 │   │   │   ├── objects_cli.rs
@@ -712,6 +714,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── composition_conservation.rs
 │   │   │   ├── d4_armlink_fixtures.rs
 │   │   │   ├── dwarf_fixtures.rs
+│   │   │   ├── layout_fixtures.rs
 │   │   │   ├── m2_object_fixtures.rs
 │   │   │   ├── map_companion_identity.rs
 │   │   │   ├── p0_acceptance.rs
@@ -744,6 +747,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── gate.rs
 │   │   │   │   ├── identity.rs
 │   │   │   │   ├── inlining.rs
+│   │   │   │   ├── layout.rs
 │   │   │   │   ├── lto.rs
 │   │   │   │   ├── memory.rs
 │   │   │   │   ├── mod.rs
@@ -791,6 +795,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── images.rs
 │   │   │   ├── inlining.rs
 │   │   │   ├── junit.rs
+│   │   │   ├── layout.rs
 │   │   │   ├── lib.rs
 │   │   │   ├── markdown.rs
 │   │   │   ├── release.rs
@@ -878,6 +883,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D10C-MULTI-IMAGE/
 │   │   └── README.md
 │   ├── D11-1-INLINE/
+│   │   └── README.md
+│   ├── D11-2-LAYOUT/
 │   │   └── README.md
 │   ├── D11-SPIKE/
 │   │   └── README.md
@@ -1009,6 +1016,25 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── fixture.c
 │   │   │   ├── provenance.json
 │   │   │   └── README.md
+│   │   ├── layout/
+│   │   │   ├── source/
+│   │   │   │   ├── v1/
+│   │   │   │   │   ├── main.c
+│   │   │   │   │   ├── other.c
+│   │   │   │   │   └── types.h
+│   │   │   │   └── v2/
+│   │   │   │       ├── main.c
+│   │   │   │       ├── other.c
+│   │   │   │       └── types.h
+│   │   │   ├── v1/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   └── fixture.toml
+│   │   │   ├── v1-dwarf4/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   └── fixture.toml
+│   │   │   └── v2/
+│   │   │       ├── firmware.elf
+│   │   │       └── fixture.toml
 │   │   ├── lto/
 │   │   │   ├── full/
 │   │   │   │   ├── firmware.elf
@@ -1332,6 +1358,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_desktop_icons.py
 │   ├── gen_dwarf_fixtures.py
 │   ├── gen_interop_fixtures.py
+│   ├── gen_layout_fixtures.py
 │   ├── gen_lto_fixtures.py
 │   ├── gen_m2_object_fixtures.py
 │   ├── gen_p0_fixtures.py

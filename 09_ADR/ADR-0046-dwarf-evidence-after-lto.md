@@ -5,14 +5,14 @@ product: "FirmwareSight"
 version: "0.9.0"
 status: "BASELINE"
 owner: "Engineering"
-last_updated: "2026-12-02"
+last_updated: "2026-12-03"
 ---
 
 # ADR-0046: DWARF evidence after link-time optimization
 
 ## Status
 
-**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them. **D11-1 (inline attribution)** was authorized on 2026-12-02 (G11); what its implementation settled is under "D11-1 clarifications" below. D11-2 and D11-3 are not authorized.
+**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them. **D11-1 (inline attribution)** was authorized on 2026-12-02 (G11); what its implementation settled is under "D11-1 clarifications" below. **D11-2 (struct and union layout)** was authorized on 2026-12-03 (G14); see "D11-2 clarifications". D11-3 is not authorized.
 
 ## Context
 
@@ -114,6 +114,27 @@ What the implementation of inline attribution settled, against P1–P4 and the o
 - **The dependency (P1).** `gimli` 0.34.0 with `default-features = false, features = ["read"]`. That needs neither `std` nor any other crate, so `gimli` is the only crate added to `Cargo.lock`. Rewriting the lock file also re-points some existing dependency edges to versions already locked (`windows-sys`, `syn`); no other crate is added or removed.
 - **Privacy (P4).** The split carries function names and byte counts only. `DW_AT_comp_dir` and `DW_AT_decl_file` are not read into any output. The committed fixtures are built with `-ffile-prefix-map` and checked for host paths.
 - **Cost.** On the reporting project's `-g` image, reading DWARF adds about 20–25 ms to `analyze` in a release build ([evidence/D11-1-INLINE](../evidence/D11-1-INLINE/README.md)).
+
+## D11-2 clarifications
+
+What the implementation of struct and union layout settled, against P2–P4 and the open questions. *(D11-2)*
+
+- **Where the facts go.** As in D11-1: `diff:2` gains an optional `layout` object, additive within major 2, with a contract test. It is present only when at least one side has DWARF. `analysis:1` is unchanged. `fwsight analyze` prints a "Layout (DWARF)" text section, the ten types with the most padding, and one `diagnostics: layout …` line. `analyze --layout NAME` prints one type's members with its padding where it lies. The desktop does not show layout in D11-2.
+- **Open question 2, struct identity across builds: the name alone.** The declaring file is a path, and paths do not leave the machine (P4). A name is `struct foo` or `union bar` by its tag. An anonymous type is named by the first typedef that refers to it, directly or through qualifiers (`typedef struct { … } foo_t;` is `foo_t`, and so is `typedef volatile struct { … } foo_t;`). An anonymous type no typedef names is nested in another type, which already counts its bits; it is counted and not listed.
+- **One build's units.** Units repeat the types of shared headers. Copies with the same kind, size and members (name, offset, size) are one type. A name with two different definitions in one build is **ambiguous**: `analyze --layout` shows every definition, and a comparison lists the name but does not compare it (P3).
+- **Bitfields are exact, not unknown.** P2 listed a bitfield among the members whose place cannot be resolved; the spike had not read them. DWARF gives a bitfield's place to the bit, and on the reporting project's image 1,933 members are bitfields, most in the vendor's register types. So offsets and sizes are kept in bits:
+  - `DW_AT_data_bit_offset` (DWARF 4 and later) is the offset from the start of the type;
+  - `DW_AT_bit_offset` (DWARF 2–4) counts from the most significant bit of the storage unit (`DW_AT_byte_size`, or the member type's size) at `DW_AT_data_member_location`, so the byte order decides. A committed fixture built with DWARF 4 gives the same layout as the same source built with DWARF 5.
+  - Padding is reported in bits in JSON (`paddingBits`) and as bytes, or bytes and bits, in text.
+- **What is still unknown, never 0 (P2).** A member location that is an expression other than one `DW_OP_plus_uconst`; a struct member without a location (a union member without one is at 0, as DWARF allows); a type that cannot be followed within 32 typedef, qualifier and array links, or that lives in a type unit; an array dimension without a count, such as a flexible array member; a size DWARF gives as an expression. Any of them makes the member unknown and the type's padding unknown. A member that reaches past its type's end also makes the padding unknown.
+- **The comparison.**
+  - Types are compared only when both sides have DWARF. With one side unavailable, `types` is empty and the side says why: "added" next to a side that cannot be read would be a guess. A base read from the store is unavailable, as in D11-1.
+  - A type is changed when its kind or size differs, or a member is added, removed, moved or resized; members declared in another order at one offset are not a change. Within it, members are matched by name; anonymous members by their place among the anonymous members. A member is added, removed, moved (offset), resized (size), or moved and resized. A member whose type changed at the same offset and size is not reported.
+  - At most 30 types with 16 members each are listed, ordered by the size change (an added or removed type by its size), then the padding change, then name. The rest are counted, and so are the unchanged types. At most 20 ambiguous names are listed.
+- **What is read.** `DW_TAG_structure_type` and `DW_TAG_union_type` definitions. A C++ `DW_TAG_class_type` is sized, so a member of that type has a size, but it is not listed. Declarations are skipped, and so is a static data member, which takes no space. A C++ base class (`DW_TAG_inheritance`) is laid out as a member named `(base)`, so its bytes are never taken for padding; no committed fixture is C++, so this case is covered by the rule, not by a test.
+- **Bounds (P4).** The same section, DIE and depth limits as D11-1, counted for the layout pass on its own; a type link is followed at most 32 times. The two facts are read from one load of the sections, and each fails on its own: a limit the inline pass hits leaves the layout readable, and the other way round.
+- **Privacy (P4).** Type and member names, offsets and sizes only. `DW_AT_decl_file` is not read. The committed fixtures include no system header, so no toolchain path enters their DWARF, and they are checked for host paths.
+- **Cost.** On the reporting project's `-g` image, the parse stage with both DWARF passes takes 18–21 ms in a release build ([evidence/D11-2-LAYOUT](../evidence/D11-2-LAYOUT/README.md)).
 
 ## Consequences
 

@@ -252,6 +252,17 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
 - **`--images`.** Each image's text, Markdown and `diff:2` document carry the same section. A base read with `--base-from-store` is not split: the store keeps no DWARF facts.
 - At most 20 functions and 8 inlined functions per function are listed; the rest are counted.
 
+## Struct and union layout (D11-2, `ADR-0046`)
+
+- **What it needs.** An ELF built with `-g`, as for inline attribution. Without DWARF, a side is "not available" with its reason.
+- **`fwsight analyze`** prints a "Layout (DWARF)" section: how many struct and union types the image describes, the names defined in more than one way (not merged), the total padding, and the ten types with the most padding. stderr adds `diagnostics: layout …`. `analyze --json` is unchanged.
+- **`fwsight analyze <ELF> --layout NAME`** also prints that type's members: offset, size and name, with each piece of padding where it lies. `NAME` is `struct foo`, `foo` or a typedef name. Every definition of an ambiguous name is shown. Offsets are bytes; `4:3` is bit 3 of byte 4. Text only: not with `--json` or `--images`.
+- **`fwsight diff`** prints a "Layout (DWARF)" section when either side has DWARF. Types are compared only when both sides have DWARF: each changed type with its size and padding change, and its added, removed, moved and resized members; then the added and removed types. stderr adds `diagnostics: layout old … · new …`.
+  - `--json` adds an optional `layout` object, additive within diff major 2: `source`, each side's `state` and `reason`, `types[]` (`name`, `change`, `sizeDelta`, `paddingDeltaBits`, `base` / `target` as `{kind, size, paddingBits, members}` or `null`, `members[]` with `change` and each side's `{offsetBits, sizeBits, bitfield}` or `null`, `omittedMembers`), `omittedTypes`, `unchangedTypes`, `ambiguous` and `omittedAmbiguous`. With neither side carrying DWARF, the key is absent and the document is unchanged.
+  - `--markdown` adds the same table. `--summary-md`, `--html` and the visual exports are unchanged.
+- **`--images`.** Each image's text, Markdown and `diff:2` document carry the same section. A base read with `--base-from-store` has no layout: the store keeps no DWARF facts.
+- At most 30 types, 16 members per type and 20 ambiguous names are listed; the rest are counted.
+
 ## Exit codes
 
 - `0` success / gate pass

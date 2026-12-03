@@ -29,6 +29,7 @@ pub mod gate_render;
 pub mod images;
 pub mod inlining;
 pub mod junit;
+pub mod layout;
 pub mod markdown;
 pub mod release;
 pub mod release_render;
