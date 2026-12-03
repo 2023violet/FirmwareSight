@@ -10,7 +10,9 @@ last_updated: "2026-09-28"
 
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-03 (public release)
+
+[GitHub release v0.10.0](https://github.com/2023violet/FirmwareSight/releases/tag/v0.10.0). 0.10.0 is built from the first real user's report: comparisons of GCC builds with link-time optimization, the freshness of a baseline, several images per commit, and three facts read from DWARF (inlining, struct layout, stack frames). The desktop store moves to schema 10.
 
 - **How large each function's stack frame is, and what changed between two builds (ADR-0046, D11-3).** For an ELF with `.debug_frame` (GCC writes it with `-g`), FirmwareSight now reads each function's static frame from the call frame information. That frame is what its prologue reserves, saved registers included. This works for LTO code too, where GCC writes no `.su`.
   - `fwsight analyze` lists the ten largest frames; `--frames` lists every function. On the first user's image, 378 of 400 functions have a frame size, and `foc_runtime_init` is the largest at 1,216 B.

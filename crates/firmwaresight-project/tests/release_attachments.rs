@@ -1029,10 +1029,10 @@ fn the_relocated_golden_bundle_verifies_and_re_derives_the_release_id_it_claims(
     // The bundle's `analysis.json` records the FirmwareSight version, so the id moves with an intentional
     // version change and with nothing else: 0.6.0 froze `release-e400a8ac…`, 0.7.0 `release-63f3c34a…`,
     // 0.8.0 `release-d0dd8975…`, 0.9.0 `release-e7f7aed3…` (kept by `golden/compat/p4-release-0.9.0`); ADR-0043's
-    // diff major 2 is the id below.
+    // diff major 2 moved it to `release-e622bb6c…`, and 0.10.0 is the id below.
     assert_eq!(
         verification.release_id,
-        "release-e622bb6c009e3e93fd40aa18a660f64372735c59a072d150dc8a6ac279a66c62",
+        "release-ff39c3842aa47c1ea91510c295ca7cfeb70eb4e721fc4cba154ae975810c2432",
         "and that id is the one the committed golden froze, not one regenerated to suit this code"
     );
     assert_eq!(

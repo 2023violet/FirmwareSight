@@ -119,7 +119,14 @@ def diff_document() -> dict[str, Any]:
         raise SystemExit(
             f"diff failed (exit {completed.returncode}):\n{completed.stderr}"
         )
-    return json.loads(completed.stdout)
+    document = json.loads(completed.stdout)
+    # `golden/core/p2-diff.json` is Core's comparison (`p2_golden.rs` renders `DiffResultDto::from_diff`).
+    # Since ADR-0046 the CLI adds what it read from DWARF next to it, and the P2 pair is built with `-g`;
+    # those objects are the CLI's, not Core's, and their own tests pin them (`inlining_cli.rs`,
+    # `layout_cli.rs`, `frames_cli.rs`). They are left out here so the golden stays Core's document.
+    for key in ("inlining", "layout", "frames"):
+        document.pop(key, None)
+    return document
 
 
 def diff_html() -> str:

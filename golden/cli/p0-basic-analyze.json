@@ -28,7 +28,7 @@
     "sections": 19,
     "symbols": 42
   },
-  "createdByFwsightVersion": "0.9.0",
+  "createdByFwsightVersion": "0.10.0",
   "evidence": [
     {
       "classification": "observed",

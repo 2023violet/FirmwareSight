@@ -11,18 +11,16 @@ last_updated: "2026-12-03"
 # Active Task
 
 ```text
-D11_3_FRAME_SIZES
+RELEASE_V0_10_0
 ```
 
-- **Authorized by:** the Owner in chat on 2026-12-03 ("D11-3开始"; `.ai/DECISIONS.md` G15).
-- **Branch:** `feature/d11-3-frames` from `main` `1caafcb`.
+- **Asked by:** the Owner in chat on 2026-12-03 ("先准备 v0.10.0"). Preparing the release is not publishing it: the tag, the GitHub release and the push each wait for the Owner's confirmation.
+- **Branch:** `release/v0.10.0` from `main` `2f1facd`.
 - **What it does:**
-  - `firmwaresight-artifact` reads `.debug_frame` (`dwarf::evidence`) into one record per FDE: the largest CFA offset from the stack pointer, or unknown. It reads them whether or not the image has `.debug_info`. `stack_usage::read` reads GCC's `.su` files, keeping names and bytes only;
-  - Core's `domain::frames` joins FDEs to function symbols, grouping aliases, and checks them against `.su` rows, reporting a difference without resolving it. It compares two builds by name, alias and LTO rename. Unknown is never 0, and frames are never summed;
-  - `diff:2` gains an optional `frames` object. `analyze` and `diff` print a "Frames (.debug_frame)" section, which `--markdown` carries. `analyze --frames` lists every function, and `analyze --su PATH` checks the frames;
-  - fixtures `fixtures/elf/frames/{v1,v1-O0,v2}` with their `.su` files (`scripts/gen_frames_fixtures.py`).
-- **Not proven on real builds:** only one real `-g` build exists. The two-sided comparison of user code is shown on the fixtures ([evidence/D11-3-FRAMES](../evidence/D11-3-FRAMES/README.md)).
-- **Next:** the Owner decides on the push. ADR-0046's three facts are then all delivered. The next step named in G6 is a second real user on another toolchain.
-- **Last task:** `D11_2_STRUCT_UNION_LAYOUT`, on `main` at `41db47a`, then the yanked-crate fix at `1caafcb` (CI run `47108700872`, 11/11).
+  - version 0.10.0 on every declared surface; the goldens and the pinned release id move with it;
+  - `scripts/update_goldens.py` leaves the CLI's DWARF objects (`inlining`, `layout`, `frames`) out of `golden/core/p2-diff.json`, which is Core's document; their own CLI tests pin them;
+  - the CHANGELOG's Unreleased section becomes 0.10.0: D10a (LTO-aware comparison, A1, A2), D10b (baseline freshness), D10c (several images per commit) and D11 (inlining, layout, frames).
+- **Open before publishing:** the macOS jobs (`macOS Core Smoke`, `Package macOS`) were cancelled on `084627c` and `2f1facd` because no hosted macOS runner took them. The release ships a macOS build, so it needs a green macOS run on the release commit.
+- **Last task:** `D11_3_FRAME_SIZES`, on `main` at `2f1facd` (CI run `47128924758`: 9 of 11 jobs passed, the two macOS jobs cancelled for runner capacity).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).
