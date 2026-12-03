@@ -12,6 +12,13 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **How large each function's stack frame is, and what changed between two builds (ADR-0046, D11-3).** For an ELF with `.debug_frame` (GCC writes it with `-g`), FirmwareSight now reads each function's static frame from the call frame information. That frame is what its prologue reserves, saved registers included. This works for LTO code too, where GCC writes no `.su`.
+  - `fwsight analyze` lists the ten largest frames; `--frames` lists every function. On the first user's image, 378 of 400 functions have a frame size, and `foc_runtime_init` is the largest at 1,216 B.
+  - `fwsight analyze --su PATH` checks the frames against GCC's `.su` files. A difference is reported, never resolved. On the first user's image, all 44 rows that name a function with a frame agree.
+  - `fwsight diff` lists the functions whose frame grew or shrank, and the added and removed functions with their frame. A frame that grows while the code keeps its size is still found.
+  - A function without call frame information (assembly, or a library built without it) has an unknown frame, never 0. Frames are never added up into a stack depth: that needs the call graph. A base read from the store has no frames.
+  - The diff JSON gains an optional `frames` object within major 2, present only when a side has call frame information. `--markdown` carries the same table. The analysis JSON and the desktop are unchanged.
+
 - **Struct and union layout, and what changed between two builds (ADR-0046, D11-2).** For an ELF built with `-g`, FirmwareSight now reads every struct and union from DWARF: its size, each member's offset and size, and the padding between and after them. Bitfields are placed to the bit, from DWARF 4 and DWARF 5 alike.
   - `fwsight analyze` lists the types with the most padding; `--layout NAME` prints one type's members with the padding where it lies. On the first user's image, `struct foc_board_calibration` is 6,784 B with 108 members and 43 B of padding.
   - `fwsight diff` compares two `-g` builds: types added and removed, and in a changed type its size and padding change and its added, removed, moved and resized members.

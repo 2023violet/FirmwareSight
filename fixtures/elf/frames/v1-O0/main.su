@@ -1,0 +1,6 @@
+src/main.c:12:38:helper	16	static
+src/main.c:17:31:leaf	16	static
+src/main.c:22:31:big_local	288	static
+src/main.c:31:31:scratch	32	dynamic
+src/main.c:38:6:Default_Handler	4	static
+src/main.c:47:5:main	16	static

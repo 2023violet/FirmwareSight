@@ -1,12 +1,15 @@
-//! DWARF evidence: inline records (ADR-0046 P1, P2, P4; slice D11-1) and struct and union layout (D11-2).
+//! DWARF evidence: inline records (ADR-0046 P1, P2, P4; slice D11-1), struct and union layout (D11-2) and
+//! per-function frame sizes from `.debug_frame` (D11-3).
 //!
 //! `gimli` is used here and nowhere else, behind the `dwarf` feature. Core receives plain facts
-//! ([`InlineEvidence`], [`LayoutEvidence`]): address ranges, names, offsets and sizes, never a `gimli` type.
-//! Every limit below that is exceeded, and every read that fails, makes the evidence unavailable with a
-//! reason. It never fails the analysis, and it is never reported as "no inlining" or "no padding". Both
-//! facts come from one load of the sections, and each fails on its own: a limit the inline pass hits
-//! leaves the layout readable, and the other way round.
+//! ([`InlineEvidence`], [`LayoutEvidence`], [`FrameEvidence`]): address ranges, names, offsets and sizes,
+//! never a `gimli` type. Every limit below that is exceeded, and every read that fails, makes the evidence
+//! unavailable with a reason. It never fails the analysis, and it is never reported as "no inlining", "no
+//! padding" or "no frame". The facts come from one parse of the ELF, and each fails on its own: a limit the
+//! inline pass hits leaves the layout and the frames readable, and so on. Frames need only `.debug_frame`,
+//! which a library built without `-g` may carry for its own code, so they do not wait for `.debug_info`.
 
+use firmwaresight_core::domain::frames::FrameEvidence;
 use firmwaresight_core::domain::inlining::InlineEvidence;
 use firmwaresight_core::domain::layout::LayoutEvidence;
 
@@ -22,6 +25,13 @@ pub const MAX_RANGES_PER_DIE: usize = 4096;
 pub const MAX_ORIGIN_HOPS: usize = 8;
 /// The most typedef, qualifier and array links followed to size one member. Past it the size is unknown.
 pub const MAX_TYPE_HOPS: usize = 32;
+/// The most frame description entries read from `.debug_frame`.
+pub const MAX_FDES: usize = 1_000_000;
+/// The most call frame rows read for one FDE.
+pub const MAX_ROWS_PER_FDE: usize = 65_536;
+/// The most call frame entry bytes run across all FDEs. Each FDE runs its CIE's initial instructions again,
+/// so a large CIE shared by many FDEs would otherwise cost far more than the section's size.
+pub const MAX_CFI_WORK_BYTES: usize = 256 << 20;
 
 /// Why an image without `.debug_info` cannot be split.
 pub const NO_DEBUG_INFO: &str =
@@ -29,27 +39,31 @@ pub const NO_DEBUG_INFO: &str =
 /// Why an image without `.debug_info` has no layout.
 pub const NO_DEBUG_INFO_LAYOUT: &str =
     "the image carries no DWARF (.debug_info); build it with -g to see struct and union layout";
+/// Why an image without `.debug_frame` has no frame sizes.
+pub const NO_DEBUG_FRAME: &str = "the image carries no call frame information (.debug_frame); build it with -g to see frame sizes";
 /// What a build of FirmwareSight without the `dwarf` feature says.
 pub const NOT_BUILT_IN: &str = "this build of FirmwareSight was made without DWARF support";
 
-/// Both DWARF facts of one image, read from one load of its sections.
+/// The DWARF facts of one image, read from one parse of the ELF.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DwarfEvidence {
     pub inlining: InlineEvidence,
     pub layout: LayoutEvidence,
+    pub frames: FrameEvidence,
 }
 
-/// The DWARF evidence of an ELF image (ADR-0046 D11-1, D11-2).
+/// The DWARF evidence of an ELF image (ADR-0046 D11-1, D11-2, D11-3).
 #[cfg(not(feature = "dwarf"))]
 #[must_use]
 pub fn evidence(_bytes: &[u8]) -> DwarfEvidence {
     DwarfEvidence {
         inlining: InlineEvidence::unavailable(NOT_BUILT_IN),
         layout: LayoutEvidence::unavailable(NOT_BUILT_IN),
+        frames: FrameEvidence::unavailable(NOT_BUILT_IN),
     }
 }
 
-/// The DWARF evidence of an ELF image (ADR-0046 D11-1, D11-2).
+/// The DWARF evidence of an ELF image (ADR-0046 D11-1, D11-2, D11-3).
 #[cfg(feature = "dwarf")]
 #[must_use]
 pub fn evidence(bytes: &[u8]) -> DwarfEvidence {
@@ -68,6 +82,12 @@ pub fn layout_evidence(bytes: &[u8]) -> LayoutEvidence {
     evidence(bytes).layout
 }
 
+/// The frame evidence of an ELF image (ADR-0046 D11-3).
+#[must_use]
+pub fn frame_evidence(bytes: &[u8]) -> FrameEvidence {
+    evidence(bytes).frames
+}
+
 #[cfg(feature = "dwarf")]
 mod reader {
     use std::borrow::Cow;
@@ -79,6 +99,8 @@ mod reader {
     };
     use gimli::{AttributeValue, EndianSlice, RunTimeEndian};
     use object::{Object, ObjectSection, SectionKind};
+
+    use firmwaresight_core::domain::frames::FrameEvidence;
 
     use super::{
         DwarfEvidence, MAX_DEBUG_INFO_BYTES, MAX_DEPTH, MAX_DIES, MAX_ORIGIN_HOPS,
@@ -171,20 +193,17 @@ mod reader {
     }
 
     pub(super) fn read(bytes: &[u8]) -> DwarfEvidence {
-        let failed = |error: LoadError| DwarfEvidence {
-            inlining: InlineEvidence::unavailable(error.reason(INLINE, NO_DEBUG_INFO)),
-            layout: LayoutEvidence::unavailable(error.reason(LAYOUT, NO_DEBUG_INFO_LAYOUT)),
-        };
         let file = match object::File::parse(bytes) {
             Ok(file) => file,
-            Err(error) => return failed(LoadError::Elf(error.to_string())),
+            Err(error) => {
+                let error = LoadError::Elf(error.to_string());
+                return DwarfEvidence {
+                    inlining: InlineEvidence::unavailable(error.reason(INLINE, NO_DEBUG_INFO)),
+                    layout: LayoutEvidence::unavailable(error.reason(LAYOUT, NO_DEBUG_INFO_LAYOUT)),
+                    frames: FrameEvidence::unavailable(error.reason(cfi::FRAMES, NO_DEBUG_INFO)),
+                };
+            }
         };
-        let Some(info) = file.section_by_name(".debug_info") else {
-            return failed(LoadError::NoDebugInfo);
-        };
-        if info.size() > MAX_DEBUG_INFO_BYTES as u64 {
-            return failed(LoadError::TooLarge(".debug_info"));
-        }
         let endian = if file.is_little_endian() {
             RunTimeEndian::Little
         } else {
@@ -214,12 +233,25 @@ mod reader {
                 )
             })
             .collect();
+        let frames = cfi::evidence(&file, endian, &code);
+        let failed = |error: LoadError| DwarfEvidence {
+            inlining: InlineEvidence::unavailable(error.reason(INLINE, NO_DEBUG_INFO)),
+            layout: LayoutEvidence::unavailable(error.reason(LAYOUT, NO_DEBUG_INFO_LAYOUT)),
+            frames: frames.clone(),
+        };
+        let Some(info) = file.section_by_name(".debug_info") else {
+            return failed(LoadError::NoDebugInfo);
+        };
+        if info.size() > MAX_DEBUG_INFO_BYTES as u64 {
+            return failed(LoadError::TooLarge(".debug_info"));
+        }
         let sections = match gimli::DwarfSections::load(load) {
             Ok(sections) => sections,
             Err(error) => return failed(error),
         };
         let dwarf = sections.borrow(|section| EndianSlice::new(section, endian));
         DwarfEvidence {
+            frames,
             inlining: match inline_records(&dwarf, &code) {
                 Ok(records) => InlineEvidence::Available(records),
                 Err(reason) => InlineEvidence::unavailable(reason),
@@ -769,6 +801,143 @@ mod reader {
                 })
                 .collect();
             Ok(LayoutRecords { types })
+        }
+    }
+
+    /// Frame sizes from `.debug_frame` (ADR-0046 D11-3).
+    mod cfi {
+        use firmwaresight_core::domain::frames::{
+            FdeFrame, FdeRecord, FrameEvidence, FrameRecords,
+        };
+        use gimli::{
+            BaseAddresses, CfaRule, CieOrFde, DebugFrame, RunTimeEndian, UnwindContext,
+            UnwindSection,
+        };
+        use object::{Object, ObjectSection};
+
+        use super::super::{
+            MAX_CFI_WORK_BYTES, MAX_DEBUG_INFO_BYTES, MAX_FDES, MAX_ROWS_PER_FDE, NO_DEBUG_FRAME,
+        };
+
+        /// What the frames say when they cannot be had.
+        pub(in super::super) const FRAMES: &str = "frame sizes are not available";
+
+        fn unreadable(error: gimli::Error) -> String {
+            format!("the call frame information could not be read ({error}); {FRAMES}")
+        }
+
+        /// The frame evidence of a parsed ELF. `code` is the image's code sections, as for inlining.
+        pub(in super::super) fn evidence(
+            file: &object::File<'_>,
+            endian: RunTimeEndian,
+            code: &[(u64, u64)],
+        ) -> FrameEvidence {
+            let Some(section) = file.section_by_name(".debug_frame") else {
+                return FrameEvidence::unavailable(NO_DEBUG_FRAME);
+            };
+            let data = match section.uncompressed_data() {
+                Ok(data) => data,
+                Err(error) => {
+                    return FrameEvidence::unavailable(format!(
+                        ".debug_frame could not be decompressed ({error})"
+                    ));
+                }
+            };
+            if data.len() > MAX_DEBUG_INFO_BYTES {
+                return FrameEvidence::unavailable(format!(
+                    ".debug_frame is larger than {} MiB; {FRAMES}",
+                    MAX_DEBUG_INFO_BYTES >> 20
+                ));
+            }
+            let address_size = if file.is_64() { 8 } else { 4 };
+            match records(&data, endian, address_size, code) {
+                Ok(records) => FrameEvidence::Available(records),
+                Err(reason) => FrameEvidence::unavailable(reason),
+            }
+        }
+
+        fn records(
+            data: &[u8],
+            endian: RunTimeEndian,
+            address_size: u8,
+            code: &[(u64, u64)],
+        ) -> Result<FrameRecords, String> {
+            let mut section = DebugFrame::new(data, endian);
+            section.set_address_size(address_size);
+            let bases = BaseAddresses::default();
+            let mut context = Box::new(UnwindContext::new());
+            let mut entries = section.entries(&bases);
+            let (mut fdes, mut outside_code, mut read, mut work) =
+                (Vec::new(), 0u64, 0usize, 0usize);
+            while let Some(entry) = entries.next().map_err(unreadable)? {
+                let CieOrFde::Fde(partial) = entry else {
+                    continue;
+                };
+                read += 1;
+                if read > MAX_FDES {
+                    return Err(format!(
+                        ".debug_frame holds more than {MAX_FDES} entries; {FRAMES}"
+                    ));
+                }
+                let fde = partial
+                    .parse(|section, bases, offset| section.cie_from_offset(bases, offset))
+                    .map_err(unreadable)?;
+                work = work
+                    .saturating_add(fde.cie().entry_len())
+                    .saturating_add(fde.entry_len());
+                if work > MAX_CFI_WORK_BYTES {
+                    return Err(format!(
+                        "the call frame entries hold more than {} MiB of instructions to run; {FRAMES}",
+                        MAX_CFI_WORK_BYTES >> 20
+                    ));
+                }
+                let start = fde.initial_address() & !1;
+                let end = fde.initial_address().saturating_add(fde.len()) & !1;
+                // The linker leaves the FDE of a function it discarded pointing at 0 (or another
+                // tombstone); only code inside a code section counts, as for inlining.
+                let in_code = code.iter().any(|&(lo, hi)| lo <= start && end <= hi);
+                if end <= start || !in_code {
+                    outside_code += 1;
+                    continue;
+                }
+                let mut table = fde
+                    .rows(&section, &bases, &mut context)
+                    .map_err(unreadable)?;
+                // The stack pointer is the register the CFA is defined by at the function's entry, for
+                // every ABI. A row on another register means a frame pointer took over.
+                let (mut entry_register, mut largest, mut unknown, mut frame_pointer, mut rows) =
+                    (None, None::<i64>, false, false, 0usize);
+                while let Some(row) = table.next_row().map_err(unreadable)? {
+                    rows += 1;
+                    if rows > MAX_ROWS_PER_FDE {
+                        return Err(format!(
+                            "an FDE has more than {MAX_ROWS_PER_FDE} rows; {FRAMES}"
+                        ));
+                    }
+                    match row.cfa() {
+                        CfaRule::RegisterAndOffset { register, offset } => {
+                            let stack_pointer = *entry_register.get_or_insert(*register);
+                            if *register == stack_pointer {
+                                largest = Some(largest.map_or(*offset, |held| held.max(*offset)));
+                            } else {
+                                frame_pointer = true;
+                            }
+                        }
+                        CfaRule::Expression(_) => unknown = true,
+                    }
+                }
+                let frame = match largest.map(u64::try_from) {
+                    Some(Ok(bytes)) if !unknown => FdeFrame::Bytes(bytes),
+                    _ => FdeFrame::Unknown,
+                };
+                fdes.push(FdeRecord {
+                    start,
+                    end,
+                    frame,
+                    frame_pointer,
+                });
+            }
+            Ok(FrameRecords { fdes, outside_code })
         }
     }
 }

@@ -13,6 +13,7 @@ pub mod map;
 pub mod map_armlink;
 pub mod map_iar;
 pub mod pipeline;
+pub mod stack_usage;
 
 pub use error::ArtifactError;
 pub use intake::{DetectedFormat, GuardConfig, GuardedInput};

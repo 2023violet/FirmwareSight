@@ -263,6 +263,27 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
 - **`--images`.** Each image's text, Markdown and `diff:2` document carry the same section. A base read with `--base-from-store` has no layout: the store keeps no DWARF facts.
 - At most 30 types, 16 members per type and 20 ambiguous names are listed; the rest are counted.
 
+## Frame sizes (D11-3, `ADR-0046`)
+
+- **What it needs.** An ELF with `.debug_frame`, which GCC writes with `-g`. It is read whether or not the image has `.debug_info`. Without it, a side is "not available" with its reason, never 0.
+- **What a frame is.** Each function's own static frame, saved registers included, as GCC's `.su` counts it. Frames are never added up: a stack depth needs the call graph, which FirmwareSight does not build.
+- **`fwsight analyze`** prints a "Frames (.debug_frame)" section. It gives how many functions have a frame size and how many have none (no call frame information: unknown), then the ten largest frames. stderr adds `diagnostics: frames …`. `analyze --json` is unchanged.
+- **`fwsight analyze <ELF> --frames`** also lists every function: frame, `.su` row, and notes (`frame pointer`, aliases). Largest first, unknown last. Text only: not with `--json` or `--images`.
+- **`fwsight analyze <ELF> --su PATH`** checks the frames against GCC's `-fstack-usage` output.
+  - `PATH` is a `.su` file or a directory searched for them. It is repeatable.
+  - The section adds how many rows were compared and agree, and lists each difference. A difference is reported, not resolved.
+  - It also counts rows that give the only size of a function without call frame information, rows naming no function of the image, rows not joined because two rows or two functions share the name, and rows marked `dynamic`.
+  - The source path of each row is not printed. stderr adds the files, rows and malformed lines read.
+  - A path that cannot be read, or a directory without a `.su` file, exits `3` (`su_unreadable`) before anything is printed. Text only: not with `--json` or `--images`.
+- **`fwsight diff`** prints a "Frames (.debug_frame)" section when either side has call frame information.
+  - Frames are compared only when both sides have it. The section lists each function whose frame changed with both frames and the change, then the added and removed functions with their frame. It counts the unchanged functions and those not compared, whose frame is unknown on a side or whose name two functions share.
+  - Functions are matched by name, by their aliases, and by the comparison's pairing for an LTO rename. A fragment is a function of its own.
+  - stderr adds `diagnostics: frames old … · new …`.
+  - `--json` adds an optional `frames` object, additive within diff major 2: `source` (`debugFrame`), each side's `state` and `reason`, `functions[]` (`name`, `baseName` for a paired rename, `change`, `base`, `target`, `delta`; `null` where absent), `omittedFunctions`, `unchangedFunctions` and `notCompared`. With neither side carrying call frame information, the key is absent and the document is unchanged.
+  - `--markdown` adds the same table. `--summary-md`, `--html` and the visual exports are unchanged. `diff` does not read `.su`.
+- **`--images`.** Each image's text, Markdown and `diff:2` document carry the same section. A base read with `--base-from-store` has no frames: the store keeps no DWARF facts.
+- At most 30 functions are listed in a comparison, and 30 `.su` differences in `analyze`; the rest are counted.
+
 ## Exit codes
 
 - `0` success / gate pass

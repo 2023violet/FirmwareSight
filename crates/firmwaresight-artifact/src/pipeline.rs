@@ -71,6 +71,9 @@ pub struct Analysis {
     /// What the image's DWARF says about struct and union layout (ADR-0046 D11-2), or why it says nothing.
     /// Outside the snapshot like `inlining`, and read from the same load of the DWARF.
     pub layout: firmwaresight_core::domain::layout::LayoutEvidence,
+    /// What the image's `.debug_frame` says about each function's frame (ADR-0046 D11-3), or why it says
+    /// nothing. Outside the snapshot like `inlining`.
+    pub frames: firmwaresight_core::domain::frames::FrameEvidence,
     /// Wall-clock stage timings for `P0_PERFORMANCE_REPORT.md`.
     ///
     /// They live here and never in the DTO: a benchmark number must not leak into the
@@ -112,6 +115,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
     let crate::dwarf::DwarfEvidence {
         inlining,
         layout: type_layout,
+        frames,
     } = crate::dwarf::evidence(&input.bytes);
 
     let mut map_input = None;
@@ -225,6 +229,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         toolchain_sha256: facts.toolchain_sha256,
         inlining,
         layout: type_layout,
+        frames,
         parse_ms,
         normalize_ms: normalize_start.elapsed().as_millis(),
     })

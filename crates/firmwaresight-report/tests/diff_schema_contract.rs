@@ -1168,3 +1168,95 @@ fn layout_is_optional_within_major_two_and_closed_when_present() {
     extra["layout"]["types"][0]["holes"] = serde_json::json!([]);
     assert!(!validate(&extra).is_empty(), "rows are closed");
 }
+
+#[test]
+fn frames_are_optional_within_major_two_and_closed_when_present() {
+    // ADR-0046 D11-3 added `frames` inside major 2 (`04_TECH/26`: additive, with a contract test). Neither
+    // side with call frame information omits the key; one side without it names its reason and compares
+    // nothing.
+    use firmwaresight_core::domain::frames::{
+        FdeFrame, FdeRecord, FrameEvidence, FrameRecords, Frames, compare, frames,
+    };
+    use firmwaresight_core::domain::identity::Fact;
+    use firmwaresight_core::domain::symbol::{Symbol, SymbolBinding, SymbolKind, SymbolSectionRef};
+
+    let result = rich_diff();
+    let none = Frames::Unavailable {
+        reason: "no .debug_frame".to_owned(),
+    };
+    let plain = DiffResultDto::from_diff(&result).with_frames(&compare(&none, &none, &[]));
+    let plain: Value = serde_json::from_str(&diff_render::render_json(&plain)).expect("JSON");
+    assert!(
+        plain.get("frames").is_none(),
+        "no CFI on either side, no key"
+    );
+    assert!(validate(&plain).is_empty());
+
+    let side = |entries: &[(&str, u64, u64)]| {
+        let symbols: Vec<Symbol> = entries
+            .iter()
+            .map(|&(name, address, _)| Symbol {
+                name: Fact::known(name.to_owned()),
+                address: Fact::known(address),
+                size: Fact::known(0x20),
+                kind: SymbolKind::Function,
+                binding: SymbolBinding::Global,
+                section: SymbolSectionRef::Index(1),
+            })
+            .collect();
+        let fdes = entries
+            .iter()
+            .map(|&(_, start, bytes)| FdeRecord {
+                start,
+                end: start + 0x20,
+                frame: FdeFrame::Bytes(bytes),
+                frame_pointer: false,
+            })
+            .collect();
+        frames(
+            &FrameEvidence::Available(FrameRecords {
+                fdes,
+                outside_code: 0,
+            }),
+            &symbols,
+            None,
+        )
+    };
+    let base = side(&[("big_local", 0x100, 264), ("retired", 0x200, 16)]);
+    let target = side(&[("big_local", 0x100, 520), ("log_event", 0x200, 32)]);
+
+    let one_side = DiffResultDto::from_diff(&result).with_frames(&compare(&none, &target, &[]));
+    let one_side: Value = serde_json::from_str(&diff_render::render_json(&one_side)).expect("JSON");
+    assert!(validate(&one_side).is_empty(), "{:?}", validate(&one_side));
+    assert_eq!(one_side["frames"]["base"]["state"], "unavailable");
+    assert_eq!(one_side["frames"]["functions"], serde_json::json!([]));
+
+    let dto = DiffResultDto::from_diff(&result).with_frames(&compare(&base, &target, &[]));
+    let doc: Value = serde_json::from_str(&diff_render::render_json(&dto)).expect("JSON");
+    assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+    assert_eq!(doc["frames"]["source"], "debugFrame");
+    assert_eq!(doc["frames"]["functions"][0]["name"], "big_local");
+    assert_eq!(doc["frames"]["functions"][0]["delta"], 256);
+    assert_eq!(doc["frames"]["functions"][1]["change"], "added");
+    assert!(doc["frames"]["functions"][1]["base"].is_null());
+    assert!(doc["frames"]["functions"][1]["delta"].is_null());
+    assert_eq!(doc["frames"]["functions"][2]["change"], "removed");
+
+    for (pointer, bad) in [
+        ("/frames/source", serde_json::json!("stack")),
+        ("/frames/functions/0/change", serde_json::json!("grown")),
+        ("/frames/functions/0/target", serde_json::json!(-8)),
+        ("/frames/functions/0/delta", serde_json::json!("256")),
+        ("/frames/notCompared", serde_json::json!(null)),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+    let mut extra = doc;
+    extra["frames"]["functions"][0]["stackDepth"] = serde_json::json!(1024);
+    assert!(
+        !validate(&extra).is_empty(),
+        "rows are closed: no stack depth is claimed"
+    );
+}

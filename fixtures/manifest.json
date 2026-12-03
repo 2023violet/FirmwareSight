@@ -10,7 +10,8 @@
     "scripts/gen_lto_fixtures.py",
     "scripts/gen_provenance_fixtures.py",
     "scripts/gen_dwarf_fixtures.py",
-    "scripts/gen_layout_fixtures.py"
+    "scripts/gen_layout_fixtures.py",
+    "scripts/gen_frames_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -132,6 +133,114 @@
       "path": "fixtures/elf/dwarf/partial/fixture.toml",
       "sha256": "29203fc80ca3b7f7dd894c3b951b9a7ffd4c18b79ae1d6e1982517933f7c03df",
       "fixture": "dwarf-partial",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v1/main.c",
+      "sha256": "5c6101f675ab030afa1d298b77fb50e9b2b3a0f29d79d74b423b25edc206f78e",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v1/other.c",
+      "sha256": "99f60c7c8b4bbbc40b7900cde0188606cf09f5707a8876b03d13bc65b629017b",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v1/step.S",
+      "sha256": "70dc6b93fd93f1d638b1d8a8102b6dedfa96867f3929701b8e869445e6c6a3d6",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v2/main.c",
+      "sha256": "f3fd9ad7da319646e7b9efc43f22444b1fbc5694c47a109cf1d1d6a16caaec17",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v2/other.c",
+      "sha256": "c904a538db3bfa59fadbea45237d38e3a30d3a39fc63c3e93453189d1a5fb3dc",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/source/v2/step.S",
+      "sha256": "70dc6b93fd93f1d638b1d8a8102b6dedfa96867f3929701b8e869445e6c6a3d6",
+      "fixture": "frames-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1-O0/firmware.elf",
+      "sha256": "0398368ff6908d914804a68221b44e4f4483e4cec1d320a5405712224d96ea6d",
+      "fixture": "frames-v1-O0",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/frames/v1-O0/fixture.toml",
+      "sha256": "cb5c5cc29818c52b315f44e1301cc0267dc1aa038d8d252e30479674118bbe7f",
+      "fixture": "frames-v1-O0",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1-O0/main.su",
+      "sha256": "59d7818ed0fdf317380d73ca34719e607a3b8e12ccecb7ecbc4a298f6371f6cd",
+      "fixture": "frames-v1-O0",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1-O0/other.su",
+      "sha256": "0c7b9e07a74e3cbbca4ca248f43eca97e2ead5a084729e256baa803382c9e7dd",
+      "fixture": "frames-v1-O0",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1/firmware.elf",
+      "sha256": "a273ec8cc41487e72873b2fcbc3cb5f0a5427119e01dbf013e5b96bda745ffd5",
+      "fixture": "frames-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/frames/v1/fixture.toml",
+      "sha256": "7a8a36276e546d6df7811c915cac1c43f984a94dcfd68ee8df2009386de2e423",
+      "fixture": "frames-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1/main.su",
+      "sha256": "997c2df9067aa839a8267b04acf997a30992b3c3c679d778f897f0f81cb3b471",
+      "fixture": "frames-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v1/other.su",
+      "sha256": "b827cf0d30210262d4ec3e9cd3bf947ab9169433e21ec72baf39c3caa9ab0a6f",
+      "fixture": "frames-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v2/firmware.elf",
+      "sha256": "f9ef8a3156ef4da11124bbd98120a8a4ba11de22415444471380bb58511acf0d",
+      "fixture": "frames-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/frames/v2/fixture.toml",
+      "sha256": "731d4d3cff227db97cfac76270b17c2930db5bbd80b0f2b842537fd762ff7feb",
+      "fixture": "frames-v2",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v2/main.su",
+      "sha256": "c581ee8d99cba4c556d650955721f79cefd613b5a18f5f8dd6c1482b22167401",
+      "fixture": "frames-v2",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/frames/v2/other.su",
+      "sha256": "4f293ac5e523e01bef287a87967bddf3e34f0ee84bbfd8f4dfc9aeade9419d55",
+      "fixture": "frames-v2",
       "purpose": "fixture-support"
     },
     {

@@ -237,11 +237,12 @@ fn the_clang_fixture_names_clang_in_its_own_bytes_and_the_gcc_fixtures_name_gcc(
     );
     // M2 (ADR-0033) adds two GCC builds under fixtures/elf/m2-objects; D10 (ADR-0043) four under
     // fixtures/elf/lto; D10b (ADR-0044) four under fixtures/elf/provenance, each an lto/nolto copy; D11-1
-    // (ADR-0046) two `-g` builds under fixtures/elf/dwarf; D11-2 three under fixtures/elf/layout.
+    // (ADR-0046) two `-g` builds under fixtures/elf/dwarf; D11-2 three under fixtures/elf/layout; D11-3 three
+    // under fixtures/elf/frames.
     assert_eq!(
         gcc_built.len(),
-        25,
-        "twenty-five ELF files must carry the Arm GCC banner, got {}",
+        28,
+        "twenty-eight ELF files must carry the Arm GCC banner, got {}",
         gcc_built.len()
     );
 }
@@ -694,8 +695,8 @@ fn the_reported_image_footprint_equals_the_bytes_the_file_claims_are_loaded() {
     let elfs = committed_elfs();
     assert_eq!(
         elfs.len(),
-        26,
-        "the manifest records twenty-six ELF fixtures (two added by M2, ADR-0033, four by D10, ADR-0043, four by D10b, ADR-0044, two by D11-1 and three by D11-2, ADR-0046); a different count means a fixture went missing,          not that this assertion is stale"
+        29,
+        "the manifest records twenty-nine ELF fixtures (two added by M2, ADR-0033, four by D10, ADR-0043, four by D10b, ADR-0044, two by D11-1, three by D11-2 and three by D11-3, ADR-0046); a different count means a fixture went missing,          not that this assertion is stale"
     );
 
     for relative in &elfs {

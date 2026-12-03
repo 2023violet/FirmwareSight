@@ -331,6 +331,7 @@ fn diff() -> DiffResultDto {
         freshness: None,
         inlining: None,
         layout: None,
+        frames: None,
     }
 }
 

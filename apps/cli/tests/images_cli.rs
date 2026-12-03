@@ -980,6 +980,14 @@ fn a_stored_base_has_no_dwarf_facts_and_a_file_base_does() {
         "a stored build keeps no DWARF facts"
     );
     assert_eq!(layout["types"], serde_json::json!([]));
+    // D11-3: nor its frames.
+    let frames = &doc["images"][0]["document"]["frames"];
+    assert_eq!(frames["base"]["state"], "unavailable");
+    assert_eq!(
+        frames["base"]["reason"],
+        "a stored build keeps no DWARF facts"
+    );
+    assert_eq!(frames["functions"], serde_json::json!([]));
 
     let from_files = run(&[
         "diff",
@@ -1000,6 +1008,10 @@ fn a_stored_base_has_no_dwarf_facts_and_a_file_base_does() {
     );
     assert_eq!(
         doc["images"][0]["document"]["layout"]["base"]["state"],
+        "available"
+    );
+    assert_eq!(
+        doc["images"][0]["document"]["frames"]["base"]["state"],
         "available"
     );
 }

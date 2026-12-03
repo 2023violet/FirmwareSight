@@ -1,0 +1,3 @@
+src/other.c:5:38:helper	0	static
+src/other.c:10:31:other	32	static
+src/other.c:17:31:retired	16	static

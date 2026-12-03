@@ -299,6 +299,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── apps/
 │   ├── cli/
 │   │   ├── src/
+│   │   │   ├── frames.rs
 │   │   │   ├── images.rs
 │   │   │   ├── inline.rs
 │   │   │   ├── layout.rs
@@ -307,6 +308,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── ci_cli.rs
 │   │   │   ├── diff_cli.rs
 │   │   │   ├── export_privacy.rs
+│   │   │   ├── frames_cli.rs
 │   │   │   ├── gate_cli.rs
 │   │   │   ├── golden.rs
 │   │   │   ├── images_cli.rs
@@ -709,11 +711,13 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── map.rs
 │   │   │   ├── map_armlink.rs
 │   │   │   ├── map_iar.rs
-│   │   │   └── pipeline.rs
+│   │   │   ├── pipeline.rs
+│   │   │   └── stack_usage.rs
 │   │   ├── tests/
 │   │   │   ├── composition_conservation.rs
 │   │   │   ├── d4_armlink_fixtures.rs
 │   │   │   ├── dwarf_fixtures.rs
+│   │   │   ├── frames_fixtures.rs
 │   │   │   ├── layout_fixtures.rs
 │   │   │   ├── m2_object_fixtures.rs
 │   │   │   ├── map_companion_identity.rs
@@ -733,6 +737,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   │   │   └── tests.rs
 │   │   │   │   │   ├── symbol_match.rs
 │   │   │   │   │   └── tests.rs
+│   │   │   │   ├── frames/
+│   │   │   │   │   └── tests.rs
 │   │   │   │   ├── inlining/
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── provenance/
@@ -744,6 +750,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── composition.rs
 │   │   │   │   ├── diff.rs
 │   │   │   │   ├── evidence.rs
+│   │   │   │   ├── frames.rs
 │   │   │   │   ├── gate.rs
 │   │   │   │   ├── identity.rs
 │   │   │   │   ├── inlining.rs
@@ -790,6 +797,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── diff.rs
 │   │   │   ├── diff_render.rs
 │   │   │   ├── dto.rs
+│   │   │   ├── frames.rs
 │   │   │   ├── gate.rs
 │   │   │   ├── gate_render.rs
 │   │   │   ├── images.rs
@@ -885,6 +893,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D11-1-INLINE/
 │   │   └── README.md
 │   ├── D11-2-LAYOUT/
+│   │   └── README.md
+│   ├── D11-3-FRAMES/
 │   │   └── README.md
 │   ├── D11-SPIKE/
 │   │   └── README.md
@@ -1008,6 +1018,31 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   └── partial/
 │   │   │       ├── firmware.elf
 │   │   │       └── fixture.toml
+│   │   ├── frames/
+│   │   │   ├── source/
+│   │   │   │   ├── v1/
+│   │   │   │   │   ├── main.c
+│   │   │   │   │   ├── other.c
+│   │   │   │   │   └── step.S
+│   │   │   │   └── v2/
+│   │   │   │       ├── main.c
+│   │   │   │       ├── other.c
+│   │   │   │       └── step.S
+│   │   │   ├── v1/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── fixture.toml
+│   │   │   │   ├── main.su
+│   │   │   │   └── other.su
+│   │   │   ├── v1-O0/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── fixture.toml
+│   │   │   │   ├── main.su
+│   │   │   │   └── other.su
+│   │   │   └── v2/
+│   │   │       ├── firmware.elf
+│   │   │       ├── fixture.toml
+│   │   │       ├── main.su
+│   │   │       └── other.su
 │   │   ├── interop-clang/
 │   │   │   ├── aarch64-none-elf.o
 │   │   │   ├── aarch64_be-none-elf.o
@@ -1357,6 +1392,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_d4_armlink_fixtures.py
 │   ├── gen_desktop_icons.py
 │   ├── gen_dwarf_fixtures.py
+│   ├── gen_frames_fixtures.py
 │   ├── gen_interop_fixtures.py
 │   ├── gen_layout_fixtures.py
 │   ├── gen_lto_fixtures.py

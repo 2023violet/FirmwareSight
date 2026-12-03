@@ -66,6 +66,10 @@ pub struct DiffResultDto {
     /// within major 2.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::layout::LayoutDto>,
+    /// Per-function frame sizes from `.debug_frame` (ADR-0046 D11-3): present only when a side has call frame
+    /// information. Additive within major 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frames: Option<crate::frames::FramesDto>,
 }
 
 /// The freshness of each side a commit was expected for.
@@ -709,6 +713,7 @@ impl DiffResultDto {
             freshness: None,
             inlining: None,
             layout: None,
+            frames: None,
         }
     }
 
@@ -727,6 +732,14 @@ impl DiffResultDto {
     #[must_use]
     pub fn with_layout(mut self, layout: &firmwaresight_core::domain::layout::LayoutDiff) -> Self {
         self.layout = crate::layout::LayoutDto::from_diff(layout);
+        self
+    }
+
+    /// The same document with its frame comparison (ADR-0046 D11-3). Unchanged when neither side has call
+    /// frame information.
+    #[must_use]
+    pub fn with_frames(mut self, frames: &firmwaresight_core::domain::frames::FrameDiff) -> Self {
+        self.frames = crate::frames::FramesDto::from_diff(frames);
         self
     }
 

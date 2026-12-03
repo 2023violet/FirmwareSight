@@ -95,6 +95,12 @@ the layout pass records every struct and union definition with each member's bit
 `pipeline::Analysis::layout`, beside the snapshot. Core's `domain::layout` names and merges the types, finds
 padding, and compares two builds.
 
+Frame sizes (ADR-0046 D11-3): `dwarf::evidence` also reads `.debug_frame`, whether or not `.debug_info`
+exists, into one record per FDE: its code range and the largest CFA offset from the entry register, or
+unknown. They go to `pipeline::Analysis::frames`, beside the snapshot. `stack_usage::read` reads GCC's `.su`
+files the user names, keeping names and bytes only. Core's `domain::frames` joins FDEs to function symbols,
+checks them against `.su` rows, and compares two builds.
+
 ## 6. MAP
 
 Toolchain adapter interface:

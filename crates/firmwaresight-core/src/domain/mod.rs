@@ -8,6 +8,7 @@ pub mod capability;
 pub mod composition;
 pub mod diff;
 pub mod evidence;
+pub mod frames;
 pub mod gate;
 pub mod identity;
 pub mod inlining;

@@ -81,6 +81,9 @@
     "layout": {
       "$ref": "#/$defs/layout"
     },
+    "frames": {
+      "$ref": "#/$defs/frames"
+    },
     "extensions": {
       "type": "object",
       "additionalProperties": true,
@@ -1708,6 +1711,103 @@
         },
         "bitfield": {
           "type": "boolean"
+        }
+      }
+    },
+    "frames": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "base",
+        "target",
+        "functions",
+        "omittedFunctions",
+        "unchangedFunctions",
+        "notCompared"
+      ],
+      "description": "Per-function frame sizes compared between the two builds, from .debug_frame (ADR-0046 D11-3). Optional within major 2: present only when at least one side has call frame information. A frame is the function's own static frame, saved registers included; frames are never added up. Functions are matched by name, and by the comparison's pairing for an LTO rename, and compared only when both sides are available; otherwise `functions` is empty and each side says why. A function whose frame is unknown on a side is counted in `notCompared`, never shown as 0.",
+      "properties": {
+        "source": {
+          "enum": [
+            "debugFrame"
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "target": {
+          "$ref": "#/$defs/inlineSide"
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frameFunction"
+          }
+        },
+        "omittedFunctions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unchangedFunctions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notCompared": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Functions whose frame is unknown on a side, or whose name two functions share."
+        }
+      }
+    },
+    "frameFunction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "change",
+        "base",
+        "target",
+        "delta"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The target's name, or the base's for a removed function."
+        },
+        "baseName": {
+          "type": "string",
+          "description": "The base's name, present only when an LTO rename was paired."
+        },
+        "change": {
+          "enum": [
+            "added",
+            "removed",
+            "changed"
+          ]
+        },
+        "base": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Bytes; null when the function is absent on this side."
+        },
+        "target": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Bytes; null when the function is absent on this side."
+        },
+        "delta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Bytes; null for an added or removed function."
         }
       }
     }

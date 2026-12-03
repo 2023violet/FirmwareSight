@@ -12,7 +12,7 @@ last_updated: "2026-12-03"
 
 ## Status
 
-**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them. **D11-1 (inline attribution)** was authorized on 2026-12-02 (G11); what its implementation settled is under "D11-1 clarifications" below. **D11-2 (struct and union layout)** was authorized on 2026-12-03 (G14); see "D11-2 clarifications". D11-3 is not authorized.
+**BASELINE** (2026-12-02). Written from the D11 spike ([evidence/D11-SPIKE](../evidence/D11-SPIKE/README.md); `.ai/DECISIONS.md` G6 step 4, G9) and approved by the Owner (G10). The approval covers the decision: the dependency case, the bounds and the order. Each of D11-1, D11-2 and D11-3 needs its own approval, and the dependency enters `Cargo.toml` only with the first of them. **D11-1 (inline attribution)** was authorized on 2026-12-02 (G11); what its implementation settled is under "D11-1 clarifications" below. **D11-2 (struct and union layout)** was authorized on 2026-12-03 (G14); see "D11-2 clarifications". **D11-3 (per-function frame size)** was authorized on 2026-12-03 (G15); see "D11-3 clarifications".
 
 ## Context
 
@@ -135,6 +135,46 @@ What the implementation of struct and union layout settled, against P2–P4 and 
 - **Bounds (P4).** The same section, DIE and depth limits as D11-1, counted for the layout pass on its own; a type link is followed at most 32 times. The two facts are read from one load of the sections, and each fails on its own: a limit the inline pass hits leaves the layout readable, and the other way round.
 - **Privacy (P4).** Type and member names, offsets and sizes only. `DW_AT_decl_file` is not read. The committed fixtures include no system header, so no toolchain path enters their DWARF, and they are checked for host paths.
 - **Cost.** On the reporting project's `-g` image, the parse stage with both DWARF passes takes 18–21 ms in a release build ([evidence/D11-2-LAYOUT](../evidence/D11-2-LAYOUT/README.md)).
+
+## D11-3 clarifications
+
+What the implementation of per-function frame sizes settled, against P2–P4 and the open questions. *(D11-3)*
+
+- **Where the facts go.** As in D11-1 and D11-2: `diff:2` gains an optional `frames` object, additive within major 2, with a contract test. It is present only when at least one side has call frame information. `analysis:1` is unchanged. `fwsight analyze` prints a "Frames (.debug_frame)" text section with the ten largest frames and one `diagnostics: frames …` line; `analyze --frames` lists every function. The desktop does not show frames in D11-3.
+- **The source is `.debug_frame`, read without `.debug_info`.** A library built without `-g` can carry `.debug_frame` for its own code: the reporting project's build without `-g` has FDEs for libgcc and libm only. So frames are read whether `.debug_info` exists or not, and an image without `.debug_frame` is unavailable with a reason of its own. `.eh_frame` is not read. GCC for bare-metal Arm writes none, and a target that does waits for a user who needs it.
+- **What a frame size is.**
+  - For each FDE, the largest offset of the CFA from the register that defines it at the function's entry. Under every ABI that register is the stack pointer.
+  - It is the static frame: what the prologue reserves, saved registers included, as GCC's `.su` counts it. `alloca` and variable-length arrays are not in it.
+  - The CFA can move to another register: a frame pointer, as GCC sets up `r7` at `-O0` or around `alloca`. The rows on that register are not read, because GCC reserves the frame before it sets the frame pointer, so the largest stack-pointer offset is still the frame. A committed `-O0` fixture, where every function with an FDE uses `r7`, agrees with `.su` on every function the rows join. `analyze --frames` marks such a function `frame pointer`.
+  - A CFA given as an expression, or an FDE without a row, makes the frame unknown.
+- **FDEs and functions.**
+  - An FDE joins a function by start address, with bit 0 cleared (Thumb).
+  - Function symbols at one address are one function: weak aliases, typically the vendor's interrupt handlers. A non-weak symbol names it first, then the first by name.
+  - A function that no FDE starts at has an unknown frame, never 0 (P2): assembly without CFI, or a library built without it.
+  - An FDE at no function symbol is counted. An FDE outside every code section, left by a function the linker discarded, is counted apart, as for inlining.
+  - Two FDEs at one start give the larger frame: two units describing one function.
+- **`.su`, where present (P3).**
+  - `analyze --su PATH` reads GCC's `-fstack-usage` rows. It is repeatable, and takes a file or a directory walked for `*.su` without following links.
+  - Only the function name, the bytes and the qualifier are kept. The source path in front of each row stays on the machine (P4).
+  - A row joins the one function carrying its name. A name two rows or two functions share (a `static` function in two files) is not joined, and is counted.
+  - A joined row equal to the frame agrees. A different one is listed as a difference and never resolved: the frame shown stays the one `.debug_frame` gives.
+  - A row joined to a function without call frame information gives that function's only size, and is counted. Rows GCC marks `dynamic` are counted: their frame grows at run time.
+  - A line of another shape is counted as malformed and skipped.
+  - A path the user names that cannot be read, or a directory without a `.su` file, stops the run with exit 3 before anything is written.
+  - `diff` does not read `.su`: LTO code, the case that needs frames, has none.
+- **The comparison.**
+  - Frames are compared only when both sides have call frame information.
+  - Functions are matched by name, by any of their alias names, and by Core's pairing for a function LTO renamed (ADR-0043). Each function is counted once.
+  - A fragment (`.part.N`, `.cold`) has a frame of its own and is matched by its own name. Frames are never summed: they do not add across calls.
+  - Matching does not rely on the symbol comparison's changed rows. A frame can grow while the code keeps its size and address (`sub sp, #16` becomes `sub sp, #32`), and the symbol comparison lists no row for that function.
+  - A function is changed, added or removed. One whose frame is unknown on a side, or whose name two functions share, is counted as not compared.
+  - At most 30 functions are listed, by the size of the change (an added or removed function by its frame), then by name. The rest are counted.
+- **No stack depth.** No output adds frames up: a worst-case stack depth needs the call graph (P3; `.ai/DECISIONS.md` G3).
+- **Bounds (P4).**
+  - `.debug_frame`: up to 64 MiB after decompression, at most 1,000,000 FDEs, 65,536 rows per FDE and 256 MiB of CIE and FDE bytes executed in all (a CIE is run again for every FDE that names it, so a small section cannot ask for unbounded work). Past any of them, or on a read error, frames are unavailable with the reason.
+  - `.su`: at most 16 MiB per file, 10,000 files, 1,000,000 rows and 32 directory levels.
+- **Privacy (P4).** Function names and byte counts only. The committed fixtures are built from a copy of their sources in a scratch directory mapped to `.`, and their ELF and `.su` files are checked for machine paths.
+- **Cost.** On the reporting project's `-g` image, the parse stage with all three DWARF passes takes 16–23 ms in a release build ([evidence/D11-3-FRAMES](../evidence/D11-3-FRAMES/README.md)).
 
 ## Consequences
 

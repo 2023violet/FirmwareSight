@@ -24,6 +24,7 @@ pub mod analysis;
 pub mod diff;
 pub mod diff_render;
 pub mod dto;
+pub mod frames;
 pub mod gate;
 pub mod gate_render;
 pub mod images;
