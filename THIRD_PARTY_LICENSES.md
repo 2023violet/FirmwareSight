@@ -220,7 +220,7 @@ Components: 378 Rust crates, 4 npm packages.
 | Rust crate `phf_macros` | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf | [LICENSE](#text-ec5d7c323662) |
 | Rust crate `phf_shared` | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf | [LICENSE](#text-ec5d7c323662) |
 | Rust crate `pico-args` | 0.5.0 | MIT | https://github.com/RazrFalcon/pico-args | [LICENSE](#text-426cb3e489bc) |
-| Rust crate `pin-project-lite` | 0.2.17 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite | [LICENSE-APACHE](#text-4bf96504d6e8), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite | [LICENSE-APACHE](#text-4bf96504d6e8), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `plist` | 1.10.1 | MIT | https://github.com/ebarnard/rust-plist/ | [LICENCE](#text-5b0ae40d1a35) |
 | Rust crate `png` | 0.17.16 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-80cdd90699e4) |
 | Rust crate `png` | 0.18.1 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-80cdd90699e4) |
