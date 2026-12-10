@@ -929,6 +929,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── NEXT-CORE-01_EVIDENCE.zip
 │   │   └── README.md
+│   ├── PERF-01-QUADRATIC/
+│   │   └── README.md
 │   ├── QA-AUTO/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── QA_AUTO_EVIDENCE.zip
