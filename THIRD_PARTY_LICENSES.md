@@ -256,12 +256,12 @@ Components: 378 Rust crates, 4 npm packages.
 | Rust crate `scopeguard` | 1.2.0 | MIT OR Apache-2.0 | https://github.com/bluss/scopeguard | [LICENSE-APACHE](#text-954f335b8baf), [LICENSE-MIT](#text-1a6aa2616e74) |
 | Rust crate `selectors` | 0.38.0 | MPL-2.0 | https://github.com/servo/stylo | not shipped in the package; licence expression applies |
 | Rust crate `semver` | 1.0.28 | MIT OR Apache-2.0 | https://github.com/dtolnay/semver | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
-| Rust crate `serde` | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `serde` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `serde-untagged` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-untagged | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
-| Rust crate `serde_core` | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
-| Rust crate `serde_derive` | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `serde_core` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `serde_derive_internals` | 0.29.1 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
-| Rust crate `serde_json` | 1.0.151 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
+| Rust crate `serde_json` | 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `serde_repr` | 0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `serde_spanned` | 0.6.9 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | [LICENSE-APACHE](#text-6dc0e068dcf3), [LICENSE-MIT](#text-4498464c2864) |
 | Rust crate `serde_spanned` | 1.1.1 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | [LICENSE-APACHE](#text-6dc0e068dcf3), [LICENSE-MIT](#text-4498464c2864) |
