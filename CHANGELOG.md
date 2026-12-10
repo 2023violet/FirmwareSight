@@ -10,6 +10,14 @@ last_updated: "2026-09-28"
 
 # Changelog
 
+## Unreleased
+
+- **Large links no longer slow down quadratically (PERF-01).** Two steps did work proportional to the square of the input. Neither changes any output: the old and new binaries print identical bytes on every real build and fixture tried.
+  - Reading a linker MAP, in all three adapters (GNU ld, armlink, IAR): each row naming an object by an absolute path looked through one entry per such row. A synthetic GNU ld link of 8,000 functions now takes 0.1 s instead of 10 s; one of 50,000 takes 0.8 s instead of an estimated 5 minutes.
+  - Comparing stack frames (`fwsight diff`, D11-3): 50,000 functions took 5 s in this step and now take 0.09 s.
+- **`serde` 1.0.230.** The lock file moves off 1.0.229 (with `serde_core` and `serde_derive`), which was yanked after v0.10.0.
+- **`serde_json` 1.0.157.** The lock file moves off 1.0.151, which three advisories name that reached the advisory database after v0.10.0's CI run (RUSTSEC-2026-0649, -0650, -0659). FirmwareSight's own code uses neither of the features they name (`RawValue`, maps keyed by `bool`); Tauri depends on `serde_json` too, and the gate refuses any locked version with an advisory.
+
 ## 0.10.0 — 2026-12-03 (public release)
 
 [GitHub release v0.10.0](https://github.com/2023violet/FirmwareSight/releases/tag/v0.10.0). 0.10.0 is built from the first real user's report: comparisons of GCC builds with link-time optimization, the freshness of a baseline, several images per commit, and three facts read from DWARF (inlining, struct layout, stack frames). The desktop store moves to schema 10.

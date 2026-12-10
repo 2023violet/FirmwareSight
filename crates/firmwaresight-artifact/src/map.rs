@@ -11,6 +11,7 @@
 
 use crate::error::ArtifactError;
 use firmwaresight_core::domain::memory::{MemoryLayout, MemoryRegion};
+use std::collections::BTreeSet;
 
 pub const ADAPTER_ID: &str = "gnu_ld";
 
@@ -642,8 +643,10 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
         .collect();
     let relative_root = common_prefix(&relative_dirs);
 
-    // Directories that directly hold an out-of-tree object, deep enough to be a project's own.
-    let anchors: Vec<&[String]> = split
+    // Directories that directly hold an out-of-tree object, deep enough to be a project's own. A set,
+    // because a MAP names one directory once per input section: a list scanned per row made a large
+    // link quadratic (50,000 rows in one directory took minutes).
+    let anchors: BTreeSet<&[String]> = split
         .iter()
         .flatten()
         .filter(|(outside, _, _)| *outside)
@@ -651,13 +654,11 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
         .filter(|(dir, root)| dir.len() >= root + MIN_ANCHOR_DEPTH)
         .map(|(dir, _)| dir)
         .collect();
+    // The shallowest anchor at or above the object's directory: its prefixes, shortest first.
     let anchored = |parts: &[String]| -> String {
         let dir = &parts[..parts.len().saturating_sub(1)];
-        let cut = anchors
-            .iter()
-            .filter(|anchor| dir.starts_with(anchor))
-            .map(|anchor| anchor.len())
-            .min()
+        let cut = (0..=dir.len())
+            .find(|&depth| anchors.contains(&dir[..depth]))
             .unwrap_or(dir.len());
         parts[cut..].join("/")
     };
@@ -696,10 +697,13 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
     // Two rows name the same object only when the linker printed the same text for it.
     let mut owners: std::collections::BTreeMap<String, Vec<String>> =
         std::collections::BTreeMap::new();
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (row, (_, _, key)) in raw.iter().zip(&base_keys) {
-        let list = owners.entry(key.clone()).or_default();
-        if !list.contains(&row.object) {
-            list.push(row.object.clone());
+        if seen.insert((key.as_str(), row.object.as_str())) {
+            owners
+                .entry(key.clone())
+                .or_default()
+                .push(row.object.clone());
         }
     }
 
@@ -1117,5 +1121,27 @@ Linker script and memory map
             "/opt/sdk/main.o",
         ]);
         assert_eq!(keys, ["main.o", "main.o", "main.o#2"]);
+    }
+
+    // A large link stays linear: the anchor lookup and the owner check once scanned a list per row, so
+    // 50,000 rows took minutes. In that shape this test took 80 s in a debug build; now it takes under 1 s.
+    #[test]
+    fn a_large_link_keeps_its_keys_without_quadratic_work() {
+        let paths: Vec<String> = (0..20_000)
+            .map(|i| format!("/home/alice/proj/build/d{}/m{i}.o", i % 500))
+            .chain((0..2_000).map(|i| format!("/opt/v{i}/lib/main.o")))
+            .collect();
+        let objects: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let keys = keys_of(&objects);
+        assert_eq!(keys.len(), 22_000);
+        // Each directory holds an object, so each anchors itself and only the file name remains.
+        for (i, key) in keys.iter().take(20_000).enumerate() {
+            assert_eq!(key, &format!("m{i}.o"));
+        }
+        // Two thousand different objects collide on one name and are told apart in MAP order.
+        assert_eq!(keys[20_000], "main.o");
+        for (n, key) in keys.iter().skip(20_001).enumerate() {
+            assert_eq!(key, &format!("main.o#{}", n + 2));
+        }
     }
 }

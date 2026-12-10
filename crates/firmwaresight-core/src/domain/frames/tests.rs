@@ -482,3 +482,33 @@ fn a_function_whose_aliases_meet_two_functions_is_not_compared() {
     assert_eq!(diff.unchanged_functions, 0);
     assert_eq!(diff.not_compared, 2);
 }
+
+// A large comparison stays linear: the split check once counted over every pair for each pair, which
+// took 5 s at 50,000 functions in a release build (this test: 14 s in debug, now 0.3 s).
+#[test]
+fn a_large_comparison_counts_every_function_without_quadratic_work() {
+    let entries = |grow: u64| -> Vec<(String, u64, Option<u64>)> {
+        (0..20_000u64)
+            .map(|i| {
+                (
+                    format!("f{i:05}"),
+                    0x100 * (i + 1),
+                    Some(8 + grow * (i % 2)),
+                )
+            })
+            .collect()
+    };
+    let to_side = |entries: &[(String, u64, Option<u64>)]| {
+        side(
+            &entries
+                .iter()
+                .map(|(n, a, f)| (n.as_str(), *a, *f))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let diff = compare(&to_side(&entries(0)), &to_side(&entries(4)), &[]);
+    assert_eq!(diff.unchanged_functions, 10_000);
+    assert_eq!(diff.not_compared, 0);
+    assert_eq!(diff.functions.len(), MAX_LISTED_FUNCTIONS);
+    assert_eq!(diff.omitted_functions, 10_000 - MAX_LISTED_FUNCTIONS);
+}

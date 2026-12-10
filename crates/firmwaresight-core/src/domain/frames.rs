@@ -545,18 +545,18 @@ pub fn compare(base: &Frames, target: &Frames, changes: &[SymbolChange]) -> Fram
     let base_paired: BTreeSet<Slot<'_>> = both.iter().map(|pair| pair.0).collect();
     let target_paired: BTreeSet<Slot<'_>> = both.iter().map(|pair| pair.1).collect();
     // A function whose names meet two functions on the other side (its aliases split) is not one pair.
+    // Counted once up front: counting per pair made a large comparison quadratic (5 s at 50,000 functions).
+    let mut meets: (BTreeMap<Slot<'_>, usize>, BTreeMap<Slot<'_>, usize>) = Default::default();
+    for (b, t) in &both {
+        *meets.0.entry(*b).or_default() += 1;
+        *meets.1.entry(*t).or_default() += 1;
+    }
     let split = |slot: Slot<'_>, of_base: bool| {
         matches!(slot, Slot::Function(_))
-            && both
-                .iter()
-                .filter(|pair| {
-                    if of_base {
-                        pair.0 == slot
-                    } else {
-                        pair.1 == slot
-                    }
-                })
-                .count()
+            && (if of_base { &meets.0 } else { &meets.1 })
+                .get(&slot)
+                .copied()
+                .unwrap_or(0)
                 > 1
     };
     let frame = |functions: &[FunctionFrame], at: usize| functions[at].frame.bytes();
