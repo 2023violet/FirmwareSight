@@ -95,6 +95,13 @@ What the package jobs do and do not do:
 - `tauri-cli@2.12.1` is installed pinned and `--locked`, the same way this workflow installs
   `cargo-deny@0.20.2`. It is a CI tool, not a dependency: it is absent from `Cargo.lock`, so
   `cargo-deny`'s view of the product graph does not change.
+- Since PERF-03 (2026-12-10) both pinned tools are restored from `actions/cache` instead of being
+  compiled on every run, which took 654 s of the Windows package job's 22 minutes. The versions are
+  named once, in the workflow's `env`; the cache key adds the runner and `rust-toolchain.toml`. The
+  install step compares the restored binary's own `--version` with the pin and runs the same
+  `cargo install … --locked` when it differs or nothing was restored, so a stale or missing cache
+  costs time, never correctness. Caches are scoped by ref, so a pull request's binary cannot reach
+  a push to `main`.
 - The Linux WebView prerequisite list, which used to be copied into two jobs, now lives once in
   `.github/actions/linux-tauri-prereqs` and is used by `rust`, `drift` and `package-ubuntu`. Its
   provenance - the two runs that proved each line necessary - moved into the action file with it.

@@ -721,6 +721,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── layout_fixtures.rs
 │   │   │   ├── m2_object_fixtures.rs
 │   │   │   ├── map_companion_identity.rs
+│   │   │   ├── mutation_robustness.rs
 │   │   │   ├── p0_acceptance.rs
 │   │   │   ├── p2_fixture_pair.rs
 │   │   │   ├── p5_compat_fixtures.rs
@@ -932,6 +933,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── PERF-01-QUADRATIC/
 │   │   └── README.md
 │   ├── PERF-02-OBJECT-SCALE/
+│   │   └── README.md
+│   ├── PERF-03-CI-ROBUSTNESS-MEMORY/
 │   │   └── README.md
 │   ├── QA-AUTO/
 │   │   ├── AC_MATRIX.tsv
@@ -1389,6 +1392,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   └── release-manifest.schema.json
 ├── scripts/
 │   ├── tests/
+│   │   ├── test_measure_workloads.py
 │   │   └── test_verify_bundle_portability.py
 │   ├── check.py
 │   ├── crosscheck_d4_armlink.py

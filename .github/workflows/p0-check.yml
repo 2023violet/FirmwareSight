@@ -16,6 +16,18 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The two CI tools this workflow installs with `cargo install`, named once. Compiling them from
+  # source was the slowest step of the run that measured it (48699775107): tauri-cli took 654 s on
+  # Windows, 359 s on macOS and 367 s on Ubuntu, and cargo-deny 142 s. Each job now restores the
+  # binary from actions/cache, keyed on the version, the runner and rust-toolchain.toml, and the
+  # install step checks the restored binary's own `--version` before trusting it: a miss or a
+  # mismatch falls back to the same pinned, `--locked` source build as before.
+  #
+  # Caches are scoped by ref. A pull request can only write to its own scope, which `main` never
+  # reads, so a binary built for a pull request can never reach a push to `main`; and the package
+  # jobs, the only users of tauri-cli, do not run on pull requests at all.
+  TAURI_CLI_VERSION: "2.12.1"
+  CARGO_DENY_VERSION: "0.20.2"
 
 jobs:
   rust:
@@ -142,8 +154,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install cargo-deny
-        run: cargo install cargo-deny@0.20.2 --locked
+      - name: Restore the pinned cargo-deny
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-deny.exe
+          key: cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install cargo-deny unless the restored binary is the pinned version
+        shell: bash
+        run: |
+          if [ "$(cargo deny --version 2>/dev/null)" != "cargo-deny $CARGO_DENY_VERSION" ]; then
+            cargo install "cargo-deny@$CARGO_DENY_VERSION" --locked --force
+          fi
+          cargo deny --version
       - name: Verification gate (deny)
         run: python scripts/check.py --only deny
 
@@ -204,8 +228,20 @@ jobs:
       # The Tauri CLI is what makes `--features custom-protocol` the build's problem rather than the
       # user's (prompt section 8). Pinned exactly and installed `--locked`, the same way this
       # workflow installs cargo-deny, so the packaging tool is as reproducible as the crate graph.
-      - name: Install the pinned Tauri CLI
-        run: cargo install tauri-cli@2.12.1 --locked
+      - name: Restore the pinned Tauri CLI
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+            ~/.cargo/bin/cargo-tauri.exe
+          key: cargo-tauri-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install the Tauri CLI unless the restored binary is the pinned version
+        shell: bash
+        run: |
+          if [ "$(cargo tauri --version 2>/dev/null)" != "tauri-cli $TAURI_CLI_VERSION" ]; then
+            cargo install "tauri-cli@$TAURI_CLI_VERSION" --locked --force
+          fi
+          cargo tauri --version
       - name: Build and verify the Windows package
         run: python scripts/check.py --only package
       - name: Resolve the distribution name prefix
@@ -251,8 +287,20 @@ jobs:
       # This job builds the shell itself, so it needs the WebView stack the other Linux jobs need.
       - name: Install Linux prerequisites for the Tauri shell
         uses: ./.github/actions/linux-tauri-prereqs
-      - name: Install the pinned Tauri CLI
-        run: cargo install tauri-cli@2.12.1 --locked
+      - name: Restore the pinned Tauri CLI
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+            ~/.cargo/bin/cargo-tauri.exe
+          key: cargo-tauri-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install the Tauri CLI unless the restored binary is the pinned version
+        shell: bash
+        run: |
+          if [ "$(cargo tauri --version 2>/dev/null)" != "tauri-cli $TAURI_CLI_VERSION" ]; then
+            cargo install "tauri-cli@$TAURI_CLI_VERSION" --locked --force
+          fi
+          cargo tauri --version
       - name: Build and verify the Ubuntu package
         run: python scripts/check.py --only package
       - name: Resolve the distribution name prefix
@@ -295,8 +343,20 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install the pinned Tauri CLI
-        run: cargo install tauri-cli@2.12.1 --locked
+      - name: Restore the pinned Tauri CLI
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+            ~/.cargo/bin/cargo-tauri.exe
+          key: cargo-tauri-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install the Tauri CLI unless the restored binary is the pinned version
+        shell: bash
+        run: |
+          if [ "$(cargo tauri --version 2>/dev/null)" != "tauri-cli $TAURI_CLI_VERSION" ]; then
+            cargo install "tauri-cli@$TAURI_CLI_VERSION" --locked --force
+          fi
+          cargo tauri --version
       # Unsigned on purpose: no certificate, no notary profile, no signing identity. The run
       # produces a .app and the .dmg that wraps it and calls neither of them signed, which is the
       # `CI_BUILD_ONLY` evidence prompt section 40 allows - it is proof a package can be built, not

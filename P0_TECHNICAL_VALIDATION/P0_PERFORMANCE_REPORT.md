@@ -75,6 +75,11 @@ scale with symbol and section counts.
 
 ## Peak RSS: NOT MEASURED
 
+> Addendum 2026-12-10 (PERF-03): measured since. `scripts/measure_workloads.py` now reads each
+> child's peak from the operating system after it exits, with no polling and no change to the CLI.
+> The figures for these workloads are in `evidence/PERF-03-CI-ROBUSTNESS-MEMORY/README.md`. The text
+> below is the record as of 2026-09-28.
+
 Reason: reading a child process's peak working set on this host needs either a Win32 API
 dependency inside the CLI (`GetProcessMemoryInfo`) or polling from the harness. The first would
 add a non-sanctioned dependency and `unsafe` code into a crate that carries
