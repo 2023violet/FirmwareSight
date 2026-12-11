@@ -28,7 +28,9 @@ pub const GIT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a running child is polled: small enough that a fast command is not delayed, large enough
 /// that polling is not a busy loop.
 pub const GIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
-/// How long a reader thread is given to finish after the child exits or is killed.
+/// The least time a reader thread is given after the child exits or is killed. After an exit it also
+/// gets whatever is left of the command's timeout, so a busy machine does not turn a late reader into a
+/// wrong fact.
 pub const GIT_DRAIN_TIMEOUT: Duration = Duration::from_millis(250);
 /// Per-command output cap. `git status --porcelain` in a monorepo can be far larger than a Gate needs.
 pub const GIT_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
@@ -43,7 +45,8 @@ pub enum RunOutcome {
     /// The command ran and exited non-zero. Its output is not read: a failed Git command's message can
     /// name the repository path, and no part of it may become a fact.
     Failed { code: Option<i32> },
-    /// The command exceeded its timeout and was killed.
+    /// The command exceeded its timeout and was killed, or it exited but its output was not handed back
+    /// within its budget.
     TimedOut,
     /// Output passed the cap, so the fact cannot be trusted even though the command succeeded.
     Overlong,
@@ -302,11 +305,9 @@ pub fn run_bounded(
         }
     };
 
-    match stdout_reader.recv_timeout(GIT_DRAIN_TIMEOUT) {
-        Err(RecvTimeoutError::Timeout) => RunOutcome::Overlong,
-        Err(RecvTimeoutError::Disconnected) => RunOutcome::Unavailable,
-        Ok(Err(_)) => RunOutcome::Unavailable,
-        Ok(Ok((bytes, truncated))) => {
+    match await_drain(&stdout_reader, deadline) {
+        Err(outcome) => outcome,
+        Ok((bytes, truncated)) => {
             // The stderr pipe is closed by now; receiving it keeps the thread from lingering.
             let _ = stderr_reader.recv_timeout(GIT_DRAIN_TIMEOUT);
             if truncated {
@@ -318,6 +319,25 @@ pub fn run_bounded(
                 code => RunOutcome::Failed { code },
             }
         }
+    }
+}
+
+/// Wait for a pipe's reader after the child has exited. The pipe is closed, but on a busy machine the
+/// reader thread can be scheduled late, so it gets what is left of the command's budget, and never less
+/// than [`GIT_DRAIN_TIMEOUT`]. A fixed 250 ms wait called a late reader's 41 bytes "more output than the
+/// Gate reads". A reader that still has not answered (a grandchild holding the pipe open) is a command
+/// that did not finish in its budget: [`RunOutcome::TimedOut`], never [`RunOutcome::Overlong`].
+fn await_drain(
+    reader: &mpsc::Receiver<io::Result<(Vec<u8>, bool)>>,
+    deadline: Instant,
+) -> Result<(Vec<u8>, bool), RunOutcome> {
+    let wait = deadline
+        .saturating_duration_since(Instant::now())
+        .max(GIT_DRAIN_TIMEOUT);
+    match reader.recv_timeout(wait) {
+        Err(RecvTimeoutError::Timeout) => Err(RunOutcome::TimedOut),
+        Err(RecvTimeoutError::Disconnected) | Ok(Err(_)) => Err(RunOutcome::Unavailable),
+        Ok(Ok(drained)) => Ok(drained),
     }
 }
 
@@ -524,6 +544,36 @@ mod tests {
             RunOutcome::TimedOut,
             "`{program} {args:?}` was expected to exceed the timeout"
         );
+    }
+
+    #[test]
+    fn a_reader_late_on_a_busy_machine_still_delivers_the_output() {
+        // The child has exited, but its reader thread is scheduled 400 ms later, as on a loaded machine.
+        // A fixed 250 ms wait reported `rev-parse HEAD`'s 41 bytes as more output than the Gate reads,
+        // so every Git fact became Unknown and a stored Gate run no longer matched its recomputation.
+        let (sender, receiver) = mpsc::channel();
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            let _ = sender.send(Ok((HEAD.as_bytes().to_vec(), false)));
+        });
+        let drained = await_drain(&receiver, Instant::now() + Duration::from_secs(5));
+        late.join().expect("the late reader finishes");
+        assert_eq!(drained, Ok((HEAD.as_bytes().to_vec(), false)));
+    }
+
+    #[test]
+    fn a_reader_that_never_answers_is_a_timeout_not_overlong_output() {
+        // A grandchild holding the pipe open: nothing arrives. That is a command that did not finish in
+        // its budget; saying its output was too long would be a claim nothing observed.
+        let (sender, receiver) = mpsc::channel::<io::Result<(Vec<u8>, bool)>>();
+        let started = Instant::now();
+        let drained = await_drain(&receiver, started);
+        assert_eq!(drained, Err(RunOutcome::TimedOut));
+        assert!(
+            started.elapsed() >= GIT_DRAIN_TIMEOUT,
+            "a spent budget still gives the reader the drain grace"
+        );
+        drop(sender);
     }
 
     #[test]
