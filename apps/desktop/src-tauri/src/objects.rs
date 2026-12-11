@@ -80,7 +80,7 @@ impl Session {
         } else {
             summary.objects
         };
-        let mut rows: Vec<ObjectRowDto> = usages
+        let rows: Vec<ObjectRowDto> = usages
             .into_iter()
             .filter(|usage| {
                 request
@@ -91,7 +91,7 @@ impl Session {
             .map(|usage| object_row(usage, attribution.exact_nonvolatile))
             .collect();
         let window = sort_and_split(
-            &mut rows,
+            rows,
             request.direction,
             request.offset,
             request.limit,
@@ -134,7 +134,7 @@ impl Session {
             } else {
                 &result.attribution.objects
             };
-            let mut rows: Vec<ObjectChangeRowDto> = source
+            let rows: Vec<ObjectChangeRowDto> = source
                 .iter()
                 .filter(|row| {
                     matches_kind(row.change, request.change_kind)
@@ -146,7 +146,7 @@ impl Session {
                 .map(change_row)
                 .collect();
             let window = sort_and_split(
-                &mut rows,
+                rows,
                 request.direction,
                 request.offset,
                 request.limit,

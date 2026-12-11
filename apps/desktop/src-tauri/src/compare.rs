@@ -142,14 +142,14 @@ impl Session {
         operation_id: &str,
     ) -> Result<SectionChangePageDto, ErrorEnvelopeDto> {
         self.with_diff(&request.diff_id, operation_id, |result| {
-            let mut rows: Vec<SectionChangeRowDto> = result
+            let rows: Vec<SectionChangeRowDto> = result
                 .section_changes
                 .iter()
                 .filter(|row| accepts_section(row, request))
                 .map(section_row)
                 .collect();
             let window = sort_and_split(
-                &mut rows,
+                rows,
                 request.direction,
                 request.offset,
                 request.limit,
@@ -191,14 +191,14 @@ impl Session {
         operation_id: &str,
     ) -> Result<SymbolChangePageDto, ErrorEnvelopeDto> {
         self.with_diff(&request.diff_id, operation_id, |result| {
-            let mut rows: Vec<SymbolChangeRowDto> = result
+            let rows: Vec<SymbolChangeRowDto> = result
                 .symbol_changes
                 .iter()
                 .filter(|row| accepts_symbol(row, request))
                 .map(symbol_row)
                 .collect();
             let window = sort_and_split(
-                &mut rows,
+                rows,
                 request.direction,
                 request.offset,
                 request.limit,
@@ -1165,17 +1165,18 @@ pub(crate) struct Window<T> {
 /// Order the rows by a projected key, then cut the requested page out of them.
 ///
 /// The ordering is total and independent of the input order, so the same query twice returns the same
-/// page, and a requested limit is clamped to the boundary rather than honoured.
+/// page, and a requested limit is clamped to the boundary rather than honoured. Each row's key is built
+/// once, not once per comparison: a key can own a formatted string.
 pub(crate) fn sort_and_split<T>(
-    rows: &mut Vec<T>,
+    rows: Vec<T>,
     direction: SortDirDto,
     offset: usize,
     limit: Option<usize>,
     mut key: impl FnMut(&T) -> RowKey,
 ) -> Window<T> {
     let descending = direction == SortDirDto::Desc;
-    rows.sort_by(|a, b| {
-        let (left, right) = (key(a), key(b));
+    let mut keyed: Vec<(RowKey, T)> = rows.into_iter().map(|row| (key(&row), row)).collect();
+    keyed.sort_by(|(left, _), (right, _)| {
         // Unmeasured rows go last in both directions, so flipping the column never promotes one.
         let measured = right.measured.cmp(&left.measured);
         let ordering = if descending {
@@ -1191,14 +1192,14 @@ pub(crate) fn sort_and_split<T>(
         measured.then(ordering)
     });
 
-    let total = rows.len();
+    let total = keyed.len();
     let limit = limit
         .unwrap_or(DEFAULT_CHANGE_LIMIT)
         .clamp(1, MAX_CHANGE_LIMIT);
     let start = offset.min(total);
     let end = (start + limit).min(total);
     Window {
-        rows: rows.drain(start..end).collect(),
+        rows: keyed.drain(start..end).map(|(_, row)| row).collect(),
         total,
         offset: start,
         limit,
@@ -1365,6 +1366,47 @@ mod percentage_tests {
         let change = ByteChange::between(Some(2_000), Some(2_001), Comparability::Exact);
         let result = percentage(&change);
         assert_eq!(result.value.as_deref(), Some("0.1%"));
+    }
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::{RowKey, sort_and_split};
+    use crate::ipc::SortDirDto;
+
+    #[test]
+    fn each_row_key_is_built_once_and_unmeasured_rows_stay_last() {
+        let rows = vec![
+            ("b", Some(5)),
+            ("a", None),
+            ("c", Some(5)),
+            ("d", Some(-2)),
+            ("e", None),
+        ];
+        for (direction, expected) in [
+            (SortDirDto::Desc, ["c", "b", "d", "e", "a"]),
+            (SortDirDto::Asc, ["d", "b", "c", "a", "e"]),
+        ] {
+            let mut calls = 0;
+            let window = sort_and_split(rows.clone(), direction, 0, None, |&(name, value)| {
+                calls += 1;
+                RowKey::optional(value, name)
+            });
+            assert_eq!(calls, rows.len(), "one key per row, not one per comparison");
+            let names: Vec<&str> = window.rows.iter().map(|&(name, _)| name).collect();
+            assert_eq!(names, expected);
+            assert_eq!((window.total, window.next_offset), (5, None));
+        }
+        let page = sort_and_split(
+            rows.clone(),
+            SortDirDto::Asc,
+            1,
+            Some(2),
+            |&(name, value)| RowKey::optional(value, name),
+        );
+        let names: Vec<&str> = page.rows.iter().map(|&(name, _)| name).collect();
+        assert_eq!(names, ["b", "c"]);
+        assert_eq!((page.offset, page.limit, page.next_offset), (1, 2, Some(3)));
     }
 }
 

@@ -682,6 +682,15 @@ fn diff_usages(
     let mut ambiguous_stems = repeated_stems(base);
     ambiguous_stems.extend(repeated_stems(target));
     let ambiguous = |key: &str| ambiguous_stems.contains(key_stem(key));
+    // Each side looked up by key once, not by a scan per row; the first of a repeated key wins, as the
+    // scan's did.
+    let mut by_key: std::collections::BTreeMap<&str, &crate::domain::attribution::ObjectUsage> =
+        std::collections::BTreeMap::new();
+    for to in target {
+        by_key.entry(to.key.as_str()).or_insert(to);
+    }
+    let base_keys: std::collections::BTreeSet<&str> =
+        base.iter().map(|from| from.key.as_str()).collect();
     for from in base {
         if ambiguous(&from.key) {
             rows.push(ObjectChange {
@@ -695,7 +704,7 @@ fn diff_usages(
             });
             continue;
         }
-        match target.iter().find(|to| to.key == from.key) {
+        match by_key.get(from.key.as_str()) {
             Some(to) => {
                 let nonvolatile = usage_change(from.nonvolatile, to.nonvolatile, "Flash");
                 let runtime_ram = usage_change(from.runtime_ram, to.runtime_ram, "RAM");
@@ -726,7 +735,7 @@ fn diff_usages(
     }
     for to in target
         .iter()
-        .filter(|to| ambiguous(&to.key) || !base.iter().any(|from| from.key == to.key))
+        .filter(|to| ambiguous(&to.key) || !base_keys.contains(to.key.as_str()))
     {
         rows.push(ObjectChange {
             change: ChangeKind::Added,

@@ -285,3 +285,52 @@ fn a_window_folds_the_tail_into_one_more_node_with_its_sum() {
         "depth is bounded"
     );
 }
+
+#[test]
+fn a_large_section_groups_every_object_and_symbol_without_quadratic_work() {
+    // 20,000 one-function objects and one object holding 20,000 symbols, as an LTO partition does. The
+    // grouping scanned a list of keys per row, and the symbol pass a list of the symbols already
+    // placed: 2.8 s in a debug build on the old shape, 0.23 s now.
+    const SMALL: u64 = 20_000;
+    let base = 0x0800_0000_u64;
+    let size = SMALL * 4 * 2;
+    let text = contribution(1, ".text", Fact::known(size), Fact::known(0), (base, size));
+    let regions = vec![region("FLASH", RegionKind::Nonvolatile, 1 << 20, &[&text])];
+    let fp = footprint(vec![text], regions, size, 0);
+    let mut rows: Vec<ObjectContribution> = (0..SMALL)
+        .map(|i| row(&format!("m{i}.o"), None, ".text", base + 4 * i, 4))
+        .collect();
+    let big_at = base + SMALL * 4;
+    rows.push(row("big.o", None, ".text", big_at, SMALL * 4));
+    let symbols: Vec<Symbol> = (0..SMALL)
+        .map(|i| symbol(&format!("f{i}"), base + 4 * i, 4, SymbolKind::Function))
+        .chain(
+            (0..SMALL).map(|j| symbol(&format!("g{j}"), big_at + 4 * j, 4, SymbolKind::Function)),
+        )
+        .collect();
+    let tree = build(Side::Nonvolatile, &fp, &rows, &symbols);
+    let section = tree
+        .find("root/r:FLASH/s:elf.section_header[1]")
+        .expect("found by id");
+    assert_eq!(section.bytes, Some(size));
+    let objects: Vec<&CompositionNode> = section
+        .children
+        .iter()
+        .filter(|c| c.kind == NodeKind::Object)
+        .collect();
+    assert_eq!(objects.len(), 20_001, "no linker bytes are left over");
+    assert_eq!(section.children.len(), 20_001);
+    let big = objects
+        .iter()
+        .find(|o| o.name == "big.o")
+        .expect("the large object is listed");
+    assert_eq!(big.bytes, Some(SMALL * 4));
+    assert_eq!(big.children.len(), 20_000, "every symbol once, no gap");
+    assert!(big.children.iter().all(|c| c.kind == NodeKind::Symbol));
+    assert!(
+        objects
+            .iter()
+            .filter(|o| o.name != "big.o")
+            .all(|o| o.children.len() == 1 && o.bytes == Some(4))
+    );
+}

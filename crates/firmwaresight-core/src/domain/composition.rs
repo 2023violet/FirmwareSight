@@ -9,6 +9,8 @@
 //! (linker bytes under a section, `(no symbol)` under an object), never silently dropped. Unknown is a
 //! node with a reason and no bytes, never zero.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::attribution::{self, ObjectContribution};
 use super::evidence::EvidenceClass;
 use super::memory::{MemoryContribution, MemoryFootprint, RegionKind};
@@ -333,15 +335,18 @@ fn section_node(
     // objects, in first-row order, then summed per key
     let mut order: Vec<String> = Vec::new();
     let mut groups: Vec<Vec<&ObjectContribution>> = Vec::new();
+    // Where each key sits in `order`: a scan of `order` per row made many objects quadratic.
+    let mut slot: BTreeMap<&str, usize> = BTreeMap::new();
     for row in objects
         .iter()
         .filter(|r| r.size > 0 && row_in_section(r, c, footprint))
     {
         // LTO partitions fold under one key (ADR-0043 D4), exactly as attribution groups them.
         let key = attribution::grouping_key(row);
-        match order.iter().position(|k| k == key) {
-            Some(i) => groups[i].push(row),
+        match slot.get(key) {
+            Some(&i) => groups[i].push(row),
             None => {
+                slot.insert(key, order.len());
                 order.push(key.to_owned());
                 groups.push(vec![row]);
             }
@@ -406,15 +411,15 @@ fn object_node(
         );
     }
     if ordinary {
-        let mut seen: Vec<(u64, u64)> = Vec::new();
+        // A set, not a list: one object (an LTO partition) can hold thousands of symbols.
+        let mut seen: BTreeSet<(u64, u64)> = BTreeSet::new();
         for row in rows {
             let end = row.address.saturating_add(row.size);
             let start = symbols.partition_point(|s| s.address < row.address);
             for s in symbols[start..].iter().take_while(|s| s.address < end) {
-                if s.address.saturating_add(s.size) > end || seen.contains(&(s.address, s.size)) {
+                if s.address.saturating_add(s.size) > end || !seen.insert((s.address, s.size)) {
                     continue;
                 }
-                seen.push((s.address, s.size));
                 let mut sym = CompositionNode::new(
                     format!("{id}/y:{}@{:#x}", s.name, s.address),
                     NodeKind::Symbol,

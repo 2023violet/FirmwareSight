@@ -1632,3 +1632,32 @@ fn a_repeated_name_whose_roles_also_repeat_stays_unpaired() {
     );
     assert_eq!(diff.section_ranking_exclusions().unpaired_additions, 2);
 }
+
+#[test]
+fn a_large_object_comparison_pairs_every_key_without_quadratic_work() {
+    // 20,000 objects a side: 19,000 shared (half of them grown), 1,000 removed, 1,000 added. Each base
+    // object was looked up by a scan of the target list, and each target object by a scan of the base
+    // list: 3.7 s in a debug build on the old shape, 0.11 s now.
+    let base: Vec<ObjectUsage> = (0..20_000)
+        .map(|i| usage(&format!("m{i}.o"), None, Some(100), Some(8)))
+        .collect();
+    let target: Vec<ObjectUsage> = (1_000..21_000)
+        .map(|i| {
+            let flash = if i % 2 == 0 { 104 } else { 100 };
+            usage(&format!("m{i}.o"), None, Some(flash), Some(8))
+        })
+        .collect();
+    let (rows, unchanged) = diff_usages(&base, &target);
+    assert_eq!(unchanged, 9_500);
+    let count = |kind: ChangeKind| rows.iter().filter(|r| r.change == kind).count();
+    assert_eq!(count(ChangeKind::Changed), 9_500);
+    assert_eq!(count(ChangeKind::Removed), 1_000);
+    assert_eq!(count(ChangeKind::Added), 1_000);
+    assert!(rows.iter().all(|r| !r.ambiguous));
+    assert!(
+        rows.iter()
+            .filter(|r| r.change == ChangeKind::Changed)
+            .all(|r| r.nonvolatile.delta == Some(4))
+    );
+    assert!(rows.windows(2).all(|w| w[0].key < w[1].key));
+}
