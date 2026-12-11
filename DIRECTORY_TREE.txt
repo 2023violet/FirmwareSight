@@ -931,6 +931,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── README.md
 │   ├── PERF-01-QUADRATIC/
 │   │   └── README.md
+│   ├── PERF-02-OBJECT-SCALE/
+│   │   └── README.md
 │   ├── QA-AUTO/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── QA_AUTO_EVIDENCE.zip
