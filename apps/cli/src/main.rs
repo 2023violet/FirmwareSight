@@ -922,7 +922,15 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     }
 
     if args.json {
-        print!("{}", diff_render::render_json(&dto));
+        // Streamed: the document of two large images runs to tens of MB, and holding it as one string
+        // beside the DTO was the largest single allocation of a diff (PERF-04). The bytes are
+        // `render_json`'s. A failed write ends the process as `print!` did.
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        if let Err(err) =
+            diff_render::write_json(&dto, &mut out).and_then(|()| std::io::Write::flush(&mut out))
+        {
+            panic!("failed printing to stdout: {err}");
+        }
     } else {
         print!("{}", diff_render::render_human(&result));
         print!(

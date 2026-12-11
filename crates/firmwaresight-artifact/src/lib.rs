@@ -16,5 +16,5 @@ pub mod pipeline;
 pub mod stack_usage;
 
 pub use error::ArtifactError;
-pub use intake::{DetectedFormat, GuardConfig, GuardedInput};
+pub use intake::{DetectedFormat, GuardConfig, GuardedInput, InputRecord};
 pub use pipeline::{Analysis, AnalysisRequest, analyze};

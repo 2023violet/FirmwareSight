@@ -94,7 +94,36 @@ pub struct GuardedInput {
     pub read_ms: u128,
 }
 
+/// What an analysis keeps of an input once the pipeline has read it: every fact of [`GuardedInput`] except
+/// its bytes. The bytes are the whole file, up to the 512 MiB guard, and nothing reads them after the
+/// pipeline returns, so an [`crate::pipeline::Analysis`] holding them kept two copies of each image alive
+/// through a whole `diff` (PERF-04). A type without the field, rather than an emptied one, means code that
+/// wants the bytes later fails to compile instead of reading an empty buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputRecord {
+    pub path: PathBuf,
+    pub byte_size: u64,
+    pub sha256: Sha256,
+    pub format: DetectedFormat,
+    /// Phase timings in milliseconds, as in [`GuardedInput`].
+    pub hash_ms: u128,
+    pub read_ms: u128,
+}
+
 impl GuardedInput {
+    /// The facts without the bytes, which are freed here.
+    #[must_use]
+    pub fn into_record(self) -> InputRecord {
+        InputRecord {
+            path: self.path,
+            byte_size: self.byte_size,
+            sha256: self.sha256,
+            format: self.format,
+            hash_ms: self.hash_ms,
+            read_ms: self.read_ms,
+        }
+    }
+
     /// stat -> guard -> bounded read and SHA-256 -> detect.
     pub fn load(path: &Path, guard: GuardConfig) -> Result<Self, ArtifactError> {
         let metadata = std::fs::metadata(path).map_err(|err| match err.kind() {
@@ -335,6 +364,33 @@ mod tests {
             Ok(count)
         }
     }
+    #[test]
+    fn the_record_keeps_every_fact_but_the_bytes() {
+        // PERF-04: an analysis keeps this record, not the input, so the file's bytes are freed with the
+        // pipeline. Every other field must reach the CLI and the desktop unchanged.
+        let input = GuardedInput {
+            path: PathBuf::from("build/firmware.elf"),
+            byte_size: 3,
+            sha256: Sha256::parse(&"ab".repeat(32)).unwrap(),
+            format: DetectedFormat::Elf32Le,
+            bytes: vec![1, 2, 3],
+            hash_ms: 7,
+            read_ms: 11,
+        };
+        let record = input.clone().into_record();
+        assert_eq!(
+            record,
+            InputRecord {
+                path: input.path,
+                byte_size: input.byte_size,
+                sha256: input.sha256,
+                format: input.format,
+                hash_ms: input.hash_ms,
+                read_ms: input.read_ms,
+            }
+        );
+    }
+
     #[test]
     fn lowercase_hex_is_stable_and_lower_case() {
         assert_eq!(lowercase_hex(&[0x00, 0x0f, 0xff]), "000fff");

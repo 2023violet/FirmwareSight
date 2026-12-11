@@ -936,6 +936,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── README.md
 │   ├── PERF-03-CI-ROBUSTNESS-MEMORY/
 │   │   └── README.md
+│   ├── PERF-04-DIFF-SCALE/
+│   │   └── README.md
 │   ├── QA-AUTO/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── QA_AUTO_EVIDENCE.zip

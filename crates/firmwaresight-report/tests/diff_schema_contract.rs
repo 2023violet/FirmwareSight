@@ -480,6 +480,19 @@ fn no_absolute_host_path_reaches_the_portable_document() {
 }
 
 #[test]
+fn the_streamed_json_is_the_rendered_json_byte_for_byte() {
+    // PERF-04: `fwsight diff --json` writes the document as it is serialized instead of building it as one
+    // string first. Every other caller still renders it; both must print the same bytes.
+    let dto = DiffResultDto::from_diff(&rich_diff());
+    let mut streamed = Vec::new();
+    diff_render::write_json(&dto, &mut streamed).expect("a Vec accepts every byte");
+    assert_eq!(
+        String::from_utf8(streamed).expect("JSON is UTF-8"),
+        diff_render::render_json(&dto)
+    );
+}
+
+#[test]
 fn rendering_the_same_diff_twice_produces_identical_bytes() {
     // Two runs of the same comparison must be byte-identical, including key order and array order.
     let first = diff_render::render_json(&DiffResultDto::from_diff(&rich_diff()));

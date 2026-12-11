@@ -259,6 +259,41 @@ fn an_exact_key_that_repeats_stays_ambiguous_and_goes_no_further() {
     assert!(rows.iter().all(|row| row.ambiguous));
 }
 
+#[test]
+fn each_round_finds_its_target_row_among_many() {
+    // PERF-04: one table per round holds both sides' counts and the target row. A unique key must reach its
+    // own target row wherever it sits, and a key repeated only in the target must stay ambiguous on both sides.
+    let base = vec![
+        func(0, "adc_start", "Global", 8),
+        func(1, "pwm_set", "Global", 16),
+        func(2, "uart_tx", "Local", 24),
+        func(3, "isr", "Local", 4),
+    ];
+    let target = vec![
+        func(0, "isr", "Local", 4),
+        func(1, "uart_tx", "Global", 24),
+        func(2, "isr", "Local", 4),
+        func(3, "pwm_set", "Global", 20),
+        func(4, "adc_start", "Global", 8),
+    ];
+    let (rows, _, _) = diff_symbols(&base, &target);
+    let adc = rows_named(&rows, "adc_start");
+    assert_eq!(adc.len(), 1);
+    assert_eq!(adc[0].pairing, Some(SymbolPairing::Exact));
+    assert_eq!(adc[0].target.as_ref().map(|t| t.ordinal), Some(4));
+    let pwm = rows_named(&rows, "pwm_set");
+    assert_eq!(pwm.len(), 1);
+    assert_eq!(pwm[0].pairing, Some(SymbolPairing::Exact));
+    assert_eq!(pwm[0].target.as_ref().map(|t| t.ordinal), Some(3));
+    let uart = rows_named(&rows, "uart_tx");
+    assert_eq!(uart.len(), 1, "round 2 pairs the binding change");
+    assert_eq!(uart[0].target.as_ref().map(|t| t.ordinal), Some(1));
+    assert_eq!(uart[0].binding_change, BindingChange::Globalized);
+    let isr = rows_named(&rows, "isr");
+    assert_eq!(isr.len(), 3);
+    assert!(isr.iter().all(|row| row.ambiguous));
+}
+
 // ---------------------------------------------------------------- round 4 (ADR-0043 A1)
 
 #[test]

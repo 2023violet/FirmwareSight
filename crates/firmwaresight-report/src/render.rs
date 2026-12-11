@@ -18,6 +18,18 @@ pub fn to_json<T: Serialize + ?Sized>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_else(infallible)
 }
 
+/// [`to_json`] written straight to `out`: the same serializer and the same bytes, without holding the whole
+/// document as one string. A `diff --json` of two large images prints tens of MB (PERF-04).
+///
+/// # Errors
+/// Only what `out` reports: serializing a DTO cannot fail, as in [`to_json`].
+pub fn write_json<T: Serialize + ?Sized, W: std::io::Write>(
+    value: &T,
+    out: W,
+) -> std::io::Result<()> {
+    serde_json::to_writer(out, value).map_err(std::io::Error::from)
+}
+
 /// Human-readable JSON, used for goldens so a semantic diff stays reviewable by eye.
 pub fn to_json_pretty<T: Serialize + ?Sized>(value: &T) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(infallible)

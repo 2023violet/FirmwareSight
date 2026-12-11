@@ -116,37 +116,39 @@ fn split(rows: &[DiffSymbol], sections: &[DiffSection]) -> Side {
 /// Fold each fragment into its parent on the same side, when exactly one non-fragment symbol of the same
 /// kind carries the parent's name (before any rename). A fragment with no such parent stays a row of its own.
 fn fold_fragments(named: Vec<(String, DiffSymbol)>) -> Vec<Entry> {
-    let mut parents: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
-    for (index, (name, symbol)) in named.iter().enumerate() {
-        let reading = read_suffixes(name);
-        if reading.class != SuffixClass::Fragment {
-            parents
-                .entry((reading.pre_rename.to_owned(), symbol.kind.clone()))
-                .or_default()
-                .push(index);
-        }
-    }
     let mut folded_into: Vec<Option<usize>> = vec![None; named.len()];
-    for (index, (name, symbol)) in named.iter().enumerate() {
-        let reading = read_suffixes(name);
-        if reading.class != SuffixClass::Fragment {
-            continue;
+    {
+        let mut parents: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
+        for (index, (name, symbol)) in named.iter().enumerate() {
+            let reading = read_suffixes(name);
+            if reading.class != SuffixClass::Fragment {
+                parents
+                    .entry((reading.pre_rename, &symbol.kind))
+                    .or_default()
+                    .push(index);
+            }
         }
-        if let Some([parent]) = parents
-            .get(&(reading.stem.to_owned(), symbol.kind.clone()))
-            .map(Vec::as_slice)
-        {
-            folded_into[index] = Some(*parent);
+        for (index, (name, symbol)) in named.iter().enumerate() {
+            let reading = read_suffixes(name);
+            if reading.class != SuffixClass::Fragment {
+                continue;
+            }
+            if let Some([parent]) = parents
+                .get(&(reading.stem, symbol.kind.as_str()))
+                .map(Vec::as_slice)
+            {
+                folded_into[index] = Some(*parent);
+            }
         }
     }
     let mut entries: Vec<Option<Entry>> = named
-        .iter()
+        .into_iter()
         .map(|(name, symbol)| {
             Some(Entry {
-                symbol: symbol.clone(),
-                name: name.clone(),
-                fragments: Vec::new(),
+                symbol,
                 own_name: Some(name.clone()),
+                name,
+                fragments: Vec::new(),
             })
         })
         .collect();
@@ -172,7 +174,7 @@ fn fold_fragments(named: Vec<(String, DiffSymbol)>) -> Vec<Entry> {
         .collect()
 }
 
-fn count_by<K: Ord>(entries: &[Entry], key: impl Fn(&Entry) -> K) -> BTreeMap<K, usize> {
+fn count_by<'a, K: Ord>(entries: &'a [Entry], key: impl Fn(&'a Entry) -> K) -> BTreeMap<K, usize> {
     let mut counts = BTreeMap::new();
     for entry in entries {
         *counts.entry(key(entry)).or_insert(0) += 1;
@@ -180,23 +182,46 @@ fn count_by<K: Ord>(entries: &[Entry], key: impl Fn(&Entry) -> K) -> BTreeMap<K,
     counts
 }
 
-fn exact_key(entry: &Entry) -> (String, String, String) {
-    (
-        entry.name.clone(),
-        entry.symbol.kind.clone(),
-        entry.symbol.binding.clone(),
-    )
+/// How often one key occurs on each side's whole comparable set, and the target row that holds it (the last
+/// one, which is the only one whenever `target` is 1). One table per round replaces a count per side and a
+/// separate target index, so each row costs one lookup instead of three (PERF-04).
+#[derive(Debug, Clone, Copy, Default)]
+struct Tally {
+    base: usize,
+    target: usize,
+    target_row: usize,
 }
 
-fn name_key(entry: &Entry) -> (String, String) {
-    (entry.name.clone(), entry.symbol.kind.clone())
+fn tally<'a, K: Ord>(
+    base: &'a [Entry],
+    target: &'a [Entry],
+    key: impl Fn(&'a Entry) -> K,
+) -> BTreeMap<K, Tally> {
+    let mut tallies: BTreeMap<K, Tally> = BTreeMap::new();
+    for entry in base {
+        tallies.entry(key(entry)).or_default().base += 1;
+    }
+    for (row, entry) in target.iter().enumerate() {
+        let tally = tallies.entry(key(entry)).or_default();
+        tally.target += 1;
+        tally.target_row = row;
+    }
+    tallies
 }
 
-fn rename_key(entry: &Entry) -> (String, String) {
-    (
-        entry.reading().pre_rename.to_owned(),
-        entry.symbol.kind.clone(),
-    )
+// The keys borrow from the entry. A tuple of `&str` orders exactly as the same tuple of `String`, so every map
+// below iterates in the order it did when the keys were owned copies (PERF-04), without allocating three strings
+// per row per round.
+fn exact_key(entry: &Entry) -> (&str, &str, &str) {
+    (&entry.name, &entry.symbol.kind, &entry.symbol.binding)
+}
+
+fn name_key(entry: &Entry) -> (&str, &str) {
+    (&entry.name, &entry.symbol.kind)
+}
+
+fn rename_key(entry: &Entry) -> (&str, &str) {
+    (read_suffixes(&entry.name).pre_rename, &entry.symbol.kind)
 }
 
 /// [`diff_symbols_in`] for two sides with no sections, so no symbol sits in a debug section.
@@ -235,20 +260,12 @@ pub(super) fn diff_symbols_in(
     let mut target_ambiguous = vec![false; target.entries.len()];
 
     // Round 1: (name, kind, binding). A repeated key is ambiguous and goes no further.
-    let base_exact = count_by(&base.entries, exact_key);
-    let target_exact = count_by(&target.entries, exact_key);
-    let target_at: BTreeMap<(String, String, String), usize> = target
-        .entries
-        .iter()
-        .enumerate()
-        .map(|(t, entry)| (exact_key(entry), t))
-        .collect();
+    let exact = tally(&base.entries, &target.entries, exact_key);
     for (b, entry) in base.entries.iter().enumerate() {
-        let key = exact_key(entry);
-        let in_base = base_exact[&key];
-        let in_target = target_exact.get(&key).copied().unwrap_or(0);
+        let found = exact[&exact_key(entry)];
+        let (in_base, in_target) = (found.base, found.target);
         if in_base == 1 && in_target == 1 {
-            let t = target_at[&key];
+            let t = found.target_row;
             pairs.push((b, t, SymbolPairing::Exact));
             base_open[b] = false;
             target_open[t] = false;
@@ -259,8 +276,8 @@ pub(super) fn diff_symbols_in(
     }
     for (t, entry) in target.entries.iter().enumerate() {
         // A key repeated on either side leaves every row of it ambiguous.
-        let key = exact_key(entry);
-        let repeats = target_exact[&key] > 1 || base_exact.get(&key).copied().unwrap_or(0) > 1;
+        let found = exact[&exact_key(entry)];
+        let repeats = found.target > 1 || found.base > 1;
         if target_open[t] && repeats {
             target_ambiguous[t] = true;
             target_open[t] = false;
@@ -310,8 +327,11 @@ pub(super) fn diff_symbols_in(
     // Review of D10a-1: ambiguity is symmetric. A row left open whose (name, kind) or pre-rename name is held by
     // an ambiguous row on the other side may be that row's counterpart, so "added" or "removed" would claim more
     // than the evidence does. It is ambiguous too.
-    let ambiguous_keys = |entries: &[Entry], ambiguous: &[bool]| {
-        let mut keys = std::collections::BTreeSet::new();
+    fn ambiguous_keys<'a>(
+        entries: &'a [Entry],
+        ambiguous: &[bool],
+    ) -> BTreeSet<(&'a str, &'a str)> {
+        let mut keys = BTreeSet::new();
         for (entry, flagged) in entries.iter().zip(ambiguous) {
             if *flagged {
                 keys.insert(name_key(entry));
@@ -319,7 +339,7 @@ pub(super) fn diff_symbols_in(
             }
         }
         keys
-    };
+    }
     let base_keys = ambiguous_keys(&base.entries, &base_ambiguous);
     let target_keys = ambiguous_keys(&target.entries, &target_ambiguous);
     for (b, entry) in base.entries.iter().enumerate() {
@@ -362,8 +382,8 @@ pub(super) fn diff_symbols_in(
                 plain_in(&base.entries, b_rows),
                 plain_in(&target.entries, t_rows),
             );
-            let whole = |counts: &BTreeMap<Option<(String, String)>, usize>| {
-                counts.get(&Some(key.clone())).copied().unwrap_or(0)
+            let whole = |counts: &BTreeMap<Option<(&str, &str)>, usize>| {
+                counts.get(&Some(*key)).copied().unwrap_or(0)
             };
             if b_plain > 1 || t_plain > 1 || whole(&base_plain) > 1 || whole(&target_plain) > 1 {
                 continue;
@@ -377,8 +397,8 @@ pub(super) fn diff_symbols_in(
                 _ => ParentAbsent::Target,
             };
             merged.push((
-                merge_group(&base.entries, b_rows, &key.0),
-                merge_group(&target.entries, t_rows, &key.0),
+                merge_group(&base.entries, b_rows, key.0),
+                merge_group(&target.entries, t_rows, key.0),
                 absent,
             ));
             for &b in b_rows {
@@ -390,23 +410,24 @@ pub(super) fn diff_symbols_in(
         }
     }
 
+    // The pairs of rounds 1 to 3 are read in place, then the merged round-4 groups, in the order they were made.
     let paired = pairs
         .into_iter()
         .map(|(b, t, round)| {
             (
-                base.entries[b].clone(),
-                target.entries[t].clone(),
+                &base.entries[b],
+                &target.entries[t],
                 round,
                 ParentAbsent::None,
             )
         })
         .chain(
             merged
-                .into_iter()
-                .map(|(b, t, absent)| (b, t, SymbolPairing::WithFragments, absent)),
+                .iter()
+                .map(|(b, t, absent)| (b, t, SymbolPairing::WithFragments, *absent)),
         );
     for (base_entry, target_entry, round, absent) in paired {
-        let row = pair(&base_entry, &target_entry, round, absent);
+        let row = pair(base_entry, target_entry, round, absent);
         // A round-4 pair was not made by name: it counts only under "with fragments".
         match (row.pairing, absent) {
             (_, ParentAbsent::Base | ParentAbsent::Target | ParentAbsent::Both) => {}
@@ -461,18 +482,17 @@ pub(super) fn diff_symbols_in(
 /// Returns the open rows whose key the other side also has open but which could not be paired because the key
 /// repeats: those are ambiguous, not added or removed.
 #[allow(clippy::too_many_arguments)]
-fn pair_round<K: Ord + Clone>(
-    base: &[Entry],
-    target: &[Entry],
+fn pair_round<'a, K: Ord + Clone>(
+    base: &'a [Entry],
+    target: &'a [Entry],
     base_open: &mut [bool],
     target_open: &mut [bool],
-    key: impl Fn(&Entry) -> K,
+    key: impl Fn(&'a Entry) -> K,
     admit: impl Fn(&Entry, &Entry) -> bool,
     round: SymbolPairing,
     pairs: &mut Vec<(usize, usize, SymbolPairing)>,
 ) -> (Vec<usize>, Vec<usize>) {
-    let base_counts = count_by(base, &key);
-    let target_counts = count_by(target, &key);
+    let counts = tally(base, target, &key);
     let mut open_target: BTreeMap<K, Vec<usize>> = BTreeMap::new();
     for (t, entry) in target.iter().enumerate() {
         if target_open[t] {
@@ -489,7 +509,8 @@ fn pair_round<K: Ord + Clone>(
         let Some(candidates) = open_target.get(&k) else {
             continue;
         };
-        let unique = base_counts[&k] == 1 && target_counts[&k] == 1 && candidates.len() == 1;
+        let found = counts[&k];
+        let unique = found.base == 1 && found.target == 1 && candidates.len() == 1;
         if unique {
             let t = candidates[0];
             if target_open[t] && admit(entry, &target[t]) {
@@ -517,15 +538,18 @@ fn binding_change(base: &str, target: &str) -> BindingChange {
 }
 
 /// Plain functions per (pre-rename name, kind) on a whole side: `None` for any other row.
-fn plain_key(entry: &Entry) -> Option<(String, String)> {
+fn plain_key(entry: &Entry) -> Option<(&str, &str)> {
     let reading = entry.reading();
     (reading.class == SuffixClass::Plain)
-        .then(|| (reading.pre_rename.to_owned(), entry.symbol.kind.clone()))
+        .then_some((reading.pre_rename, entry.symbol.kind.as_str()))
 }
 
 /// Open rows grouped by parent stem: a plain function's pre-rename name, a fragment's stem. Clones never group.
-fn open_groups(entries: &[Entry], open: &[bool]) -> BTreeMap<(String, String), Vec<usize>> {
-    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+fn open_groups<'a>(
+    entries: &'a [Entry],
+    open: &[bool],
+) -> BTreeMap<(&'a str, &'a str), Vec<usize>> {
+    let mut groups: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
     for (index, entry) in entries.iter().enumerate() {
         if !open[index] {
             continue;
@@ -537,7 +561,7 @@ fn open_groups(entries: &[Entry], open: &[bool]) -> BTreeMap<(String, String), V
             SuffixClass::Clone => continue,
         };
         groups
-            .entry((stem.to_owned(), entry.symbol.kind.clone()))
+            .entry((stem, entry.symbol.kind.as_str()))
             .or_default()
             .push(index);
     }

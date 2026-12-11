@@ -275,6 +275,16 @@ pub fn render_json(dto: &DiffResultDto) -> String {
     out
 }
 
+/// [`render_json`] written to `out` as it is serialized, so the document is never held whole in memory. The
+/// bytes are [`render_json`]'s (PERF-04).
+///
+/// # Errors
+/// Only what `out` reports.
+pub fn write_json(dto: &DiffResultDto, mut out: impl std::io::Write) -> std::io::Result<()> {
+    crate::render::write_json(dto, &mut out)?;
+    out.write_all(b"\n")
+}
+
 /// The text a reader sees in `golden/reports/p2-diff.html` and in the desktop's exported file.
 #[must_use]
 pub fn render_html(dto: &DiffResultDto) -> String {

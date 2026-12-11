@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::elf;
 use crate::error::ArtifactError;
-use crate::intake::{DetectedFormat, GuardConfig, GuardedInput};
+use crate::intake::{DetectedFormat, GuardConfig, GuardedInput, InputRecord};
 use crate::map::{self, MapEvidence};
 use firmwaresight_core::domain::artifact::{Artifact, ParserId};
 use firmwaresight_core::domain::capability::{Availability, Capabilities, Provision};
@@ -56,8 +56,10 @@ impl AnalysisRequest {
 #[derive(Debug, Clone)]
 pub struct Analysis {
     pub snapshot: firmwaresight_core::domain::build_snapshot::BuildSnapshot,
-    pub input: GuardedInput,
-    pub map_input: Option<GuardedInput>,
+    /// The artifact's facts. Its bytes are freed when the pipeline returns (PERF-04).
+    pub input: InputRecord,
+    /// The MAP's facts, when one was given. Its text is freed when the pipeline returns.
+    pub map_input: Option<InputRecord>,
     pub map_evidence: Option<MapEvidence>,
     pub capabilities: Capabilities,
     pub memory: MemoryFootprint,
@@ -208,8 +210,10 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
 
     let snapshot = builder
         .memory(memory.clone())
-        .sections(facts.sections.clone())
-        .symbols(facts.symbols.clone())
+        // Moved, not copied: nothing reads the parsed tables after this, and a large image holds more than a
+        // hundred thousand symbols (PERF-04).
+        .sections(std::mem::take(&mut facts.sections))
+        .symbols(std::mem::take(&mut facts.symbols))
         .evidence(evidence)
         .capabilities(capabilities.clone())
         .objects(object_rows(map_evidence.as_ref()))
@@ -220,8 +224,8 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
 
     Ok(Analysis {
         snapshot,
-        input,
-        map_input,
+        input: input.into_record(),
+        map_input: map_input.map(GuardedInput::into_record),
         map_evidence,
         capabilities,
         memory,

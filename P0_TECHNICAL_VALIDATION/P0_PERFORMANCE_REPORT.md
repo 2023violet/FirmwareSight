@@ -79,6 +79,9 @@ scale with symbol and section counts.
 > child's peak from the operating system after it exits, with no polling and no change to the CLI.
 > The figures for these workloads are in `evidence/PERF-03-CI-ROBUSTNESS-MEMORY/README.md`. The text
 > below is the record as of 2026-09-28.
+>
+> Addendum 2026-12-11 (PERF-04): `diff` of two 48 MB images now peaks at 314 MiB instead of 472, or
+> 397 MiB instead of 571 with both MAPs, with identical output. See `evidence/PERF-04-DIFF-SCALE/README.md`.
 
 Reason: reading a child process's peak working set on this host needs either a Win32 API
 dependency inside the CLI (`GetProcessMemoryInfo`) or polling from the harness. The first would
