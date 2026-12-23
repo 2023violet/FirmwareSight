@@ -22,8 +22,8 @@ use firmwaresight_core::domain::memory::{MemoryRegionUsage, RegionUsageState};
 use firmwaresight_core::domain::waterfall::{StepKind, growth_waterfall};
 
 use crate::dto::AnalyzeResultDto;
-use crate::gate::GateResultsDto;
-use crate::gate_render::{STATE_ORDER, sentence_from_words};
+use crate::gate::{ACCEPTED_FILE_NAME, GateResultsDto};
+use crate::gate_render::{STATE_ORDER, sentence_of};
 use crate::render::budget_line;
 
 /// Text from an artifact or a policy, made inert for Markdown: control characters are shown escaped,
@@ -578,7 +578,8 @@ pub struct AcceptanceLine<'a> {
     pub reason: &'a str,
 }
 
-/// `fwsight gate --markdown`: a fresh run, which has no acceptances.
+/// `fwsight gate --markdown`: a fresh run. The reviews its project accepted travel in the projection
+/// itself (ADR-0047); a desktop record's acceptances are [`gate_with_record`]'s.
 ///
 /// It reads the portable gate-results projection (`gate:1`), which both the CLI's fresh run and the
 /// desktop's stored run can produce, so the findings read the same for the same run.
@@ -611,14 +612,7 @@ pub fn gate_with_record(results: &GateResultsDto, record: Option<&GateRecord<'_>
             .filter(|finding| finding.state == state)
             .count()
     };
-    let sentence = sentence_from_words(
-        verdict,
-        results
-            .findings
-            .iter()
-            .map(|finding| (finding.state, finding.effective_severity)),
-        count("PASS"),
-    );
+    let sentence = sentence_of(results);
     match record {
         Some(record) if record.disposition != verdict => out.push_str(&format!(
             "> **{}** — the disposition after {} accepted review(s). As computed before any acceptance: **{verdict}** — {}\n>\n> FirmwareSight policy readiness: the answer of this project's policy, not a certification and not a permission to release.\n\n",
@@ -627,7 +621,8 @@ pub fn gate_with_record(results: &GateResultsDto, record: Option<&GateRecord<'_>
             escape(&sentence)
         )),
         _ => out.push_str(&format!(
-            "> **{verdict}** — {}\n>\n> FirmwareSight policy readiness: the answer of this project's policy, not a certification and not a permission to release.\n\n",
+            "> **{}** — {}\n>\n> FirmwareSight policy readiness: the answer of this project's policy, not a certification and not a permission to release.\n\n",
+            results.verdict(),
             escape(&sentence)
         )),
     }
@@ -667,10 +662,13 @@ pub fn gate_with_record(results: &GateResultsDto, record: Option<&GateRecord<'_>
                 "| {} | {effective} | {} | {} |\n",
                 code(&finding.rule_id),
                 escape(&finding.summary),
-                finding
-                    .remediation
-                    .as_deref()
-                    .map_or_else(|| "—".to_owned(), escape)
+                match results.accepted(finding) {
+                    Some(accepted) => escape(&accepted.sentence()),
+                    None => finding
+                        .remediation
+                        .as_deref()
+                        .map_or_else(|| "—".to_owned(), escape),
+                }
             ));
         }
     }
@@ -710,7 +708,14 @@ pub fn gate_with_record(results: &GateResultsDto, record: Option<&GateRecord<'_>
 
     out.push_str("\n## Limits\n\n");
     out.push_str("- An UNKNOWN is evidence that never arrived, never a pass.\n");
-    out.push_str("- An accepted REVIEW stays REVIEW; only the aggregate moves, and only in the desktop record.\n");
+    out.push_str(&match record {
+        Some(_) => "- An accepted REVIEW stays REVIEW; only the aggregate moves, and only in the desktop record.\n"
+            .to_owned(),
+        None => format!(
+            "- An accepted REVIEW stays REVIEW; only the aggregate moves, in the desktop record or through {}.\n",
+            code(ACCEPTED_FILE_NAME)
+        ),
+    });
     out.push_str(
         "- Git facts describe the workspace FirmwareSight read, not how the artifact was built.\n",
     );

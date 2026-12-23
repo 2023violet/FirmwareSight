@@ -14,7 +14,7 @@
 use firmwaresight_core::domain::gate::{FindingState, GateEvaluation};
 
 use crate::diff_render::terminal_safe;
-use crate::gate::{AcceptedReviewsDto, GateResultsDto};
+use crate::gate::{ACCEPTED_FILE_NAME, AcceptedReviewsDto, GateAcceptanceDto, GateResultsDto};
 
 /// The `--json` contract: exactly one JSON document on stdout, nothing else.
 #[must_use]
@@ -54,13 +54,41 @@ pub(crate) const STATE_ORDER: [FindingState; 5] = [
 /// §8.2, the old `[PASS]` under N/A).
 #[must_use]
 pub fn render_human(evaluation: &GateEvaluation, policy_sha256: &str) -> String {
+    render_human_accepted(evaluation, policy_sha256, None)
+}
+
+/// [`render_human`] for a run some of whose reviews the project has accepted (ADR-0047 D4). The answer
+/// names the acceptance, and each accepted finding is still listed under REVIEW, with who accepted it in
+/// place of its next step.
+#[must_use]
+pub fn render_human_accepted(
+    evaluation: &GateEvaluation,
+    policy_sha256: &str,
+    acceptance: Option<&GateAcceptanceDto>,
+) -> String {
     use crate::text::{heading, masthead, state_tag, wrap};
 
-    let verdict = evaluation.overall_effective_severity;
+    let accepted = |id: &str| acceptance.and_then(|acceptance| acceptance.of(id));
+    let verdict = acceptance.map_or(
+        evaluation.overall_effective_severity.as_str(),
+        |acceptance| acceptance.disposition,
+    );
+    let sentence = sentence_from_words(
+        verdict,
+        evaluation
+            .findings
+            .iter()
+            .filter(|finding| accepted(&finding.id).is_none())
+            .map(|finding| (finding.state.as_str(), finding.effective_severity.as_str())),
+        evaluation.counts.pass,
+    );
     let mut out = masthead("Release Gate report");
     out.push_str(&wrap(
-        &verdict_sentence(evaluation),
-        &state_tag(&verdict.to_string()),
+        &acceptance.map_or_else(
+            || sentence.clone(),
+            |acceptance| format!("{}. {sentence}", acceptance.verdict()),
+        ),
+        &state_tag(verdict),
         "          ",
     ));
     out.push_str(&format!(
@@ -119,7 +147,9 @@ pub fn render_human(evaluation: &GateEvaluation, policy_sha256: &str) -> String 
             // Summaries, remediations and refs quote policy values and file names, so a control character in
             // one prints as its escape, never as a terminal instruction (R6 review S3).
             out.push_str(&wrap(&terminal_safe(&finding.summary), INDENT, INDENT));
-            if let Some(remediation) = &finding.remediation {
+            if let Some(accepted) = accepted(&finding.id) {
+                out.push_str(&wrap(&terminal_safe(&accepted.sentence()), INDENT, INDENT));
+            } else if let Some(remediation) = &finding.remediation {
                 out.push_str(&wrap(
                     &format!("next: {}", terminal_safe(remediation)),
                     INDENT,
@@ -136,10 +166,16 @@ pub fn render_human(evaluation: &GateEvaluation, policy_sha256: &str) -> String 
         }
     }
 
-    if evaluation.counts.review > 0 {
+    if evaluation
+        .findings
+        .iter()
+        .any(|finding| finding.state == FindingState::Review && accepted(&finding.id).is_none())
+    {
         out.push_str(&heading("Next"));
         out.push_str(&wrap(
-            "A REVIEW is disposed of by accepting it with a reason in the desktop Release page, which records who accepted it and never rewrites this finding.",
+            &format!(
+                "A REVIEW is disposed of by accepting it with a reason in the desktop Release page, or, for a growth review, in {ACCEPTED_FILE_NAME} beside firmwaresight.toml. Either one records who accepted it and never rewrites this finding."
+            ),
             "  ",
             "  ",
         ));
@@ -150,24 +186,30 @@ pub fn render_human(evaluation: &GateEvaluation, policy_sha256: &str) -> String 
 /// The hanging indent under a finding: two spaces and the width of a state tag.
 const INDENT: &str = "            ";
 
-/// One sentence that answers the run, counted from Core's own fields on each finding.
-pub(crate) fn verdict_sentence(evaluation: &GateEvaluation) -> String {
+/// The sentence of a portable run, for the Markdown report and the summary. A finding the project has
+/// accepted waits on nobody, so it is not counted (ADR-0047 D4).
+pub(crate) fn sentence_of(results: &GateResultsDto) -> String {
     sentence_from_words(
-        evaluation.overall_effective_severity.as_str(),
-        evaluation
+        results.disposition(),
+        results
             .findings
             .iter()
-            .map(|finding| (finding.state.as_str(), finding.effective_severity.as_str())),
-        evaluation.counts.pass,
+            .filter(|finding| results.accepted(finding).is_none())
+            .map(|finding| (finding.state, finding.effective_severity)),
+        results
+            .findings
+            .iter()
+            .filter(|finding| finding.state == "PASS")
+            .count(),
     )
 }
 
-/// The same sentence over the words a stored or portable run carries (`GateResultsDto`), so the CLI,
-/// the Markdown report and the desktop's export say one thing about one run.
+/// One sentence that answers the run, over the words Core, a stored run or a portable run carries, so the
+/// CLI, the Markdown report and the desktop's export say one thing about one run.
 ///
 /// It counts the findings whose effective severity is the verdict's word, leaving N/A out, and says how
 /// many of those are UNKNOWN: Core's own fields, counted, never re-judged.
-pub(crate) fn sentence_from_words<'a>(
+fn sentence_from_words<'a>(
     verdict: &str,
     rows: impl Iterator<Item = (&'a str, &'a str)>,
     pass: impl std::fmt::Display,

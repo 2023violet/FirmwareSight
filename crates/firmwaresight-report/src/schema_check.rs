@@ -313,8 +313,7 @@ impl<'a> Schema<'a> {
 
     fn format_holds(&self, format: &str, doc: &Value) -> bool {
         match format {
-            // The UTC shape `gate_runs.created_at` and `accepted_reviews.accepted_at` are written in,
-            // and the only format any published schema declares.
+            // The UTC shape `gate_runs.created_at` and `accepted_reviews.accepted_at` are written in.
             "date-time" => match doc.as_str() {
                 Some(text) => {
                     let bytes = text.as_bytes();
@@ -330,6 +329,14 @@ impl<'a> Schema<'a> {
                 // A non-string is this keyword's business, and `type` already reported it.
                 None => true,
             },
+            // The shape of an accepted review's date (ADR-0047). That the day exists is its loader's check.
+            "date" => doc.as_str().is_none_or(|text| {
+                text.len() == 10
+                    && text.bytes().enumerate().all(|(index, byte)| match index {
+                        4 | 7 => byte == b'-',
+                        _ => byte.is_ascii_digit(),
+                    })
+            }),
             other => {
                 panic!("schema declares an unimplemented format: {other}");
             }

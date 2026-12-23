@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.5.3"
 status: "BASELINE"
 owner: "Project"
-last_updated: "2026-10-12"
+last_updated: "2026-12-23"
 ---
 
 # CLI Specification
@@ -90,7 +90,7 @@ fwsight diff base.elf app.elf --old-map base.map --new-map app.map --summary-md 
 
 - `gate --junit <FILE>` writes one JUnit `<testsuite>` with one `<testcase>` per Gate rule:
   - a finding whose effective severity is BLOCK is a `<failure>`;
-  - one whose effective severity is REVIEW is `<skipped>` with "needs review";
+  - one whose effective severity is REVIEW is `<skipped>` with "needs review", or with who accepted it (ADR-0047);
   - `N/A` is `<skipped>` with "not applicable";
   - PASS passes.
 
@@ -242,6 +242,26 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
   - `--images` with `--artifact`, `--map`, `--baseline`, `--baseline-map` or `--attach`. An attachment belongs to one image's release.
   - `--root`, `--baseline-root` or `--image` without `--images`.
 
+## Accepted growth (D12, `ADR-0047`)
+
+`fwsight gate`, with one artifact or with `--images`, reads `firmwaresight-accepted.toml` beside `firmwaresight.toml` when it is there. The format is in `04_TECH/08_CONFIG_SPEC.md`. There is no flag.
+
+- **What it closes.** The run's `diff.growth` REVIEW, when an entry names exactly the sides over their threshold with exactly the run's base, target and threshold. Another number is another review. UNKNOWN and BLOCK are never accepted, nor is any other rule.
+- **`--images`** applies an entry only to the image it names. `gate --artifact` applies only entries without `image`.
+- **Exit code.** `0` when the accepted growth was the only thing open; `4` when another review is; `5` when anything blocks. With `--images` the worst image decides, and an image not judged still exits `3`.
+- **Outputs.** The finding stays REVIEW everywhere, with "accepted by … on … (declared): reason". The verdict reads `PASS after 1 accepted review`.
+  - `--json` adds `extensions.acceptance`: `disposition`, `basis` and `accepted[]`. `overall_effective_severity` stays the aggregate without acceptances, so read `acceptance.disposition` when it is there, or the exit code.
+  - `--junit` keeps the case `<skipped>`, names the acceptance in its message and adds the property `firmwaresight.disposition`.
+  - `--summary-md` cuts `by` and `reason` to 120 characters each, as it does a finding's summary. The other outputs give them in full.
+  - Every form but JSON shows control, bidirectional and zero-width characters as escapes.
+  - The run id does not depend on the file's content.
+- **stderr:**
+  - with a file, how many entries accepted something and how many match nothing in this run;
+  - with an acceptance in a workspace that is not known to be clean, a line saying that it may not be in Git;
+  - for each growth review still open, the entry to complete. `by`, `date` and `reason` are empty, and an empty field is an error, so pasting it unread accepts nothing.
+- **A file that cannot be read in full** exits `2` before any image is read (`ERR-CONFIG-7009`, `ERR-CONFIG-7010`).
+- **`release prepare` and the desktop do not read the file.** The same build can exit `0` here and still wait for an acceptance in the Release page before a bundle.
+
 ## Inline attribution (D11-1, `ADR-0046`)
 
 - **What it needs.** An ELF built with `-g`. `-g` adds only non-allocated sections, so the `.bin` that ships is unchanged. Without DWARF, a side is "not available" with its reason, never 0.
@@ -286,7 +306,7 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
 
 ## Exit codes
 
-- `0` success / gate pass
+- `0` success / gate pass, also when the only open review is an accepted growth (ADR-0047)
 - `2` usage/config error
 - `3` parse/import error
 - `4` gate review (with `gate --images`: the worst image)

@@ -1239,7 +1239,8 @@ fn push_contributors(out: &mut String, title: &str, rows: &[Contributor]) {
 /// - the backslash, so the literal text `\u{1b}` in a name cannot pass for an escaped ESC.
 ///
 /// Quotes print as they are (`escape_debug` alone would escape them), and so do spaces, CJK and accents.
-pub(crate) fn terminal_safe(value: &str) -> String {
+#[must_use]
+pub fn terminal_safe(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         if c == '"' || c == '\'' {

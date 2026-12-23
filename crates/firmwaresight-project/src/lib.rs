@@ -26,6 +26,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_debug_implementations)]
 
+pub mod accepted;
 pub mod bundle;
 pub mod config;
 pub mod error;
@@ -35,6 +36,10 @@ pub mod git;
 pub mod readiness;
 pub mod version;
 
+pub use accepted::{
+    ACCEPTED_FILE_NAME, ACCEPTED_SCHEMA_VERSION, AcceptedEntry, MAX_ACCEPTED, MAX_ACCEPTED_BYTES,
+    entry_to_complete, load_accepted,
+};
 pub use bundle::{
     BundleAcceptance, BundleError, BundleOutcome, BundlePlan, BundlePreview, BundleRequest,
     BundleVerification, FileRole, PlannedFile, is_recognizable_bundle, prepare,

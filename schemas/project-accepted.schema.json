@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:firmwaresight:schema:project-accepted:1",
+  "title": "FirmwareSight Accepted Reviews of a Project v1",
+  "description": "firmwaresight-accepted.toml at schema_version 1: the growth reviews a project has accepted, read by `fwsight gate` (ADR-0047). It is not the bundle's accepted-reviews document, which the desktop's stored record produces. The Rust loader enforces what a JSON Schema cannot: a target above its base by more than the threshold, a date that exists, no two entries for the same image and numbers, at most 64 entries and 64 KiB, and a letter or a digit in `by` and `reason`. As here, the loader refuses an unknown key.",
+  "type": "object",
+  "required": [
+    "schema_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "accepted": {
+      "type": "array",
+      "items": {
+        "description": "One accepted diff.growth review. It holds only for exactly these numbers, on exactly the sides it names. At least one of flash and ram is named.",
+        "type": "object",
+        "required": [
+          "rule",
+          "by",
+          "date",
+          "reason"
+        ],
+        "properties": {
+          "rule": {
+            "const": "diff.growth"
+          },
+          "image": {
+            "description": "The [[images]] name this entry is for. Required for `gate --images` to apply it; left out for `gate --artifact`.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,64}$"
+          },
+          "flash": {
+            "$ref": "#/$defs/side"
+          },
+          "ram": {
+            "$ref": "#/$defs/side"
+          },
+          "by": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "if": {
+          "required": [
+            "flash"
+          ]
+        },
+        "else": {
+          "required": [
+            "ram"
+          ]
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "side": {
+      "description": "Bytes: the base build's side, the accepted build's side, and the [diff] threshold it was over.",
+      "type": "object",
+      "required": [
+        "base",
+        "target",
+        "threshold"
+      ],
+      "properties": {
+        "base": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "threshold": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

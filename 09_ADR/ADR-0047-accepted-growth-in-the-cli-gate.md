@@ -3,7 +3,7 @@ title: "ADR-0047: Accepted growth in the CLI Gate"
 doc_id: "FS-ADR-0047"
 product: "FirmwareSight"
 version: "0.10.0"
-status: "PROPOSED"
+status: "BASELINE"
 owner: "Engineering"
 last_updated: "2026-12-23"
 ---
@@ -12,7 +12,7 @@ last_updated: "2026-12-23"
 
 ## Status
 
-**PROPOSED** (2026-12-23). The Owner asked for this draft in chat ("Draft the ADR"). Nothing is implemented, and implementation needs its own approval. Once approved it extends ADR-0023's review acceptance and `04_TECH/27_GATE_STATE_SEMANTICS.md` to the CLI.
+**BASELINE** (2026-12-23). The Owner asked for the draft in chat ("Draft the ADR"), then approved it and its implementation ("Implement as drafted"), which takes the recommended answer to each of the three questions below. It extends ADR-0023's review acceptance and `04_TECH/27_GATE_STATE_SEMANTICS.md` to the CLI. "Implementation clarifications" records what the code settled.
 
 ## Context
 
@@ -122,7 +122,7 @@ What follows from that:
 - **The CLI** connects them and maps the disposition to the exit code.
 - A schema, `schemas/project-accepted.schema.json`, with a contract test.
 
-## Implementation (one slice, not authorized)
+## Implementation (one slice)
 
 Done when:
 
@@ -136,7 +136,25 @@ Done when:
 8. The GitHub Action reports PASS with the acceptance in its summary.
 9. The CLI spec, the config spec, `04_TECH/27`, the CI guide and the changelog describe it.
 
+## Implementation clarifications
+
+- **Two sentences change for everyone, not one (D4, criterion 7).** The Markdown report's Limits said an acceptance counts "only in the desktop record". That is no longer true, so it names the file as well. Every other byte of `gate`'s outputs is as before without the file. stderr gains the entry to complete (D3).
+- **Criterion 1's "same run id" is for the same Git facts.** Adding the file to a clean workspace makes it dirty, and committing it moves HEAD. Either one moves the run id, as any edit does, and the entry still holds.
+- **Where the next step was.** An accepted finding shows who accepted it in place of its next step, in text, Markdown and JUnit. The JSON finding is unchanged.
+- **JUnit** also gains a `firmwaresight.disposition` property when a review is accepted. `firmwaresight.verdict` keeps its meaning.
+- **`extensions.acceptance`** is `disposition`, `basis` (always `declared`) and `accepted[]` (`finding_id`, `rule_id`, `by`, `date`, `reason`). It is absent when nothing is accepted.
+- **The Git notice (D7)** also appears when the workspace's Git state is unknown. A file that `.gitignore` hides leaves the workspace clean, so the notice cannot see that case; the CI guide says not to ignore it.
+- **`image`** must be a valid image name. One that `[[images]]` does not declare matches nothing and is counted, like any other entry that does not apply.
+- **`date`** may also be TOML's own date, `2026-12-15` without quotes. It must be a day that exists.
+- **Empty (D3, D6)** means without a letter or a digit in any script, so a zero-width or control character is not a name or a reason.
+- **What the file says is escaped wherever it is shown**, in the errors too: control, bidirectional and zero-width characters never reach a terminal, a log or a report raw. JSON keeps the text as written.
+- **The summary (D4)** cuts `by` and `reason` to 120 characters each, as it cuts a finding's summary.
+- **Error codes:** `ERR-CONFIG-7009` when the file is there and the system will not let it be read, a link to a missing file included; `ERR-CONFIG-7010` for everything else in D6, a directory in its place included.
+
 ## Questions for the Owner
+
+All three were answered as recommended (2026-12-23).
+
 
 1. **Exact numbers, or a ceiling?** The draft binds the exact target. The alternative accepts the growth *up to* the target from the same base, so a branch that shrinks or wobbles keeps its acceptance. It asks less often, and it also passes sizes nobody has seen. **Recommended: exact.** The three real acceptances were each given once, at the end of the work.
 2. **Exit 0 after an acceptance?** Keeping 4 and only printing the acceptance would change no exit code, and would leave the problem as it is. **Recommended: 0.**

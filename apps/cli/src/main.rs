@@ -18,6 +18,7 @@
 //! accepted: headless releases are the clean-pass ones, and accepting a review stays a desktop audit action
 //! (§33). Like `gate`, it writes no database.
 
+mod acceptance;
 mod frames;
 mod images;
 mod inline;
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
+use acceptance::Acceptances;
 use clap::{Parser, Subcommand};
 use firmwaresight_artifact::ArtifactError;
 use firmwaresight_artifact::intake::GuardConfig;
@@ -385,6 +387,8 @@ struct DiffArgs {
 #[derive(Debug, Parser)]
 struct GateArgs {
     /// Directory holding `firmwaresight.toml`. Its policy is what the Gate evaluates against.
+    /// `firmwaresight-accepted.toml` beside it, if there is one, names the growth reviews the project has
+    /// accepted (ADR-0047).
     #[arg(long, value_name = "DIR", default_value = ".")]
     project: PathBuf,
 
@@ -1000,6 +1004,10 @@ fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
         Ok(loaded) => loaded,
         Err(err) => return report_config_error(&err, args.json, operation_id),
     };
+    let mut acceptances = match Acceptances::load(&project, args.json, operation_id) {
+        Ok(acceptances) => acceptances,
+        Err(code) => return code,
+    };
 
     let target = match analyze_side(
         &artifact,
@@ -1066,6 +1074,7 @@ fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
         &project.policy_sha256,
         project.config.schema_version,
     );
+    let dto = acceptances.apply(None, &context, &evaluation, dto);
 
     if let Some(path) = &args.markdown {
         let text = markdown::gate(&dto);
@@ -1096,10 +1105,14 @@ fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
     } else {
         print!(
             "{}",
-            gate_render::render_human(&evaluation, &project.policy_sha256)
+            gate_render::render_human_accepted(
+                &evaluation,
+                &project.policy_sha256,
+                dto.extensions.acceptance.as_ref()
+            )
         );
     }
-    // These four lines are diagnostics in both modes: they say what the run read and that the CLI
+    // These lines are diagnostics in both modes: they say what the run read and that the CLI
     // stored nothing, which is exactly the stderr half of the `--json` contract (§39).
     eprintln!("diagnostics: map {}", map_state(&target));
     if let Some(baseline) = &args.baseline {
@@ -1119,12 +1132,13 @@ fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
     eprintln!(
         "diagnostics: this run is not stored; the desktop Release page writes the reviewable record"
     );
+    acceptances.print_diagnostics(&git);
     for warning in &project.warnings {
         eprintln!("warning: {warning}");
     }
     eprintln!("diagnostics: operation {operation_id}");
 
-    ExitCode::from(gate_exit_code(evaluation.overall_effective_severity))
+    ExitCode::from(gate_exit_code(severity_of(dto.disposition())))
 }
 
 /// Which process code a verdict produces. `UNKNOWN` never arrives as its own answer here: Core carried
@@ -1137,6 +1151,15 @@ pub const fn gate_exit_code(severity: EffectiveSeverity) -> u8 {
         EffectiveSeverity::Review => EXIT_GATE_REVIEW,
         EffectiveSeverity::Block => EXIT_GATE_BLOCK,
     }
+}
+
+/// The severity a Gate document's disposition word names. The words are Core's own, so an unknown one cannot
+/// arrive; it would be read as the worst answer, never as a pass.
+fn severity_of(word: &str) -> EffectiveSeverity {
+    [EffectiveSeverity::Pass, EffectiveSeverity::Review]
+        .into_iter()
+        .find(|severity| severity.as_str() == word)
+        .unwrap_or(EffectiveSeverity::Block)
 }
 
 /// Publish one Release Bundle (§33) and report which code the run earns (§34).
@@ -1317,11 +1340,17 @@ fn report_bundle_error(error: &BundleError, code: u8, json: bool, operation_id: 
 /// A config problem is a usage error (exit 2), never a Gate verdict: there is no run to score until the
 /// policy can be read.
 fn report_config_error(err: &ProjectError, json: bool, operation_id: &str) -> ExitCode {
-    let envelope =
-        render::ErrorEnvelope::new(err.code(), err.to_string(), operation_id).with_remediation(
-            "Correct `firmwaresight.toml` in the project directory. FirmwareSight refuses a policy it \
-             cannot read fully rather than filling the gap with a default.",
-        );
+    let envelope = render::ErrorEnvelope::new(err.code(), err.to_string(), operation_id)
+        .with_remediation(match err {
+            ProjectError::AcceptedUnreadable { .. } | ProjectError::AcceptedInvalid { .. } => {
+                "Correct `firmwaresight-accepted.toml` in the project directory, or remove it. An \
+                     acceptance FirmwareSight cannot read fully accepts nothing."
+            }
+            _ => {
+                "Correct `firmwaresight.toml` in the project directory. FirmwareSight refuses a \
+                     policy it cannot read fully rather than filling the gap with a default."
+            }
+        });
     if json {
         println!("{}", envelope.to_json());
     }

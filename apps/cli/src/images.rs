@@ -27,11 +27,13 @@ use firmwaresight_report::{
 };
 use firmwaresight_storage::StoredImage;
 
+use super::acceptance::Acceptances;
 use super::{
     AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE, GateArgs,
     SAME_DESTINATION, build_provenance, file_name, frames, gate_exit_code, git_state, inline,
     layout, map_state, open_store, outputs_collide, record, report_config_error,
-    report_export_error, report_recorded_provenance, store_failure, write_export, write_markdown,
+    report_export_error, report_recorded_provenance, severity_of, store_failure, write_export,
+    write_markdown,
 };
 
 /// The project and the entries a run covers, in config order.
@@ -834,7 +836,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
 }
 
 /// The exit code of a finished `gate --images` run (ADR-0045 D7): an image never judged (3) outranks any
-/// BLOCK (5), which outranks any REVIEW (4).
+/// BLOCK (5), which outranks any REVIEW (4). Each image counts with its accepted reviews (ADR-0047 D4).
 fn finish_gate(rows: &[ImageRow]) -> ExitCode {
     if rows.iter().any(|row| row.status.is_incomplete()) {
         eprintln!(
@@ -845,11 +847,7 @@ fn finish_gate(rows: &[ImageRow]) -> ExitCode {
     let worst = rows
         .iter()
         .filter_map(|row| row.gate.as_ref())
-        .map(|gate| match gate.extensions.overall_effective_severity {
-            "BLOCK" => EffectiveSeverity::Block,
-            "REVIEW" => EffectiveSeverity::Review,
-            _ => EffectiveSeverity::Pass,
-        })
+        .map(|gate| severity_of(gate.disposition()))
         .max_by_key(|severity| match severity {
             EffectiveSeverity::Pass => 0,
             EffectiveSeverity::Review => 1,
@@ -874,6 +872,10 @@ pub(crate) fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
         Err(code) => return code,
     };
     let project = &selection.project;
+    let mut acceptances = match Acceptances::load(project, args.json, operation_id) {
+        Ok(acceptances) => acceptances,
+        Err(code) => return code,
+    };
     let root = args.root.clone().unwrap_or_else(|| project.root.clone());
     let guard = GuardConfig::default();
 
@@ -990,6 +992,7 @@ pub(crate) fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
             &policy_sha256,
             project.config.schema_version,
         );
+        let dto = acceptances.apply(Some(&entry.name), &context, &evaluation, dto);
         let analyzed = AnalyzeResultDto::from_snapshot(&target.snapshot, &file);
         let (flash, ram) = images::analysis_cells(&analyzed);
         rows.push(ImageRow {
@@ -1003,7 +1006,13 @@ pub(crate) fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
             ram,
             freshness: None,
             freshness_pair: None,
-            text: (!args.json).then(|| gate_render::render_human(&evaluation, &policy_sha256)),
+            text: (!args.json).then(|| {
+                gate_render::render_human_accepted(
+                    &evaluation,
+                    &policy_sha256,
+                    dto.extensions.acceptance.as_ref(),
+                )
+            }),
             markdown: args.markdown.is_some().then(|| markdown::gate(&dto)),
             summary: None,
             gate: Some(dto),
@@ -1065,6 +1074,7 @@ pub(crate) fn run_gate(args: GateArgs, operation_id: &str) -> ExitCode {
     eprintln!(
         "diagnostics: this run is not stored; the desktop Release page writes the reviewable record"
     );
+    acceptances.print_diagnostics(&git);
     for warning in &project.warnings {
         eprintln!("warning: {warning}");
     }

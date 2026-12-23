@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "CURRENT"
 owner: "Engineering"
-last_updated: "2026-10-16"
+last_updated: "2026-12-23"
 ---
 
 # Decisions Index
@@ -56,7 +56,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0044](../09_ADR/ADR-0044-build-provenance-and-baseline-freshness.md) | Build provenance and baseline freshness; store schema 10, exit 7 (D10b, 2026-12-01) |
 | [0045](../09_ADR/ADR-0045-multi-image-workflow.md) | The multi-image workflow: `[[images]]`, `--images` on analyze, diff and gate; BASELINE, D10c-1, D10c-2 and D10c-3 implemented (D10c, 2026-12-01) |
 | [0046](../09_ADR/ADR-0046-dwarf-evidence-after-lto.md) | DWARF evidence after LTO: `gimli` behind the `dwarf` feature, outside Core; inline attribution, then struct/union layout, then per-function frame size; BASELINE 2026-12-02, no slice authorized (D11) |
-| [0047](../09_ADR/ADR-0047-accepted-growth-in-the-cli-gate.md) | Accepted growth in the CLI Gate: `firmwaresight-accepted.toml`, bound to exact numbers; **PROPOSED**, not approved, nothing implemented (2026-12-23) |
+| [0047](../09_ADR/ADR-0047-accepted-growth-in-the-cli-gate.md) | Accepted growth in the CLI Gate: `firmwaresight-accepted.toml`, bound to exact numbers; the finding stays REVIEW, the exit code follows the acceptance (BASELINE 2026-12-23) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 
@@ -157,3 +157,4 @@ The first real user report (FalconFOC: AT32F415, Arm GNU Toolchain 14.3.Rel1, `-
 | G13 | **D10a-4 authorized, 2026-12-02**, right after G12. The Owner, asked whether to authorize the A2 implementation slice, answered in chat: "Start A2 slice". Scope as in ADR-0043 A2 "Implementation": Core reads each side's section roles, `excluded.debug` in Core, the report (text, Markdown, HTML, JSON), the diff schema (optional key inside major 2) with a contract test, the desktop IPC and its line in both locales, and tests on `fixtures/elf/dwarf` from the CLI and from the store. Branch `feature/d10a-4-debug-symbols` from `main` `d83350d`. |
 | G14 | **D11-2 authorized, 2026-12-03**, after D10a-4 reached `main` at `084627c` (CI run `46906596214`: 10 of 11 jobs passed; `Package macOS` was cancelled each time it waited for a hosted macOS runner, and the Owner chose not to rerun it again). The Owner's words in chat: "开始 D11-2". Scope as in ADR-0046 P3 item 2: struct and union layout from DWARF and a layout comparison between two builds. Implementation settled open question 2 and refined P2 on bitfields, recorded in ADR-0046 "D11-2 clarifications": types are matched by name alone, the facts go into `diff:2` as an optional `layout` object, `analysis:1` and the desktop are unchanged, and bitfields are exact to the bit. D11-3 is not authorized. |
 | G15 | **D11-3 authorized, 2026-12-03**, after D11-2 reached `main` at `41db47a` and the fix for the yanked `pin-project-lite` at `1caafcb` (CI run `47108700872`: 11 of 11 jobs passed). The Owner's words in chat: "D11-3开始". Scope as in ADR-0046 P3 item 3: per-function frame size from `.debug_frame`, checked against GCC's `.su` where present, with a difference reported and not resolved; per function only, with no call graph and no stack depth. ADR-0046 "D11-3 clarifications" records what the implementation settled: the facts go into `diff:2` as an optional `frames` object; `analysis:1` and the desktop are unchanged; frames are read from `.debug_frame` whether or not `.debug_info` exists; and `.su` is read only by `analyze --su`. |
+| G16 | **ADR-0047 approved and its implementation authorized, 2026-12-23**, step 2 of the plan drawn from how FalconFOC uses the tool. The Owner's words in chat: "Implement as drafted". Each of the ADR's three questions is answered as recommended: an entry binds the exact numbers; an accepted growth exits 0; the desktop and `release prepare` do not read the file. The push is not part of it. Implementation settled the points the ADR lists under "Implementation clarifications". Steps 3 (reserved memory as its own line) and 4 (source files after LTO, research only) are not authorized. |

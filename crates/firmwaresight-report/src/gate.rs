@@ -37,6 +37,12 @@ pub const ACCEPTED_REVIEWS_SCHEMA_VERSION: u32 = 1;
 /// The only state an acceptance may record as accepted (ADR-0023, prompt §34).
 pub const ACCEPTANCE_ORIGINAL_STATE: &str = "REVIEW";
 
+/// The optional file beside `firmwaresight.toml` in which a project accepts a growth review (ADR-0047).
+pub const ACCEPTED_FILE_NAME: &str = "firmwaresight-accepted.toml";
+
+/// Who accepted, when and why is what the file says; FirmwareSight cannot check it (ADR-0047 D7).
+pub const ACCEPTANCE_BASIS: &str = "declared";
+
 /// One Gate run as a portable document.
 #[derive(Debug, Clone, Serialize)]
 pub struct GateResultsDto {
@@ -81,6 +87,65 @@ pub struct GateExtensionsDto {
     /// there are none, so no pre-C1 document's bytes move.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<GateAttachmentDto>,
+    /// The reviews `firmwaresight-accepted.toml` accepts in this run (ADR-0047 D4). Omitted when it accepts
+    /// none, so such a run's document is the one written before the file existed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acceptance: Option<GateAcceptanceDto>,
+}
+
+/// What the accepted reviews of `firmwaresight-accepted.toml` change in one run: the disposition, and
+/// nothing else. Every finding keeps its `REVIEW`.
+#[derive(Debug, Clone, Serialize)]
+pub struct GateAcceptanceDto {
+    /// The aggregate once these reviews are counted, which is Core's answer and the exit code's.
+    /// `overall_effective_severity` stays the aggregate without them.
+    pub disposition: &'static str,
+    /// Always [`ACCEPTANCE_BASIS`].
+    pub basis: &'static str,
+    pub accepted: Vec<GateAcceptedDto>,
+}
+
+/// One accepted finding, with what the file's author wrote about it.
+#[derive(Debug, Clone, Serialize)]
+pub struct GateAcceptedDto {
+    pub finding_id: String,
+    pub rule_id: String,
+    pub by: String,
+    pub date: String,
+    pub reason: String,
+}
+
+impl GateAcceptedDto {
+    /// The one sentence every output prints beside the finding. Unescaped: each output escapes it its way.
+    #[must_use]
+    pub fn sentence(&self) -> String {
+        format!(
+            "accepted by {} on {} ({ACCEPTANCE_BASIS}): {}",
+            self.by, self.date, self.reason
+        )
+    }
+}
+
+impl GateAcceptanceDto {
+    /// `PASS after 1 accepted review`: a disposition reached through an acceptance never reads as a plain
+    /// one (ADR-0047 D4).
+    #[must_use]
+    pub fn verdict(&self) -> String {
+        format!(
+            "{} after {} accepted review{}",
+            self.disposition,
+            self.accepted.len(),
+            if self.accepted.len() == 1 { "" } else { "s" }
+        )
+    }
+
+    /// How a finding was accepted, or `None` when it was not.
+    #[must_use]
+    pub fn of(&self, finding_id: &str) -> Option<&GateAcceptedDto> {
+        self.accepted
+            .iter()
+            .find(|accepted| accepted.finding_id == finding_id)
+    }
 }
 
 /// One bound attachment, disclosed as the identity binds it: the kind its owner declared and the bytes that
@@ -179,8 +244,55 @@ impl GateResultsDto {
                 overall_effective_severity: evaluation.overall_effective_severity.as_str(),
                 canonical_input_label: bound.then(|| context.canonical_input_label()),
                 attachments: attachments.iter().map(GateAttachmentDto::of).collect(),
+                acceptance: None,
             },
         }
+    }
+
+    /// Add the reviews this run's project has accepted. Core computes the disposition from their finding
+    /// ids; with none, the document is unchanged.
+    #[must_use]
+    pub fn with_acceptance(
+        mut self,
+        evaluation: &GateEvaluation,
+        accepted: Vec<GateAcceptedDto>,
+    ) -> Self {
+        if !accepted.is_empty() {
+            let ids: Vec<String> = accepted.iter().map(|one| one.finding_id.clone()).collect();
+            self.extensions.acceptance = Some(GateAcceptanceDto {
+                disposition: evaluation.aggregate_with_acceptances(&ids).as_str(),
+                basis: ACCEPTANCE_BASIS,
+                accepted,
+            });
+        }
+        self
+    }
+
+    /// The word the exit code follows: the disposition after accepted reviews, or the aggregate when there
+    /// are none.
+    #[must_use]
+    pub fn disposition(&self) -> &'static str {
+        self.extensions
+            .acceptance
+            .as_ref()
+            .map_or(self.extensions.overall_effective_severity, |acceptance| {
+                acceptance.disposition
+            })
+    }
+
+    /// The verdict as a reader sees it: a severity word, or `PASS after 1 accepted review`.
+    #[must_use]
+    pub fn verdict(&self) -> String {
+        self.extensions.acceptance.as_ref().map_or_else(
+            || self.extensions.overall_effective_severity.to_owned(),
+            GateAcceptanceDto::verdict,
+        )
+    }
+
+    /// How a finding was accepted, or `None` when it was not.
+    #[must_use]
+    pub fn accepted(&self, finding: &GateFindingDto) -> Option<&GateAcceptedDto> {
+        self.extensions.acceptance.as_ref()?.of(&finding.id)
     }
 }
 

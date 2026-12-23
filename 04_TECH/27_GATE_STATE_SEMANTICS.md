@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.5.1"
 status: "BASELINE"
 owner: "Architecture"
-last_updated: "2026-09-27"
+last_updated: "2026-12-23"
 ---
 
 # Release Gate State Semantics
@@ -59,6 +59,15 @@ PASS / REVIEW / BLOCK / UNKNOWN / N/A
 - original_state
 
 不得修改 evidence，不得把历史 finding 变 PASS。
+
+### CLI：`firmwaresight-accepted.toml`（`ADR-0047`，2026-12-23）
+
+`fwsight gate` 没有存储，它的接受记录是提交在仓库里的文件：
+- 只能接受 `diff.growth` 的 REVIEW，并且只绑定确切的数字（base、target、threshold），不绑定 finding_id。run id 覆盖 Git HEAD，提交这个文件本身就会改变它；
+- finding 仍是 REVIEW，只有 disposition 与退出码变化；
+- UNKNOWN 与 BLOCK 永远不能接受；
+- actor、日期与原因是 Declared，Git 历史是审计记录；
+- Release Bundle 不读这个文件，仍以桌面端记录为准。
 
 ## Manual N/A
 

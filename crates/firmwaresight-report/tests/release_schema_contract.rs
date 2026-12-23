@@ -386,6 +386,7 @@ fn gate() -> GateResultsDto {
             // the shape every pre-C1 document has, and the shape `04_TECH/28` §7.3 keeps it in.
             canonical_input_label: None,
             attachments: Vec::new(),
+            acceptance: None,
         },
     }
 }

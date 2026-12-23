@@ -2,7 +2,8 @@
 //!
 //! One `<testcase>` per finding, named by its rule id. A finding with effective severity BLOCK is a
 //! `<failure>`. One with REVIEW is `<skipped>` with "needs review", because a review is a decision a person
-//! owes, not a broken test, and the process exit code still stops a pipeline. `N/A` is `<skipped>` as not
+//! owes, not a broken test, and the process exit code still stops a pipeline. A review the project has
+//! accepted (ADR-0047) stays `<skipped>`, and its message says who accepted it. `N/A` is `<skipped>` as not
 //! applicable, and PASS is a test that passed.
 //!
 //! `fwsight gate --images --junit` (ADR-0045 D6) writes one suite per image inside the one `<testsuites>`. An
@@ -13,6 +14,7 @@
 //! bytes. Text is XML-escaped, and a character XML 1.0 cannot carry is written as its `\u{…}` code
 //! instead of being dropped.
 
+use crate::diff_render::terminal_safe;
 use crate::gate::{GateFindingDto, GateResultsDto};
 
 /// How one finding reads in JUnit.
@@ -103,6 +105,12 @@ fn suite(out: &mut String, name: &str, results: &GateResultsDto) {
             xml(value)
         ));
     }
+    if results.extensions.acceptance.is_some() {
+        out.push_str(&format!(
+            "      <property name=\"firmwaresight.disposition\" value=\"{}\"/>\n",
+            xml(&results.verdict())
+        ));
+    }
     out.push_str("    </properties>\n");
 
     for finding in &results.findings {
@@ -110,7 +118,12 @@ fn suite(out: &mut String, name: &str, results: &GateResultsDto) {
             "    <testcase classname=\"firmwaresight.gate\" name=\"{}\" time=\"0\"",
             xml(&finding.rule_id)
         );
-        let detail = detail(finding);
+        // Free text from the project's file, shown with the escapes the text report uses: a CI page renders
+        // a bidirectional override or a zero-width character as it finds it.
+        let accepted = results
+            .accepted(finding)
+            .map(|accepted| terminal_safe(&accepted.sentence()));
+        let detail = detail(finding, accepted.as_deref());
         match outcome(finding) {
             CaseOutcome::Passed => out.push_str(&format!("{open}/>\n")),
             CaseOutcome::Failed => out.push_str(&format!(
@@ -122,8 +135,11 @@ fn suite(out: &mut String, name: &str, results: &GateResultsDto) {
                 xml(&detail)
             )),
             CaseOutcome::NeedsReview => out.push_str(&format!(
-                "{open}>\n      <skipped message=\"needs review: {}\"/>\n      <system-out>{}</system-out>\n    </testcase>\n",
-                xml(&finding.summary),
+                "{open}>\n      <skipped message=\"{}\"/>\n      <system-out>{}</system-out>\n    </testcase>\n",
+                xml(&match &accepted {
+                    Some(accepted) => format!("{accepted} · {}", finding.summary),
+                    None => format!("needs review: {}", finding.summary),
+                }),
                 xml(&detail)
             )),
             CaseOutcome::NotApplicable => out.push_str(&format!(
@@ -205,12 +221,14 @@ pub fn gate_images(images: &[ImageSuite<'_>]) -> String {
 }
 
 /// The body a CI system shows when the case is opened: the state words, the next step and the evidence.
-fn detail(finding: &GateFindingDto) -> String {
+fn detail(finding: &GateFindingDto, accepted: Option<&str>) -> String {
     let mut text = format!(
         "state {} · effective {}\n{}",
         finding.state, finding.effective_severity, finding.summary
     );
-    if let Some(next) = &finding.remediation {
+    if let Some(accepted) = accepted {
+        text.push_str(&format!("\n{accepted}"));
+    } else if let Some(next) = &finding.remediation {
         text.push_str(&format!("\nnext step: {next}"));
     }
     if !finding.evidence_refs.is_empty() {
@@ -274,6 +292,7 @@ mod tests {
                 overall_effective_severity: "BLOCK",
                 canonical_input_label: None,
                 attachments: vec![],
+                acceptance: None,
             },
         }
     }

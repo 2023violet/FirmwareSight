@@ -1423,8 +1423,7 @@ impl GateContext {
                 Comparability::Exact => match change.delta {
                     None => gap = Some(format!("the {side} delta is unavailable")),
                     Some(delta) => {
-                        // Negative growth is not a failure: a smaller build is what the threshold wants.
-                        if u64::try_from(delta).is_ok_and(|growth| growth > threshold) {
+                        if super::growth_review::grew_past(delta, threshold) {
                             over.push(format!(
                                 "{side} +{delta} B over the {threshold} B threshold"
                             ));

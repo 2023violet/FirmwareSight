@@ -52,6 +52,19 @@ pub enum ProjectError {
         source: std::io::Error,
     },
 
+    /// `firmwaresight-accepted.toml` is there but could not be read (ADR-0047 D6). An acceptance file is
+    /// optional, so only its absence is ordinary.
+    #[error("could not read the accepted reviews at {path}: {source}")]
+    AcceptedUnreadable {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+
+    /// `firmwaresight-accepted.toml` holds something this build cannot read in full. Nothing in it is
+    /// applied: an entry read halfway could accept more than its author meant (ADR-0047 D6).
+    #[error("`firmwaresight-accepted.toml` cannot be used: {detail}")]
+    AcceptedInvalid { detail: String },
+
     /// The workspace probe could not be completed. Facts degrade to Unknown; this variant is for the
     /// caller that asked for Git directly and needs to know why nothing came back.
     #[error("could not read Git workspace facts: {detail}")]
@@ -75,6 +88,8 @@ impl ProjectError {
             Self::InvalidVersionPattern { .. } => "ERR-CONFIG-7006",
             Self::SaveWouldDropKeys { .. } => "ERR-CONFIG-7007",
             Self::SaveFailed { .. } => "ERR-CONFIG-7008",
+            Self::AcceptedUnreadable { .. } => "ERR-CONFIG-7009",
+            Self::AcceptedInvalid { .. } => "ERR-CONFIG-7010",
             Self::GitUnavailable { .. } => "ERR-GIT-8001",
             Self::InternalInvariant { .. } => "ERR-INTERNAL-9003",
         }

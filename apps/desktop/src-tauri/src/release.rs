@@ -164,6 +164,7 @@ fn gate_projection(run: GateRunDto) -> GateResultsDto {
             overall_effective_severity: severity_word(&run.overall_effective_severity),
             canonical_input_label: None,
             attachments: Vec::new(),
+            acceptance: None,
         },
     }
 }

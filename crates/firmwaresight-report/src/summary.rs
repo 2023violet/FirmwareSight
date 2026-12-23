@@ -14,8 +14,8 @@ use firmwaresight_core::domain::diff::DiffResult;
 use firmwaresight_core::domain::provenance::Freshness;
 use firmwaresight_core::domain::waterfall::{StepKind, growth_waterfall};
 
-use crate::gate::GateResultsDto;
-use crate::gate_render::sentence_from_words;
+use crate::gate::{GateAcceptedDto, GateFindingDto, GateResultsDto};
+use crate::gate_render::sentence_of;
 use crate::markdown::{cell_code, delta_text, escape, side};
 
 /// The first line of every summary: an HTML comment GitHub does not render, used to find the comment again.
@@ -175,27 +175,29 @@ pub(crate) fn details(
     }
 }
 
+/// A finding's summary cell, followed by who accepted it when the project has (ADR-0047 D4).
+pub(crate) fn summary_cell(results: &GateResultsDto, finding: &GateFindingDto) -> String {
+    let mut cell = escape(&short(&finding.summary));
+    if let Some(accepted) = results.accepted(finding) {
+        let sentence = GateAcceptedDto {
+            by: short(&accepted.by),
+            reason: short(&accepted.reason),
+            ..accepted.clone()
+        }
+        .sentence();
+        cell.push_str(&format!(" · {}", escape(&sentence)));
+    }
+    cell
+}
+
 /// `fwsight gate --summary-md`: the verdict, the sentence that explains it, and every finding that is
 /// neither PASS nor N/A.
 #[must_use]
 pub fn gate(results: &GateResultsDto) -> String {
-    let verdict = results.extensions.overall_effective_severity;
-    let passed = results
-        .findings
-        .iter()
-        .filter(|finding| finding.state == "PASS")
-        .count();
-    let sentence = sentence_from_words(
-        verdict,
-        results
-            .findings
-            .iter()
-            .map(|finding| (finding.state, finding.effective_severity)),
-        passed,
-    );
     let mut out = format!(
-        "{MARKER}\n### FirmwareSight · release Gate: **{verdict}**\n\n{}\n",
-        escape(&sentence)
+        "{MARKER}\n### FirmwareSight · release Gate: **{}**\n\n{}\n",
+        results.verdict(),
+        escape(&sentence_of(results))
     );
     let open: Vec<_> = results
         .findings
@@ -210,7 +212,7 @@ pub fn gate(results: &GateResultsDto) -> String {
                 cell_code(&finding.rule_id),
                 finding.state,
                 finding.effective_severity,
-                escape(&short(&finding.summary))
+                summary_cell(results, finding)
             ));
         }
     }

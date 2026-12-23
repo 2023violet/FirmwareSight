@@ -184,3 +184,32 @@ elf = "build/boot/boot.elf"
 - **保存会保留。** Release 页面保存政策时会原样写回每个条目（`a_policy_save_keeps_every_image_entry`）。
 - **条目名也是配置名。** 它是 ADR-0044 provenance 里最弱的一个配置来源：镜像自带的 `config=` 与显式的 `--config` 都优先于它。镜像自称的配置若与它被放置的条目不符，结论是 STALE（`ADR-0045` D5，ADR-0044 D3 的修订）。
 - 契约：`schemas/project-config.schema.json` 的 `images` 数组，条目对象是 closed 的。
+
+## D12 落地（2026-12-23，`ADR-0047`）：`firmwaresight-accepted.toml`
+
+可选文件，与 `firmwaresight.toml` 同目录，只由 `fwsight gate` 读取。它记录有人已经接受的增长 REVIEW；没有这个文件时，Gate 的结论与以前相同。它不是政策，不进政策指纹，桌面端与 `release prepare` 都不读它。
+
+```toml
+schema_version = 1
+
+[[accepted]]
+rule = "diff.growth"                                             # 只有这一条规则可以接受
+flash = { base = 122760, target = 124008, threshold = 1024 }     # 单位是字节；写超过阈值的那一侧：flash、ram 或两者
+by = "Project owner"                                             # 谁接受的
+date = "2026-12-15"                                              # YYYY-MM-DD
+reason = "UART P1/P2: version and table fingerprint"             # 为什么
+# image = "res-default"                                          # gate --images 时必填，写 [[images]] 的名称
+```
+
+- **数字必须完全一致。** 超过阈值的每一侧，`base`、`target`、`threshold` 都要与本次运行相同，也不能多写或漏写一侧。换了基线、多一个字节或改了阈值，都是新的 REVIEW。
+- **`by`、`date`、`reason` 是 Declared**：FirmwareSight 无法核实，输出里会写明 “declared”。真正的审计记录是 Git，所以这个文件要提交，不要写进 `.gitignore`。
+- **硬错误（退出码 2，在读取任何镜像之前）：**
+  - TOML 语法或类型错误、不支持的 `schema_version`；
+  - 任何未知键。这一点与 `firmwaresight.toml` 不同：以后的版本可能增加收窄条目的键，忽略它会接受得比作者想的更多；
+  - `by` 或 `reason` 为空（没有任何字母、文字或数字也算空），`date` 不是存在的日期；
+  - 没有写任何一侧，或写下的数字并没有超过阈值；
+  - `image` 不是合法的镜像名称；
+  - 两个条目接受同一件事；
+  - 超过 64 个条目或 64 KiB。
+- 诊断码：`ERR-CONFIG-7009`（文件存在但无法读取）、`ERR-CONFIG-7010`（内容无效，带条目下标，例如 `accepted[0]`）。
+- 契约：`schemas/project-accepted.schema.json`（`urn:firmwaresight:schema:project-accepted:1`）。

@@ -83,6 +83,7 @@ fwsight gate --images --baseline-root ../baseline --junit gate.xml --summary-md 
 - Git and the Release Notes are checked once and shared, so `gate.md` prints them once, then each image's own findings.
 - `gate.xml` has one test suite per image. An image that was not built is a suite with one `<error>`.
 - An untouched image (same bytes in both trees) is judged with zero growth; a new one with growth unknown, which follows `on_unknown`.
+- To accept one image's growth, add an entry that names it to `firmwaresight-accepted.toml` ([how](README.md#accept-a-growth-review)).
 
 The composite Action does the same with `images: true`:
 

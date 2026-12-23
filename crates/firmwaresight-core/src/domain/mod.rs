@@ -10,6 +10,7 @@ pub mod diff;
 pub mod evidence;
 pub mod frames;
 pub mod gate;
+pub mod growth_review;
 pub mod identity;
 pub mod inlining;
 pub mod layout;

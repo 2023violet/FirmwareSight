@@ -17,7 +17,7 @@ use crate::diff_render::verdict_word;
 use crate::dto::{AnalyzeResultDto, BudgetDto};
 use crate::gate::{GateFindingDto, GateResultsDto};
 use crate::markdown::{cell_code, delta_text, escape};
-use crate::summary::{MARKER, details, footer, short};
+use crate::summary::{MARKER, details, footer, short, summary_cell};
 
 /// The stable URN of the multi-image document.
 pub const IMAGES_SCHEMA_ID: &str = "urn:firmwaresight:schema:images:1";
@@ -144,12 +144,10 @@ impl ImageRow {
         }
     }
 
-    /// The Gate verdict of a judged `gate` row.
+    /// The Gate verdict of a judged `gate` row, naming its accepted reviews (ADR-0047 D4).
     #[must_use]
-    pub fn verdict(&self) -> Option<&'static str> {
-        self.gate
-            .as_ref()
-            .map(|gate| gate.extensions.overall_effective_severity)
+    pub fn verdict(&self) -> Option<String> {
+        self.gate.as_ref().map(GateResultsDto::verdict)
     }
 }
 
@@ -317,10 +315,15 @@ fn status_note(row: &ImageRow) -> String {
 #[must_use]
 pub fn render_human(verb: ImagesVerb, rows: &[ImageRow]) -> String {
     let fresh = rows.iter().any(|row| row.freshness.is_some());
+    // As wide as the longest verdict, and never narrower than a plain word needs.
+    let width = rows
+        .iter()
+        .filter_map(|row| row.verdict().map(|verdict| verdict.chars().count()))
+        .fold(8, usize::max);
     let mut out = format!("{}: {} image(s)\n\n", heading(verb), rows.len());
     for row in rows {
         let verdict = if verb == ImagesVerb::Gate {
-            format!("{:<8} ", row.verdict().unwrap_or("—"))
+            format!("{:<width$} ", row.verdict().as_deref().unwrap_or("—"))
         } else {
             String::new()
         };
@@ -391,7 +394,7 @@ pub fn summary(verb: ImagesVerb, rows: &[ImageRow]) -> String {
     out
 }
 
-fn findings_table(out: &mut String, findings: &[&GateFindingDto]) {
+fn findings_table(out: &mut String, results: &GateResultsDto, findings: &[&GateFindingDto]) {
     out.push_str("\n| Rule | State | Effective | Summary |\n|---|---|---|---|\n");
     for finding in findings {
         out.push_str(&format!(
@@ -399,7 +402,7 @@ fn findings_table(out: &mut String, findings: &[&GateFindingDto]) {
             cell_code(&finding.rule_id),
             finding.state,
             finding.effective_severity,
-            escape(&short(&finding.summary))
+            summary_cell(results, finding)
         ));
     }
 }
@@ -439,7 +442,7 @@ fn gate_summary(rows: &[ImageRow]) -> String {
         if shared.is_empty() {
             out.push_str("\nNo project-wide finding needs attention.\n");
         } else {
-            findings_table(&mut out, &shared);
+            findings_table(&mut out, gate, &shared);
         }
     }
     for row in rows {
@@ -453,7 +456,7 @@ fn gate_summary(rows: &[ImageRow]) -> String {
             continue;
         }
         out.push_str(&format!("\n#### {}\n", cell_code(&short(&row.name))));
-        findings_table(&mut out, &own);
+        findings_table(&mut out, gate, &own);
         out.push_str(&format!("\nRun {}\n", cell_code(&gate.run_id)));
     }
     out.push_str("\nPolicy readiness per image, not a certification.\n");

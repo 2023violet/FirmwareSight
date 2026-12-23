@@ -12,6 +12,12 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **A growth review can be accepted from the command line (ADR-0047).** When a build grows past the `[diff]` threshold, `fwsight gate` used to exit 4 whoever had looked; only the desktop could accept it. A project can now commit `firmwaresight-accepted.toml` beside `firmwaresight.toml`, naming the exact base, target and threshold, and who accepted the growth, when and why.
+  - The Gate then exits 0 if nothing else is open. The finding stays REVIEW in every output, and the verdict reads `PASS after 1 accepted review`.
+  - One more byte, another baseline or another threshold is a new review. UNKNOWN and BLOCK cannot be accepted.
+  - On an open growth review, `gate` prints the entry to complete on stderr.
+  - The desktop and `release prepare` do not read the file. Without it, `gate` judges as before; one sentence of the text report and one of the Markdown report now name it.
+  - Whoever can change the file can turn a REVIEW into a pass. The [CI guide](docs/ci/README.md#accept-a-growth-review) says how to protect it.
 - **The CMake provenance recipe named the wrong commit; replace it if you copied it.** The recipe in `docs/ci/provenance.md`, published with v0.10.0, read Git when CMake configured. A rebuild after a new commit or an uncommitted edit kept the old commit with `dirty=0`, so `--base-commit` could judge a stale baseline FRESH. The recipe now reads Git after every link. Rebuild images made with the earlier one.
   - All three recipes (shell, GNU make, CMake) now list untracked files and changed submodules even where a repository's settings hide them. Before, such a change could be stamped `dirty=0`.
   - The GNU make and CMake recipes leave `config` out when no name is set. An empty one made the section malformed.

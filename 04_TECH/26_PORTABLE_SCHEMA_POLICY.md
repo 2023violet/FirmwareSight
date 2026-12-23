@@ -157,3 +157,14 @@ P4 之后的公开契约集合是六个，全部 major = 1：
   - 必填规则从行级移出一部分，放到信封级的 `if verb … then`：`analyze`/`diff` 的 `noBaseline`/`unchanged` 行带 `analysis`；`gate` 的同状态行带 `document`，因为 Gate 仍对它求值。
   - 行级只保留与动词无关的规则（`ok`→`document`、`configMismatch`→`document`+`reason`、`noBaseline`→`reason`、`missing`/`unreadable`→`reason`）。
   - 这是加法：D10c-1 写出的 `analyze`/`diff` 文档在新 schema 下照样通过，`tests/images_schema_contract.rs` 两种动词各校验一遍。
+
+## D12 落地（2026-12-23，`ADR-0047`）：项目接受文件与 `extensions.acceptance`
+
+- 新增 `urn:firmwaresight:schema:project-accepted:1`（`schemas/project-accepted.schema.json`）：`firmwaresight-accepted.toml` 的形状，语义见 `04_TECH/08`。它与 bundle 里的 `accepted-reviews:1` 是两件事：前者是人写进仓库的声明，后者来自桌面端的存储记录。
+- `gate-results:1` 的 major 与顶层属性表都不变。项目接受了 REVIEW 时，`extensions` 多一个 `acceptance`：
+  - `disposition`：计入接受之后的聚合结论，与退出码一致；
+  - `basis`：恒为 `declared`；
+  - `accepted[]`：`finding_id`、`rule_id`、`by`、`date`、`reason`。
+
+  没有接受时不写这个键，文档与以前逐字节相同。`overall_effective_severity` 仍是不计接受的聚合。
+- `schema_check` 新增 `format: date`（`YYYY-MM-DD` 的形状）；日期是否存在由加载器检查。

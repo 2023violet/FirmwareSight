@@ -300,12 +300,14 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── apps/
 │   ├── cli/
 │   │   ├── src/
+│   │   │   ├── acceptance.rs
 │   │   │   ├── frames.rs
 │   │   │   ├── images.rs
 │   │   │   ├── inline.rs
 │   │   │   ├── layout.rs
 │   │   │   └── main.rs
 │   │   ├── tests/
+│   │   │   ├── accepted_cli.rs
 │   │   │   ├── ci_cli.rs
 │   │   │   ├── diff_cli.rs
 │   │   │   ├── export_privacy.rs
@@ -754,6 +756,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── evidence.rs
 │   │   │   │   ├── frames.rs
 │   │   │   │   ├── gate.rs
+│   │   │   │   ├── growth_review.rs
 │   │   │   │   ├── identity.rs
 │   │   │   │   ├── inlining.rs
 │   │   │   │   ├── layout.rs
@@ -771,10 +774,13 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── Cargo.toml
 │   ├── firmwaresight-project/
 │   │   ├── src/
+│   │   │   ├── accepted/
+│   │   │   │   └── tests.rs
 │   │   │   ├── bundle/
 │   │   │   │   └── tests.rs
 │   │   │   ├── config/
 │   │   │   │   └── tests.rs
+│   │   │   ├── accepted.rs
 │   │   │   ├── bundle.rs
 │   │   │   ├── config.rs
 │   │   │   ├── error.rs
@@ -786,6 +792,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── readiness.rs
 │   │   │   └── version.rs
 │   │   ├── tests/
+│   │   │   ├── accepted_schema_contract.rs
 │   │   │   ├── bundle_builder.rs
 │   │   │   ├── config_schema_contract.rs
 │   │   │   ├── release_attachments.rs
@@ -899,6 +906,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D11-3-FRAMES/
 │   │   └── README.md
 │   ├── D11-SPIKE/
+│   │   └── README.md
+│   ├── D12-ACCEPTED-GROWTH/
 │   │   └── README.md
 │   ├── D12-PROVENANCE-RECIPE/
 │   │   └── README.md
@@ -1393,6 +1402,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── diff.schema.json
 │   ├── gate-results.schema.json
 │   ├── images.schema.json
+│   ├── project-accepted.schema.json
 │   ├── project-config.schema.json
 │   └── release-manifest.schema.json
 ├── scripts/
