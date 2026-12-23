@@ -5,12 +5,12 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "CURRENT_INDEX"
 owner: "Engineering"
-last_updated: "2026-10-17"
+last_updated: "2026-12-22"
 ---
 
 # FirmwareSight Now
 
-This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The SHAs below were last verified on 2026-10-15.
+This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The latest `main` below was verified on 2026-12-22; older SHAs are as recorded when each batch closed.
 
 ## Code and CI
 
@@ -28,7 +28,8 @@ This file is overwritten, never appended. History lives in [archive/](archive/20
 - **D2C-R (local branch `docs/d2c-r`):** R4 decided (no silent backfill); human QA pack for the R7 build (NOT_RUN); Pilot materials for the R7 build (approved in principle, register 0); a Core section-ranking defect found and documented, not yet fixed ([06_DELIVERY/24](../06_DELIVERY/24_CORE_SECTION_RANKING_REVIEW.md)); a synthetic armlink sample cross-checked, armlink still `NOT_SUPPORTED`. See [06_DELIVERY/23](../06_DELIVERY/23_D2C_R.md).
 - **Since D2C-R:** NEXT-CORE-01 (the section ranking admits only budget sections) is on `main` at `abace77`. OSS-01 (Apache-2.0, ADR-0035; automated QA for Q1, Q2 and Q8) and D4 (armlink MAP adapter, ADR-0036) are on `feature/oss-apache-2.0`.
 - **Public releases:** v0.6.0 (`3f8fa7d`, first open-source release) and **v0.7.0** (`03a6211`, run `39128572913` 10/10, all six packages' attestations verified). v0.7.0 contains: armlink checked on two real Keil projects and compressed RW fixed (ADR-0036 A1, [evidence/D4-REAL](../evidence/D4-REAL/README.md)), repeated `RW_IRAM1` pairs by role (A2), signed build provenance in CI (ADR-0037). **v0.8.0** (release branch `release/v0.8.0` from `11756f2`, CI run `39141088031` 10/10 on `11756f2`) adds the IAR ILINK MAP for Arm (ADR-0038, nine real open-source builds in [evidence/D4-IAR](../evidence/D4-IAR/README.md)). **v0.9.0** (release branch `release/v0.9.0` from `3b5d34b`, CI run `42793951584` 11/11 on `3b5d34b`) adds the composition treemap and growth waterfall (ADR-0039), CI integration with JUnit, PR summary and a GitHub Action (ADR-0040), History trends with stored region usage (ADR-0041) and `fwsight analyze --record` (ADR-0042). **v0.10.0** (`d0c8552`, CI run `47238989813` 11/11, all six packages' attestations verified) adds LTO-aware comparison (ADR-0043), baseline freshness (ADR-0044), several images per commit (ADR-0045) and inlining, struct layout and frame sizes from DWARF (ADR-0046).
-- **Latest `main`:** `e1faeff` (run `39086793226`, 10/10), then the closeout commit. Read Git for anything later.
+- **Since v0.10.0 (on `main`, not released):** performance only, with identical output: MAP parsing, frame comparison and object lookups no longer scale quadratically (PERF-01, PERF-02), CI tool cache and damaged-input tests (PERF-03), and `diff` of large images with a third less memory (PERF-04). See the [changelog](../CHANGELOG.md).
+- **Latest `main`:** `41a52cd` (CI run `48799294716`, 11/11 on its third attempt; the earlier attempts met a Sigstore 502 and missing macOS runners). Read Git for anything later.
 
 ## Gates
 
@@ -54,7 +55,7 @@ GCC + GNU ld and Clang + GNU ld are verified cohorts. Keil (armlink) and IAR (IL
 
 ## Protected local state
 
-The Owner's original `main` checkout stays at `e34f9e6` with nine staged documentation files. It is intentionally behind the remote. Do not reset, commit or push from it without an explicit Owner decision.
+The Owner's `main` checkout follows the remote: on 2026-12-22 it was at `41a52cd` with a clean tree. Move it only by fast-forward, and only with the Owner's approval. The desktop's own store is the Owner's data; no task opens or changes it.
 
 ## Active task
 

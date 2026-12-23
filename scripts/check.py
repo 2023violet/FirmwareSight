@@ -60,7 +60,7 @@ CORE_PACKAGES = (
 )
 # How many Python cases `scripts/tests` holds. Measured, not decorative: the gate below refuses a collection
 # that came in under it, so shrinking the suite is a decision someone has to make out loud.
-MINIMUM_PYTHON_TESTS = 6
+MINIMUM_PYTHON_TESTS = 14
 
 
 def resolve(name: str) -> str:

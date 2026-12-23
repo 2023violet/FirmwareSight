@@ -12,6 +12,10 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **The CMake provenance recipe named the wrong commit; replace it if you copied it.** The recipe in `docs/ci/provenance.md`, published with v0.10.0, read Git when CMake configured. A rebuild after a new commit or an uncommitted edit kept the old commit with `dirty=0`, so `--base-commit` could judge a stale baseline FRESH. The recipe now reads Git after every link. Rebuild images made with the earlier one.
+  - All three recipes (shell, GNU make, CMake) now list untracked files and changed submodules even where a repository's settings hide them. Before, such a change could be stamped `dirty=0`.
+  - The GNU make and CMake recipes leave `config` out when no name is set. An empty one made the section malformed.
+  - `fwsight` itself is unchanged: it judged each section as written. The repository's tests now run the recipes as the document gives them.
 - **Large links no longer slow down quadratically (PERF-01).** Two steps did work proportional to the square of the input. Neither changes any output: the old and new binaries print identical bytes on every real build and fixture tried.
   - Reading a linker MAP, in all three adapters (GNU ld, armlink, IAR): each row naming an object by an absolute path looked through one entry per such row. A synthetic GNU ld link of 8,000 functions now takes 0.1 s instead of 10 s; one of 50,000 takes 0.8 s instead of an estimated 5 minutes.
   - Comparing stack frames (`fwsight diff`, D11-3): 50,000 functions took 5 s in this step and now take 0.09 s.

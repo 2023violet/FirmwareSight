@@ -899,6 +899,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── README.md
 │   ├── D11-SPIKE/
 │   │   └── README.md
+│   ├── D12-PROVENANCE-RECIPE/
+│   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv
 │   │   ├── D2C_NATIVE_QA_EVIDENCE.zip
@@ -1395,6 +1397,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── scripts/
 │   ├── tests/
 │   │   ├── test_measure_workloads.py
+│   │   ├── test_provenance_recipe.py
 │   │   └── test_verify_bundle_portability.py
 │   ├── check.py
 │   ├── crosscheck_d4_armlink.py

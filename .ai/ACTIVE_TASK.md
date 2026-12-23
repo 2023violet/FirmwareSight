@@ -5,23 +5,23 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "ACTIVE_TASK"
 owner: "Engineering"
-last_updated: "2026-12-11"
+last_updated: "2026-12-22"
 ---
 
 # Active Task
 
 ```text
-PERF_04_DIFF_SCALE
+D12_PROVENANCE_RECIPE
 ```
 
-- **Authorized by:** the Owner in chat on 2026-12-11 ("开下一轮"), after PERF-03 reached `main` at `710cda7` (CI run `48734856947`, 11/11). PERF-03 had measured `diff` of two 48 MB images at 472 MiB (571 MiB with both MAPs) and 3.1 s.
-- **Branch:** `perf/diff-scale` from `main` `710cda7`.
-- **What it does (no output change, no ADR):**
-  - **Symbol pairing borrows its keys.** Map keys are `&str` tuples, which order exactly as the `String` tuples they replace. One table per round holds both counts and the target row. Fragment folding and row building no longer clone entries.
-  - **An analysis drops the file's bytes.** `Analysis.input` and `map_input` are an `InputRecord`, every fact of `GuardedInput` but its bytes. The parsed tables move into the snapshot instead of being copied.
-  - **`diff --json` streams.** `diff_render::write_json` writes the same bytes as `render_json` to a buffered stdout.
-- **Proof:** see [evidence/PERF-04-DIFF-SCALE](../evidence/PERF-04-DIFF-SCALE/README.md). 251 CLI cases are byte-identical between `710cda7` and this branch.
+- **Authorized by:** the Owner in chat on 2026-12-22 ("Start step 1"), step 1 of the plan drawn from how FalconFOC uses the tool. Steps 2 to 4 (an accepted growth review in the CLI Gate, a line for linker-script reservations in RAM, a design for source-file attribution after LTO) are not authorized.
+- **Branch:** `docs/provenance-recipe` from `main` `41a52cd`.
+- **What it does (documentation and a test; no product code, no ADR):**
+  - The CMake recipe in `docs/ci/provenance.md` reads Git after every link instead of at configure time. The old one could make a stale baseline read as FRESH; FalconFOC reproduced that on 2026-12-02.
+  - All three recipes see untracked files and changed submodules that a repository's settings hide, and an unset configuration name no longer makes the section malformed.
+  - `scripts/tests/test_provenance_recipe.py` takes the recipes out of the document, builds with them and reads the section back.
+- **Proof:** see [evidence/D12-PROVENANCE-RECIPE](../evidence/D12-PROVENANCE-RECIPE/README.md).
 - **Next:** the Owner decides on the push.
-- **Last task:** `PERF_03_CI_ROBUSTNESS_MEMORY`, `710cda7` (CI run `48734856947`, 11/11).
+- **Last task:** `PERF_04_DIFF_SCALE`, `41a52cd` (CI run `48799294716`, 11/11 on its third attempt).
 
 The history of earlier pointers is in [archive/2026-10-14/ACTIVE_TASK.md](archive/2026-10-14/ACTIVE_TASK.md).
