@@ -35,6 +35,7 @@ pub mod markdown;
 pub mod release;
 pub mod release_render;
 pub mod render;
+pub mod reserve;
 pub mod schema_check;
 pub mod schemas;
 pub mod summary;

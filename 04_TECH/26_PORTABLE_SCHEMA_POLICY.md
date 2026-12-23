@@ -168,3 +168,10 @@ P4 之后的公开契约集合是六个，全部 major = 1：
 
   没有接受时不写这个键，文档与以前逐字节相同。`overall_effective_severity` 仍是不计接受的聚合。
 - `schema_check` 新增 `format: date`（`YYYY-MM-DD` 的形状）；日期是否存在由加载器检查。
+
+## D12 落地（2026-12-23，`ADR-0048`）：`diff:2` 的 `memory.scriptReserve`
+
+- 可选字段，major 仍为 2：只有至少一侧存在链接脚本预留段时才出现，否则文档逐字节不变。
+- 对象与两侧均 `additionalProperties: false`。`state` 为 `reserved` / `none_found` / `unknown`；后两者的 `bytes` 为 `null`，绝不写 0。
+- 契约测试：`crates/firmwaresight-report/tests/diff_schema_contract.rs` 的 `script_reserve_is_optional_within_major_two_and_closed_when_present`。
+- `analysis:1` 不变，发布包的字节不变。发布包内的 `diff.json` 从不带此字段，因此在那里缺少它不代表没有预留。

@@ -13,6 +13,7 @@ use firmwaresight_core::domain::diff::{
     BookkeepingCounts, ByteChange, ChangeKind, Contributor, DiffResult, ObjectChange,
     REGIONS_NOT_STORED_REASON, SectionRankingExclusions,
 };
+use firmwaresight_core::domain::script_reserve::ScriptReserveDiff;
 
 use firmwaresight_core::domain::attribution::LTO_PARTITIONS_KEY;
 
@@ -848,6 +849,16 @@ pub fn render_freshness(base: Option<&Freshness>, target: Option<&Freshness>) ->
 /// itself would be a second definition of "major contributor" (`AGENTS.md` 3).
 #[must_use]
 pub fn render_human(result: &DiffResult) -> String {
+    render_human_inner(result, None)
+}
+
+/// [`render_human`] plus the RAM each side's linker script reserved (ADR-0048), one line under Runtime RAM.
+#[must_use]
+pub fn render_human_with_reserve(result: &DiffResult, reserve: &ScriptReserveDiff) -> String {
+    render_human_inner(result, Some(reserve))
+}
+
+fn render_human_inner(result: &DiffResult, reserve: Option<&ScriptReserveDiff>) -> String {
     use crate::text::{heading, masthead, wrap};
 
     // R6 report grammar: masthead, the answer, the subject, then the facts.
@@ -879,6 +890,7 @@ pub fn render_human(result: &DiffResult) -> String {
         "  Runtime RAM:              {}\n",
         human_change(&result.memory.runtime_ram)
     ));
+    out.push_str(&reserve.map_or_else(String::new, crate::reserve::diff_line));
     out.push_str(&format!(
         "  Comparability:            {}\n",
         result.memory.comparability.label()

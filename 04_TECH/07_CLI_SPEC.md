@@ -262,6 +262,18 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
 - **A file that cannot be read in full** exits `2` before any image is read (`ERR-CONFIG-7009`, `ERR-CONFIG-7010`).
 - **`release prepare` and the desktop do not read the file.** The same build can exit `0` here and still wait for an acceptance in the Release page before a bundle.
 
+## RAM reserved by the linker script (D12, `ADR-0048`)
+
+- **What it needs.** A GNU ld MAP. With another linker's MAP, or none, `analyze` prints nothing about it.
+- **What counts.** A section that costs runtime RAM and nothing else, that no object of the MAP and no object's symbol has bytes in, and that the MAP's `*fill*` rows cover completely. Its name is not read. The class is Derived.
+- **What it is not.** Not heap or stack use, and not every reservation: space a script adds inside a section that also holds variables is not told apart, and a `(COPY)` section, which is not allocated, is in neither figure. The size includes alignment. It is a part of Runtime RAM, and no total, budget or Gate result depends on it.
+- **`fwsight analyze`** prints one line under Runtime RAM: `reserved by the linker script: N bytes [derived], <sections>`. `--markdown` has it as a row of the facts. `--json` is unchanged.
+- **`fwsight diff`** prints one line under Runtime RAM when either side has such a section, with both sides and the change.
+  - A side with a GNU ld MAP and no such section is `none found`. A side without one is `unknown`, and the line ends with the reason. Neither gives a change.
+  - `--json` adds an optional `memory.scriptReserve`, additive within diff major 2: `classification` (`derived`), `base` and `target` as `{state, bytes, sections[], reason}` with `state` one of `reserved`, `none_found`, `unknown`, and `delta`. With neither side having one, the key is absent and the document is unchanged.
+  - `--markdown` adds the same row. `--summary-md`, `--html` and the visual exports are unchanged.
+- **`--images`** carries it per image. A base read with `--base-from-store` has it as well; a stored build is `unknown` when it was recorded before 0.9.0, which began to keep memory regions, or when its ELF has no mapping symbols (stripped, or linked with `-Wl,-x`).
+
 ## Inline attribution (D11-1, `ADR-0046`)
 
 - **What it needs.** An ELF built with `-g`. `-g` adds only non-allocated sections, so the `.bin` that ships is unchanged. Without DWARF, a side is "not available" with its reason, never 0.

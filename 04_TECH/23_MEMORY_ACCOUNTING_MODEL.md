@@ -100,3 +100,18 @@ rename it:
   A display-only caption there is a presentation decision; it is named as a Commit F item in
   `P5_VALIDATION/P5_SUPPORTABILITY_REPORT.md` §2's L15 row. §1 and §10 of the closure normalization round that
   wrote this section forbade touching product source, so nothing was changed to make the screen agree.
+
+## 8. RAM reserved by the linker script (2026-12-23, `ADR-0048`)
+
+A GNU ld script can claim RAM no object fills, usually to check that heap and stack still fit. Those bytes are
+runtime RAM and stay in that budget. This section only adds a view of them; it changes no earlier clause.
+
+- **Rule.** A section is reserved by the script when the footprint charges it to runtime RAM (above 0) and nothing to
+  nonvolatile, no object row of the GNU ld MAP lies in it, no sized symbol or mapping symbol belongs to it, and the
+  MAP's `*fill*` rows cover it completely. A stored build keeps no fill rows, so it needs mapping symbols to decide.
+  Two sections at one address are not judged.
+- **Class: Derived.** The sizes are observed; that the script reserved them is a rule applied to the MAP.
+- **Never a name.** `._user_heap_stack` with a variable in it does not count; a section of any other name without one does.
+- **Unknown is not none, and none is not zero.** No MAP, another linker's MAP, or evidence that leaves it open is
+  Unknown. A MAP without such a section is "none found".
+- **Not stack use.** The figure is what the script sets aside. No budget, headroom or Gate rule reads it.

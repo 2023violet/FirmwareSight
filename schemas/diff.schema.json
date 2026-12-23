@@ -274,6 +274,93 @@
             "unknown"
           ],
           "description": "The weaker side caps the pair. partial-vs-exact is never presented as exact-vs-exact."
+        },
+        "scriptReserve": {
+          "$ref": "#/$defs/scriptReserve"
+        }
+      }
+    },
+    "scriptReserve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "base",
+        "target",
+        "delta"
+      ],
+      "description": "RAM the linker script reserved (ADR-0048): output sections that cost RAM and hold no object's bytes, read from a GNU ld MAP. Optional within major 2: written by `fwsight diff` when at least one side has such a section. A release bundle's diff.json never carries it, so its absence there says nothing. The bytes are a part of `runtimeRam`, never in addition to it, and say nothing about how much heap or stack the program uses.",
+      "properties": {
+        "classification": {
+          "enum": [
+            "derived"
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/scriptReserveSide"
+        },
+        "target": {
+          "$ref": "#/$defs/scriptReserveSide"
+        },
+        "delta": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "target - base. null unless both sides are `reserved`."
+        }
+      }
+    },
+    "scriptReserveSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "bytes",
+        "sections"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "reserved",
+            "none_found",
+            "unknown"
+          ],
+          "description": "`none_found`: a GNU ld MAP was read and no section qualifies, which is not a zero. `unknown`: no MAP, a MAP from another linker, or evidence that leaves it open; `reason` says which."
+        },
+        "bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The sum of `sections`, alignment included. null unless the state is `reserved`."
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "bytes"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Present only when the state is `unknown`."
         }
       }
     },

@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use firmwaresight_core::domain::memory::{MemoryRegionUsage, RegionUsageRisk, RegionUsageState};
+use firmwaresight_core::domain::script_reserve::ScriptReserve;
 
 use crate::dto::AnalyzeResultDto;
 use firmwaresight_core::domain::attribution::{AttributionSummary, ObjectUsage};
@@ -78,7 +79,7 @@ pub fn document_json<T: Serialize + ?Sized>(value: &T) -> String {
 
 /// The default human-readable rendering. Diagnostics never go here; they go to stderr.
 pub fn render_human(value: &AnalyzeResultDto) -> String {
-    render_human_inner(value, None)
+    render_human_inner(value, None, None)
 }
 
 /// `fwsight analyze --objects`: the per-object and per-library table of one build (ADR-0033).
@@ -139,10 +140,25 @@ pub fn render_human_with_region_usage(
     value: &AnalyzeResultDto,
     regions: &[MemoryRegionUsage],
 ) -> String {
-    render_human_inner(value, Some(regions))
+    render_human_inner(value, Some(regions), None)
 }
 
-fn render_human_inner(value: &AnalyzeResultDto, regions: Option<&[MemoryRegionUsage]>) -> String {
+/// [`render_human_with_region_usage`] plus the RAM the linker script reserved (ADR-0048), one line under
+/// Runtime RAM.
+#[must_use]
+pub fn render_human_with_reserve(
+    value: &AnalyzeResultDto,
+    regions: &[MemoryRegionUsage],
+    reserve: &ScriptReserve,
+) -> String {
+    render_human_inner(value, Some(regions), Some(reserve))
+}
+
+fn render_human_inner(
+    value: &AnalyzeResultDto,
+    regions: Option<&[MemoryRegionUsage]>,
+    reserve: Option<&ScriptReserve>,
+) -> String {
     use crate::text::{heading, masthead, wrap};
 
     // R6 report grammar: masthead, the answer, then the facts by section.
@@ -196,6 +212,7 @@ fn render_human_inner(value: &AnalyzeResultDto, regions: Option<&[MemoryRegionUs
         "  Runtime RAM:              {}\n",
         budget_line(&value.memory.runtime_ram_footprint)
     ));
+    out.push_str(&reserve.map_or_else(String::new, crate::reserve::analysis_line));
     out.push_str(&format!(
         "  Evidence basis:           {} (layout: {})\n",
         value

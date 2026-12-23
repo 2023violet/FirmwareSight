@@ -12,6 +12,17 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **RAM the linker script reserves is a line of its own (ADR-0048).** Many GNU ld scripts end with a section that holds nothing and only checks that heap and stack still fit. It counts as runtime RAM, and the summary gave only the total. With a GNU ld MAP, `fwsight analyze` and `fwsight diff` now print how much of Runtime RAM that is:
+
+  ```text
+  Runtime RAM:              21116 bytes [observed]
+    reserved by the linker script: 1028 bytes [derived], ._user_heap_stack
+  ```
+
+  - The section's name is not read: the MAP has to show that the linker only filled the section and no object put anything in it.
+  - No total, budget or Gate result changes. The figure says what the script sets aside, not how much heap or stack the program uses.
+  - `diff --json` has it as `memory.scriptReserve`, optional within `diff:2`. `--markdown`, `--images` and `--base-from-store` have it too. The desktop, `analyze --json` and `--summary-md` do not.
+  - Without such a section, every output keeps its bytes.
 - **A growth review can be accepted from the command line (ADR-0047).** When a build grows past the `[diff]` threshold, `fwsight gate` used to exit 4 whoever had looked; only the desktop could accept it. A project can now commit `firmwaresight-accepted.toml` beside `firmwaresight.toml`, naming the exact base, target and threshold, and who accepted the growth, when and why.
   - The Gate then exits 0 if nothing else is open. The finding stays REVIEW in every output, and the verdict reads `PASS after 1 accepted review`.
   - One more byte, another baseline or another threshold is a new review. UNKNOWN and BLOCK cannot be accepted.

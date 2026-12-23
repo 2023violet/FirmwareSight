@@ -11,7 +11,8 @@
     "scripts/gen_provenance_fixtures.py",
     "scripts/gen_dwarf_fixtures.py",
     "scripts/gen_layout_fixtures.py",
-    "scripts/gen_frames_fixtures.py"
+    "scripts/gen_frames_fixtures.py",
+    "scripts/gen_reserve_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -877,6 +878,78 @@
       "path": "fixtures/elf/provenance/other/provenance.txt",
       "sha256": "179dd497a06852c467be034c7eea254b748dbba3a1681e6c35f02c69a2c21151",
       "fixture": "provenance-other",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/none/firmware.elf",
+      "sha256": "e576b472ada90e3dad10f762926acdb4e859d14b246ae513bae01314e4351f04",
+      "fixture": "reserve-none",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/none/firmware.map",
+      "sha256": "ccd858ffa517c3b35e9a5eb6f020ad46283e9449f6d8ae591a379eda720b8a65",
+      "fixture": "reserve-none",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/none/fixture.toml",
+      "sha256": "c67f2a9dad96ff793fcdd302fadf46382a0a9140e04b09c3a8fc28ccdf549f47",
+      "fixture": "reserve-none",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/source/firmware.ld",
+      "sha256": "4d3cd0c990f93bb8ed7516a05931aff4e0176e83bc9e751e0c23df979cd10d9e",
+      "fixture": "reserve-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/source/main.c",
+      "sha256": "e8c63acbd04bf51b6257ca7573048b56e8ee1fc7b5dd2ff049122e3a66524e93",
+      "fixture": "reserve-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/source/stack.S",
+      "sha256": "3db96a81f9a6cd0bf64a627ec0b673cfd58c0d151b0e8f5137c172539f8d6a30",
+      "fixture": "reserve-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/v1/firmware.elf",
+      "sha256": "13796e1c9eacf6115694d0ad06fc7473c34e3f8c99526244526922f77c99f468",
+      "fixture": "reserve-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/v1/firmware.map",
+      "sha256": "743a0a8ed21c153f04e2091fcaad4b7ff9e26c8805c8d2009a288a9edb1e1756",
+      "fixture": "reserve-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/v1/fixture.toml",
+      "sha256": "42df8c87c4ddcb9f1a57dadeab959abde731e58a768450083388d8f57b89666b",
+      "fixture": "reserve-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/reserve/v2/firmware.elf",
+      "sha256": "b0a3ffa1ea0fefe02422383063fed35bc8c34783c8d7199752501b38211ffd2e",
+      "fixture": "reserve-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/v2/firmware.map",
+      "sha256": "dde36525d3536ccc041022017485590b2725f71668c2422379f33a05e5bad4c7",
+      "fixture": "reserve-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/reserve/v2/fixture.toml",
+      "sha256": "2fc29a675db4e403c7db0c743b6f26143fb63af5a7ac2c0f53213a5b8789473c",
+      "fixture": "reserve-v2",
       "purpose": "fixture-support"
     },
     {

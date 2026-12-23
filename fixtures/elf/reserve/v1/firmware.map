@@ -1,0 +1,100 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+RAM              0x20000000         0x00008000         xrw
+ROM              0x08000000         0x00010000         xr
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD main.o
+LOAD stack.o
+                0x00000001                        RESERVE = 0x1
+                0x00000200                        _Min_Heap_Size = 0x200
+                0x00000400                        _Min_Stack_Size = 0x400
+
+.text           0x08000000       0x5c
+ *(.text*)
+ .text          0x08000000        0x0 main.o
+ .text.step     0x08000000       0x48 main.o
+                0x08000000                step
+ .text.Reset_Handler
+                0x08000048       0x14 main.o
+                0x08000048                Reset_Handler
+ .text          0x0800005c        0x0 stack.o
+
+.glue_7         0x0800005c        0x0
+ .glue_7        0x0800005c        0x0 linker stubs
+
+.glue_7t        0x0800005c        0x0
+ .glue_7t       0x0800005c        0x0 linker stubs
+
+.vfp11_veneer   0x0800005c        0x0
+ .vfp11_veneer  0x0800005c        0x0 linker stubs
+
+.v4_bx          0x0800005c        0x0
+ .v4_bx         0x0800005c        0x0 linker stubs
+
+.iplt           0x0800005c        0x0
+ .iplt          0x0800005c        0x0 main.o
+
+.rel.dyn        0x0800005c        0x0
+ .rel.iplt      0x0800005c        0x0 main.o
+
+.data           0x20000000        0x4 load address 0x0800005c
+ *(.data*)
+ .data          0x20000000        0x0 main.o
+ .data.speed_limit
+                0x20000000        0x4 main.o
+                0x20000000                speed_limit
+ .data          0x20000004        0x0 stack.o
+
+.igot.plt       0x20000004        0x0 load address 0x08000060
+ .igot.plt      0x20000004        0x0 main.o
+
+.noinit         0x20000004       0x40 load address 0x08000060
+ *(noinit)
+ noinit         0x20000004       0x40 main.o
+                0x20000004                crash_log
+
+.asmstack       0x20000044      0x100 load address 0x08000060
+ *(asmstack)
+ asmstack       0x20000044      0x100 stack.o
+                0x20000144                irq_stack_top
+
+.bss            0x20000144       0x81 load address 0x08000060
+ *(.bss.history)
+ .bss.history   0x20000144       0x80 main.o
+                0x20000144                history
+ *(.bss*)
+ .bss           0x200001c4        0x0 main.o
+ .bss.armed     0x200001c4        0x1 main.o
+                0x200001c4                armed
+ .bss           0x200001c5        0x0 stack.o
+ *(COMMON)
+
+._user_heap_stack
+                0x200001c5      0x603 load address 0x08000060
+                [!provide]                        PROVIDE (end = .)
+                0x200001c8                        . = RESERVE?ALIGN (0x8):.
+ *fill*         0x200001c5        0x3 
+                0x200003c8                        . = (. + RESERVE?_Min_Heap_Size:0x0)
+ *fill*         0x200001c8      0x200 
+                0x200007c8                        . = (. + RESERVE?_Min_Stack_Size:0x0)
+ *fill*         0x200003c8      0x400 
+OUTPUT(firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.comment        0x00000000       0x46
+ .comment       0x00000000       0x46 main.o
+                                 0x47 (size before relaxing)
+
+.ARM.attributes
+                0x00000000       0x2c
+ .ARM.attributes
+                0x00000000       0x2e main.o
+ .ARM.attributes
+                0x0000002e       0x1c stack.o

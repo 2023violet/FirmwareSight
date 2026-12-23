@@ -24,6 +24,7 @@ pub mod local;
 pub mod provenance;
 pub mod query;
 pub mod release;
+pub mod script_reserve;
 pub mod trend;
 
 pub use db::{BuildSummary, Database, RecordOutcome, SCHEMA_VERSION};

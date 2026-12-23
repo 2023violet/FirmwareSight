@@ -326,7 +326,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── project_doctor.rs
 │   │   │   ├── provenance_cli.rs
 │   │   │   ├── record_cli.rs
-│   │   │   └── release_cli.rs
+│   │   │   ├── release_cli.rs
+│   │   │   └── reserve_cli.rs
 │   │   └── Cargo.toml
 │   └── desktop/
 │       ├── src-tauri/
@@ -766,6 +767,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── mod.rs
 │   │   │   │   ├── provenance.rs
 │   │   │   │   ├── release.rs
+│   │   │   │   ├── script_reserve.rs
 │   │   │   │   ├── section.rs
 │   │   │   │   ├── symbol.rs
 │   │   │   │   ├── trend.rs
@@ -819,6 +821,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── release.rs
 │   │   │   ├── release_render.rs
 │   │   │   ├── render.rs
+│   │   │   ├── reserve.rs
 │   │   │   ├── schema_check.rs
 │   │   │   ├── schemas.rs
 │   │   │   ├── summary.rs
@@ -859,6 +862,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   ├── provenance.rs
 │       │   ├── query.rs
 │       │   ├── release.rs
+│       │   ├── script_reserve.rs
 │       │   └── trend.rs
 │       ├── tests/
 │       │   ├── analyze_queries.rs
@@ -872,6 +876,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   ├── object_contributions.rs
 │       │   ├── region_usage_trend.rs
 │       │   ├── release_records.rs
+│       │   ├── script_reserve.rs
 │       │   ├── storage.rs
 │       │   └── unknown_reasons.rs
 │       └── Cargo.toml
@@ -911,6 +916,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D12-ACCEPTED-GROWTH/
 │   │   └── README.md
 │   ├── D12-PROVENANCE-RECIPE/
+│   │   └── README.md
+│   ├── D12-SCRIPT-RESERVE/
 │   │   └── README.md
 │   ├── D2C/
 │   │   ├── AC_MATRIX.tsv
@@ -1215,23 +1222,40 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │       ├── firmware.map
 │   │   │       ├── fixture.toml
 │   │   │       └── ram-exec.ld
-│   │   └── provenance/
-│   │       ├── clean/
+│   │   ├── provenance/
+│   │   │   ├── clean/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── provenance.txt
+│   │   │   ├── dirty/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── provenance.txt
+│   │   │   ├── malformed/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── fixture.toml
+│   │   │   │   └── provenance.txt
+│   │   │   └── other/
+│   │   │       ├── firmware.elf
+│   │   │       ├── fixture.toml
+│   │   │       └── provenance.txt
+│   │   └── reserve/
+│   │       ├── none/
 │   │       │   ├── firmware.elf
-│   │       │   ├── fixture.toml
-│   │       │   └── provenance.txt
-│   │       ├── dirty/
+│   │       │   ├── firmware.map
+│   │       │   └── fixture.toml
+│   │       ├── source/
+│   │       │   ├── firmware.ld
+│   │       │   ├── main.c
+│   │       │   └── stack.S
+│   │       ├── v1/
 │   │       │   ├── firmware.elf
-│   │       │   ├── fixture.toml
-│   │       │   └── provenance.txt
-│   │       ├── malformed/
-│   │       │   ├── firmware.elf
-│   │       │   ├── fixture.toml
-│   │       │   └── provenance.txt
-│   │       └── other/
+│   │       │   ├── firmware.map
+│   │       │   └── fixture.toml
+│   │       └── v2/
 │   │           ├── firmware.elf
-│   │           ├── fixture.toml
-│   │           └── provenance.txt
+│   │           ├── firmware.map
+│   │           └── fixture.toml
 │   ├── malformed/
 │   │   ├── empty.bin
 │   │   ├── README.md
@@ -1427,6 +1451,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_p2_fixtures.py
 │   ├── gen_p5_compat_fixtures.py
 │   ├── gen_provenance_fixtures.py
+│   ├── gen_reserve_fixtures.py
 │   ├── gen_third_party_licenses.py
 │   ├── generate_baseline_artifacts.py
 │   ├── generate_design_tokens.py

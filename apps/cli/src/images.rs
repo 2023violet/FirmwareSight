@@ -15,6 +15,7 @@ use firmwaresight_core::domain::gate::{EffectiveSeverity, GateGrowthFacts};
 use firmwaresight_core::domain::provenance::{
     self, BuildProvenance, Freshness, ProvenanceRecord, ProvenanceSource, Verdict,
 };
+use firmwaresight_core::domain::script_reserve::{ScriptReserve, ScriptReserveDiff};
 use firmwaresight_project::evidence::{
     GateRunRequest, SnapshotFacts, build_context_with_attachments, growth_facts,
     growth_facts_same_bytes, observe_release_notes,
@@ -270,7 +271,11 @@ pub(crate) fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
             text: (!args.json).then(|| {
                 format!(
                     "{}{}{}{}",
-                    render::render_human_with_region_usage(&dto, &analysis.memory.region_usage),
+                    render::render_human_with_reserve(
+                        &dto,
+                        &analysis.memory.region_usage,
+                        &analysis.script_reserve()
+                    ),
                     firmwaresight_report::inlining::render_analysis(&inline::attribution(
                         &analysis
                     )),
@@ -281,10 +286,13 @@ pub(crate) fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                     )
                 )
             }),
-            markdown: args
-                .markdown
-                .is_some()
-                .then(|| markdown::analysis(&dto, &analysis.memory.region_usage)),
+            markdown: args.markdown.is_some().then(|| {
+                markdown::analysis_with_reserve(
+                    &dto,
+                    &analysis.memory.region_usage,
+                    &analysis.script_reserve(),
+                )
+            }),
             summary: None,
             gate: None,
         });
@@ -340,7 +348,8 @@ enum Base {
     /// The file at the entry's path under `--base-root`, analyzed.
     File(Box<pipeline::Analysis>, PathBuf),
     /// The stored build of `--base-commit` named like the entry (`--base-from-store`, ADR-0045 D8).
-    Stored(Box<StoredImage>, Box<DiffSnapshotInput>),
+    /// The store has no MAP to read again, so what the linker script reserved comes with it (ADR-0048 D4).
+    Stored(Box<StoredImage>, Box<(DiffSnapshotInput, ScriptReserve)>),
     /// No base to compare with: why, and the base's verdict when the store holds builds of the expected
     /// commit that cannot be told apart (D8: FirmwareSight never picks among them).
     Absent {
@@ -404,7 +413,8 @@ fn stored_base(
         1 => {
             let image = named[0].clone();
             let input = db.load_diff_input(&image.snapshot_id)?;
-            Ok(Base::Stored(Box::new(image), Box::new(input)))
+            let reserve = db.script_reserve(&input)?;
+            Ok(Base::Stored(Box::new(image), Box::new((input, reserve))))
         }
         0 => {
             let unnamed: Vec<&StoredImage> = same_file
@@ -668,12 +678,15 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             Base::Stored(..) | Base::Absent { .. } => frames::stored(),
         };
         let absent = match base {
-            Base::File(analysis, _) => Ok(DiffSnapshotInput::from_snapshot(&analysis.snapshot)),
-            Base::Stored(_, input) => Ok(*input),
+            Base::File(analysis, _) => Ok((
+                DiffSnapshotInput::from_snapshot(&analysis.snapshot),
+                analysis.script_reserve(),
+            )),
+            Base::Stored(_, stored) => Ok(*stored),
             Base::Absent { reason, .. } => Err(reason),
         };
-        let base_input = match absent {
-            Ok(input) => input,
+        let (base_input, base_reserve) = match absent {
+            Ok(base) => base,
             Err(absent) => {
                 let dto = AnalyzeResultDto::from_snapshot(&target.snapshot, &file);
                 let (flash, ram) = images::analysis_cells(&dto);
@@ -696,12 +709,19 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
                         target_freshness.as_ref(),
                     ),
                     text: (!args.json).then(|| {
-                        render::render_human_with_region_usage(&dto, &target.memory.region_usage)
+                        render::render_human_with_reserve(
+                            &dto,
+                            &target.memory.region_usage,
+                            &target.script_reserve(),
+                        )
                     }),
-                    markdown: args
-                        .markdown
-                        .is_some()
-                        .then(|| markdown::analysis(&dto, &target.memory.region_usage)),
+                    markdown: args.markdown.is_some().then(|| {
+                        markdown::analysis_with_reserve(
+                            &dto,
+                            &target.memory.region_usage,
+                            &target.script_reserve(),
+                        )
+                    }),
                     summary: None,
                     gate: None,
                 });
@@ -747,6 +767,10 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             &inline::attribution(&target),
             &result,
         );
+        let reserve_diff = ScriptReserveDiff {
+            base: base_reserve,
+            target: target.script_reserve(),
+        };
         let layout_diff =
             firmwaresight_core::domain::layout::compare(&base_types, &layout::layouts(&target));
         let frame_diff = firmwaresight_core::domain::frames::compare(
@@ -756,6 +780,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         );
         let dto = DiffResultDto::from_diff(&result)
             .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+            .with_script_reserve(&reserve_diff)
             .with_inlining(&inline_diff)
             .with_layout(&layout_diff)
             .with_frames(&frame_diff);
@@ -779,7 +804,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             text: (!args.json).then(|| {
                 format!(
                     "{}{}{}{}{}",
-                    diff_render::render_human(&result),
+                    diff_render::render_human_with_reserve(&result, &reserve_diff),
                     diff_render::render_freshness(
                         base_freshness.as_ref(),
                         target_freshness.as_ref()
@@ -792,7 +817,7 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             markdown: args.markdown.is_some().then(|| {
                 format!(
                     "{}{}{}{}",
-                    markdown::comparison(&result),
+                    markdown::comparison_with_reserve(&result, &reserve_diff),
                     firmwaresight_report::inlining::markdown_diff(&inline_diff),
                     firmwaresight_report::layout::markdown_diff(&layout_diff),
                     firmwaresight_report::frames::markdown_diff(&frame_diff)

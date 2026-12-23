@@ -1273,3 +1273,68 @@ fn frames_are_optional_within_major_two_and_closed_when_present() {
         "rows are closed: no stack depth is claimed"
     );
 }
+
+#[test]
+fn script_reserve_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0048 added `memory.scriptReserve` inside major 2 (`04_TECH/26`: additive, with a contract test).
+    use firmwaresight_core::domain::script_reserve::{
+        ReservedSection, ScriptReserve, ScriptReserveDiff,
+    };
+
+    let result = rich_diff();
+    let document = |base: ScriptReserve, target: ScriptReserve| -> Value {
+        let dto = DiffResultDto::from_diff(&result)
+            .with_script_reserve(&ScriptReserveDiff { base, target });
+        serde_json::from_str(&diff_render::render_json(&dto)).expect("JSON")
+    };
+    let reserved = |bytes| ScriptReserve::Reserved {
+        sections: vec![ReservedSection {
+            name: "._user_heap_stack".to_owned(),
+            bytes,
+        }],
+    };
+    let unknown = || ScriptReserve::Unknown {
+        reason: "no linker MAP".to_owned(),
+    };
+
+    let plain = document(ScriptReserve::NoneFound, unknown());
+    assert!(plain["memory"].get("scriptReserve").is_none());
+    assert!(validate(&plain).is_empty());
+
+    for side in [ScriptReserve::NoneFound, unknown()] {
+        let doc = document(side, reserved(1028));
+        assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+        assert!(doc["memory"]["scriptReserve"]["base"]["bytes"].is_null());
+        assert!(doc["memory"]["scriptReserve"]["delta"].is_null());
+    }
+
+    let doc = document(reserved(1028), reserved(516));
+    assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+    assert_eq!(doc["memory"]["scriptReserve"]["delta"], -512);
+    for (pointer, bad) in [
+        (
+            "/memory/scriptReserve/classification",
+            serde_json::json!("observed"),
+        ),
+        (
+            "/memory/scriptReserve/base/state",
+            serde_json::json!("noneFound"),
+        ),
+        ("/memory/scriptReserve/base/bytes", serde_json::json!(-1)),
+        (
+            "/memory/scriptReserve/base/sections/0/bytes",
+            serde_json::json!(0),
+        ),
+        ("/memory/scriptReserve/delta", serde_json::json!("0")),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+    let mut extra = doc;
+    extra["memory"]["scriptReserve"]["base"]["stackBytes"] = serde_json::json!(1024);
+    assert!(
+        !validate(&extra).is_empty(),
+        "sides are closed: no stack figure is claimed"
+    );
+}

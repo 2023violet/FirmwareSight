@@ -89,6 +89,51 @@ impl Analysis {
     pub fn sha256(&self) -> &Sha256 {
         &self.input.sha256
     }
+
+    /// The RAM the linker script reserved (ADR-0048), confirmed by the MAP's own `*fill*` rows.
+    #[must_use]
+    pub fn script_reserve(&self) -> firmwaresight_core::domain::script_reserve::ScriptReserve {
+        use firmwaresight_core::domain::script_reserve::{
+            ObjectRow, ReserveEvidence, SymbolMarks, find,
+        };
+        use firmwaresight_core::domain::symbol::SymbolSectionRef;
+
+        let map = self.map_evidence.as_ref();
+        let parser = map.map(|evidence| ParserId::map_adapter(evidence.adapter_id));
+        let rows: Vec<_> = map
+            .into_iter()
+            .flat_map(|evidence| &evidence.object_contributions)
+            .map(|row| ObjectRow {
+                output_section: row.output_section.as_deref(),
+                range: (row.address, row.size),
+            })
+            .collect();
+        let fill: Vec<_> = map
+            .into_iter()
+            .flat_map(|evidence| &evidence.linker_bytes)
+            .filter(|row| row.kind == crate::map::LinkerBytesKind::Fill)
+            .map(|row| (row.address, row.size))
+            .collect();
+        let mut symbols = SymbolMarks::default();
+        for symbol in self.snapshot.symbols() {
+            symbols.add(
+                symbol.name.value().map(String::as_str),
+                match symbol.section {
+                    SymbolSectionRef::Index(index) => Some(index),
+                    _ => None,
+                },
+                symbol.address.value().copied(),
+                symbol.size.value().copied(),
+            );
+        }
+        find(&ReserveEvidence {
+            map_parser: parser.as_ref().map(|parser| parser.0.as_str()),
+            contributions: &self.memory.contributions,
+            object_rows: &rows,
+            symbols: &symbols,
+            fill: Some(&fill),
+        })
+    }
 }
 
 /// Run the pipeline. A missing MAP or a missing symbol table degrades capabilities; neither

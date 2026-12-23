@@ -301,6 +301,7 @@ fn diff() -> DiffResultDto {
                 reason: Some("the base build has no stored footprint row".to_owned()),
             },
             comparability: "exact",
+            script_reserve: None,
         },
         counts: ChangeCountsDto {
             sections_added: 1,

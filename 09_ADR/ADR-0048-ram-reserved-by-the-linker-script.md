@@ -3,7 +3,7 @@ title: "ADR-0048: RAM reserved by the linker script"
 doc_id: "FS-ADR-0048"
 product: "FirmwareSight"
 version: "0.10.0"
-status: "PROPOSED"
+status: "BASELINE"
 owner: "Engineering"
 last_updated: "2026-12-23"
 ---
@@ -12,7 +12,7 @@ last_updated: "2026-12-23"
 
 ## Status
 
-**PROPOSED** (2026-12-23). The Owner started step 3 of the plan in chat ("Start step 3"): show the memory a linker script reserves as its own line under RAM, without changing the total. This draft came first because the line is a new Derived fact and a new field in a portable document (AGENTS.md §2). Nothing is implemented, and implementation needs its own approval.
+**BASELINE** (2026-12-23). The Owner started step 3 of the plan in chat ("Start step 3"): show the memory a linker script reserves as its own line under RAM, without changing the total. The draft came first because the line is a new Derived fact and a new field in a portable document (AGENTS.md §2). The Owner then approved it and its implementation ("Implement as drafted"), which takes the recommended answer to both questions below. Implementing it showed that D1 as drafted was too weak and that one sentence of D4 was wrong; "Implementation clarifications" says what changed.
 
 ## Context
 
@@ -49,7 +49,8 @@ An output section is **reserved by the linker script** when all of this holds:
 
 - the MAP was read by the GNU ld adapter;
 - the footprint charges the section to runtime RAM with a known size above 0, and charges nothing for it to the nonvolatile image;
-- no object row of the MAP with a size above 0 lies in that section.
+- no object row of the MAP with a size above 0 lies in that section;
+- the linker's own `*fill*` rows cover the whole section (added while implementing, clarification 1).
 
 The section's name is never read. The class is **Derived**: the sizes are observed, the conclusion is a rule applied to the MAP.
 
@@ -87,7 +88,7 @@ Runtime RAM, the regions, the budgets, the Gate, the growth review, the run id a
 
 - In a comparison, a side whose MAP is missing or came from another linker is `unknown`. A side with a GNU ld MAP and no such section is `none found`. Neither gives a change figure.
 - When neither side has one, nothing is printed and the JSON key is absent, so every such output keeps its bytes.
-- `diff --base-from-store` has it too: the store already keeps the sections, their charges, the object rows and which adapter read the MAP. **No migration.**
+- `diff --base-from-store` has it too, from what the store already keeps (clarification 2). **No migration.**
 
 ### D5. What stays out
 
@@ -97,9 +98,25 @@ Runtime RAM, the regions, the budgets, the Gate, the growth review, the run id a
 
 ## Where it lives
 
-Core has one function from the footprint, the object rows and the adapter to the reserved sections. The report crate prints them. The CLI and the reports apply no rule of their own. No new dependency.
+Core has one function from the footprint, the object rows, the symbols, the fill rows and the adapter to the reserved sections. The report crate prints them. The CLI and the reports apply no rule of their own. No new dependency.
 
-## Implementation (one slice, not authorized)
+## Implementation clarifications (2026-12-23)
+
+1. **A missing object row is not enough.** The GNU ld adapter reads an input section only when its name starts with a dot. Linking a test image showed what follows: a C array in `noinit`, and space an assembly file sets aside in `asmstack`, have no row either, and D1 as drafted would have called both reserved by the script.
+   - The MAP states the opposite case itself: what a script adds with `. = . + size` is a `*fill*` row. In all 24 real builds these rows cover `._user_heap_stack` to the byte. They are now required.
+   - The ELF's symbols must agree: no symbol with a size, and no mapping symbol, may belong to the section. An assembler writes a mapping symbol (`$d`) at the start of every input section with contents; a script writes none. This also catches a MAP from another build.
+   - Both additions only make the rule stricter. Both sections are in the committed fixtures.
+2. **The store keeps neither a section's charge nor the fill rows.** The draft said it kept the charges. A stored side is worked out like this:
+   - Core computes the charges again from the stored sections and regions, with the same function an import uses.
+   - The object rows and the symbols decide without the fill rows. Without any mapping symbol (`-Wl,-x`, a stripped image, an assembler that writes none) a stored side is `unknown`, while the files can still give a figure.
+   - A build stored before the regions (migration 0009) or the object rows (0007) were kept is `unknown`, never `none found`.
+3. **`unknown` also covers** a GNU ld MAP without any object row and, when nothing else is found, a section whose RAM charge is unknown or that shares its address with another. The MAP's rows are told apart by address, so in an overlay neither section can be judged. A `.tbss` right before the reservation has the same effect.
+4. **Which names.** `analyze` names the sections. `diff` text gives the totals only, as D4 shows; its JSON names the sections of each side. An unknown side ends the line with its reason.
+5. **Markdown.** `analyze` has it as a row of the facts table, `diff` as a row under Runtime RAM.
+6. **Not found, by design.** A `(COPY)` section is not allocated, so it is neither in the RAM total nor here. A script that reuses the name of a weak C array for its reservation leaves the array's size in the ELF, and the section counts as the array's.
+7. **A release bundle's `diff.json` never has the key** (D5), whether or not there is a reservation. The schema says so.
+
+## Implementation (one slice)
 
 Done when:
 
@@ -108,11 +125,11 @@ Done when:
 3. A section with the same name and one object row is not reported. A section with another name and none is.
 4. An armlink or IAR MAP, or no MAP, prints no line in `analyze`. In a comparison with a GNU ld side that has one, it prints `unknown`.
 5. Over the comparison set, every output without a reserved section keeps its bytes. With one, only the new line and key differ.
-6. The same pair gives the same line from files and from the store.
+6. The same pair gives the same line from files and from the store, or `unknown` from a store that kept too little (clarification 2).
 7. The `diff:2` contract test covers the key present and absent.
 8. The CLI spec, the memory model (`04_TECH/23`), the schema policy and the changelog describe it.
 
-## Questions for the Owner
+## Questions for the Owner (both answered as recommended)
 
 1. **CLI only, or the desktop as well?** The project this plan comes from (FalconFOC) uses the CLI only. The desktop would need a new line on Overview and Compare in both languages, and a native check. **Recommended: CLI first**, the desktop when a user of it asks.
 2. **Should Keil's `STACK` and `HEAP` count too?** With armlink they are sections of the startup object, so the rule in D1 does not find them. Recognizing them would mean trusting a name. In a real Keil bootloader project here, `--objects` already shows 1,536 of 1,648 RAM bytes under `startup_at32f415.o`. **Recommended: no.**

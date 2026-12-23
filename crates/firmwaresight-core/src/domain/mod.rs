@@ -18,6 +18,7 @@ pub mod lto;
 pub mod memory;
 pub mod provenance;
 pub mod release;
+pub mod script_reserve;
 pub mod section;
 pub mod symbol;
 pub mod trend;

@@ -264,6 +264,10 @@ pub struct MemoryDiffDto {
     pub runtime_ram: ByteChangeDto,
     /// The weaker side caps the whole pair.
     pub comparability: &'static str,
+    /// RAM the linker script reserved, a part of `runtimeRam` (ADR-0048): present only when a side has some.
+    /// Additive within major 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_reserve: Option<crate::reserve::ScriptReserveDto>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -660,6 +664,7 @@ impl DiffResultDto {
                 nonvolatile: byte_change(&result.memory.nonvolatile),
                 runtime_ram: byte_change(&result.memory.runtime_ram),
                 comparability: result.memory.comparability.label(),
+                script_reserve: None,
             },
             counts: counts(&result.counts),
             unchanged: UnchangedCountsDto {
@@ -715,6 +720,17 @@ impl DiffResultDto {
             layout: None,
             frames: None,
         }
+    }
+
+    /// The same document with the RAM each side's linker script reserved (ADR-0048). Unchanged when neither
+    /// side has any.
+    #[must_use]
+    pub fn with_script_reserve(
+        mut self,
+        reserve: &firmwaresight_core::domain::script_reserve::ScriptReserveDiff,
+    ) -> Self {
+        self.memory.script_reserve = crate::reserve::ScriptReserveDto::from_diff(reserve);
+        self
     }
 
     /// The same document with its inline attribution (ADR-0046 D11-1). Unchanged when neither side has DWARF.

@@ -40,6 +40,7 @@ use firmwaresight_core::domain::provenance::{
     Verdict,
 };
 use firmwaresight_core::domain::release::ReleaseError;
+use firmwaresight_core::domain::script_reserve::ScriptReserveDiff;
 use firmwaresight_project::evidence::{SnapshotFacts, growth_facts, observe_release_notes};
 use firmwaresight_project::readiness::{ProjectReadiness, ReadinessNotes};
 use firmwaresight_project::{
@@ -658,7 +659,11 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
             }
 
             if let Some(path) = &args.markdown {
-                let text = markdown::analysis(&dto, &analysis.memory.region_usage);
+                let text = markdown::analysis_with_reserve(
+                    &dto,
+                    &analysis.memory.region_usage,
+                    &analysis.script_reserve(),
+                );
                 if let Some(code) = write_markdown(path, &text, args.json, operation_id) {
                     return ExitCode::from(code);
                 }
@@ -692,7 +697,11 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 );
                 print!(
                     "{}{}{}{}",
-                    render::render_human_with_region_usage(&dto, &analysis.memory.region_usage),
+                    render::render_human_with_reserve(
+                        &dto,
+                        &analysis.memory.region_usage,
+                        &analysis.script_reserve()
+                    ),
                     firmwaresight_report::inlining::render_analysis(&inlined),
                     firmwaresight_report::layout::render_analysis(&types),
                     firmwaresight_report::frames::render_analysis(
@@ -850,6 +859,10 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     }
     let [base_freshness, target_freshness] = assessed;
 
+    let reserve_diff = ScriptReserveDiff {
+        base: base.script_reserve(),
+        target: target.script_reserve(),
+    };
     let (base_inline, target_inline) = (inline::attribution(&base), inline::attribution(&target));
     let inline_diff =
         firmwaresight_core::domain::inlining::compare(&base_inline, &target_inline, &result);
@@ -863,6 +876,7 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
     );
     let dto = DiffResultDto::from_diff(&result)
         .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
+        .with_script_reserve(&reserve_diff)
         .with_inlining(&inline_diff)
         .with_layout(&layout_diff)
         .with_frames(&frame_diff);
@@ -888,7 +902,7 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             path,
             &format!(
                 "{}{}{}{}",
-                markdown::comparison(&result),
+                markdown::comparison_with_reserve(&result, &reserve_diff),
                 firmwaresight_report::inlining::markdown_diff(&inline_diff),
                 firmwaresight_report::layout::markdown_diff(&layout_diff),
                 firmwaresight_report::frames::markdown_diff(&frame_diff)
@@ -936,7 +950,10 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             panic!("failed printing to stdout: {err}");
         }
     } else {
-        print!("{}", diff_render::render_human(&result));
+        print!(
+            "{}",
+            diff_render::render_human_with_reserve(&result, &reserve_diff)
+        );
         print!(
             "{}{}{}{}",
             diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref()),

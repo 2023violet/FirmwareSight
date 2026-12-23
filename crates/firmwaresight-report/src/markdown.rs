@@ -19,6 +19,7 @@ use firmwaresight_core::domain::composition::{CompositionNode, NodeKind, Side};
 use firmwaresight_core::domain::diff::{ChangeKind, Contributor, DiffResult};
 use firmwaresight_core::domain::gate::FindingState;
 use firmwaresight_core::domain::memory::{MemoryRegionUsage, RegionUsageState};
+use firmwaresight_core::domain::script_reserve::{ScriptReserve, ScriptReserveDiff};
 use firmwaresight_core::domain::waterfall::{StepKind, growth_waterfall};
 
 use crate::dto::AnalyzeResultDto;
@@ -105,7 +106,17 @@ fn bytes(value: Option<u64>) -> String {
 /// `fwsight analyze --markdown`, and the desktop's Analyze export.
 #[must_use]
 pub fn analysis(value: &AnalyzeResultDto, regions: &[MemoryRegionUsage]) -> String {
-    analysis_with_composition(value, regions, &[])
+    analysis_inner(value, regions, &[], None)
+}
+
+/// [`analysis`] plus the RAM the linker script reserved (ADR-0048), one row of the facts.
+#[must_use]
+pub fn analysis_with_reserve(
+    value: &AnalyzeResultDto,
+    regions: &[MemoryRegionUsage],
+    reserve: &ScriptReserve,
+) -> String {
+    analysis_inner(value, regions, &[], Some(reserve))
 }
 
 /// [`analysis`] plus a Composition section (ADR-0039) from the trees Core built, one per budget side:
@@ -115,6 +126,15 @@ pub fn analysis_with_composition(
     value: &AnalyzeResultDto,
     regions: &[MemoryRegionUsage],
     trees: &[&CompositionNode],
+) -> String {
+    analysis_inner(value, regions, trees, None)
+}
+
+fn analysis_inner(
+    value: &AnalyzeResultDto,
+    regions: &[MemoryRegionUsage],
+    trees: &[&CompositionNode],
+    reserve: Option<&ScriptReserve>,
 ) -> String {
     let mut out = String::from("# FirmwareSight · Analysis report\n\n");
     out.push_str(&format!(
@@ -129,6 +149,7 @@ pub fn analysis_with_composition(
     ));
 
     out.push_str("## Facts\n\n| Fact | Value |\n|---|---|\n");
+    out.push_str(&reserve.map_or_else(String::new, crate::reserve::analysis_row));
     for (label, fact) in [
         ("Size", format!("{} bytes", value.artifact.byte_size)),
         (
@@ -392,6 +413,16 @@ fn contributors(out: &mut String, title: &str, rows: &[Contributor]) {
 /// `fwsight diff --markdown`, and the desktop's Compare export.
 #[must_use]
 pub fn comparison(result: &DiffResult) -> String {
+    comparison_inner(result, None)
+}
+
+/// [`comparison`] plus the RAM each side's linker script reserved (ADR-0048), one row under Runtime RAM.
+#[must_use]
+pub fn comparison_with_reserve(result: &DiffResult, reserve: &ScriptReserveDiff) -> String {
+    comparison_inner(result, Some(reserve))
+}
+
+fn comparison_inner(result: &DiffResult, reserve: Option<&ScriptReserveDiff>) -> String {
     let memory = &result.memory;
     let mut out = String::from("# FirmwareSight · Comparison report\n\n");
     out.push_str(&format!(
@@ -423,6 +454,7 @@ pub fn comparison(result: &DiffResult) -> String {
             change.comparability.label()
         ));
     }
+    out.push_str(&reserve.map_or_else(String::new, crate::reserve::diff_row));
 
     let counts = &result.counts;
     out.push_str("\n## What changed\n\n| | Added | Removed | Changed | Unpaired (name repeats) |\n|---|---:|---:|---:|---:|\n");
