@@ -56,6 +56,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0044](../09_ADR/ADR-0044-build-provenance-and-baseline-freshness.md) | Build provenance and baseline freshness; store schema 10, exit 7 (D10b, 2026-12-01) |
 | [0045](../09_ADR/ADR-0045-multi-image-workflow.md) | The multi-image workflow: `[[images]]`, `--images` on analyze, diff and gate; BASELINE, D10c-1, D10c-2 and D10c-3 implemented (D10c, 2026-12-01) |
 | [0046](../09_ADR/ADR-0046-dwarf-evidence-after-lto.md) | DWARF evidence after LTO: `gimli` behind the `dwarf` feature, outside Core; inline attribution, then struct/union layout, then per-function frame size; BASELINE 2026-12-02, no slice authorized (D11) |
+| [0047](../09_ADR/ADR-0047-accepted-growth-in-the-cli-gate.md) | Accepted growth in the CLI Gate: `firmwaresight-accepted.toml`, bound to exact numbers; **PROPOSED**, not approved, nothing implemented (2026-12-23) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 
