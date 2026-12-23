@@ -292,7 +292,7 @@ Components: 378 Rust crates, 4 npm packages.
 | Rust crate `syn` | 2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `syn` | 3.0.6 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn | [LICENSE-APACHE](#text-85ad950cce87), [LICENSE-MIT](#text-30fefc3a7d6a) |
 | Rust crate `synstructure` | 0.14.0 | MIT | https://github.com/mystor/synstructure | [LICENSE](#text-3a036676ec8c) |
-| Rust crate `tao` | 0.37.1 | Apache-2.0 | https://github.com/tauri-apps/tao | [LICENSE](#text-6dc0e068dcf3), [LICENSE.spdx](#text-28694f36acab) |
+| Rust crate `tao` | 0.37.2 | Apache-2.0 | https://github.com/tauri-apps/tao | [LICENSE](#text-6dc0e068dcf3), [LICENSE.spdx](#text-28694f36acab) |
 | Rust crate `tauri` | 2.12.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | [LICENSE-APACHE-2.0](#text-4bf96504d6e8), [LICENSE-MIT](#text-89ff9689dcf9) |
 | Rust crate `tauri-codegen` | 2.7.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | [LICENSE-APACHE-2.0](#text-4bf96504d6e8), [LICENSE-MIT](#text-89ff9689dcf9) |
 | Rust crate `tauri-macros` | 2.7.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | [LICENSE-APACHE-2.0](#text-4bf96504d6e8), [LICENSE-MIT](#text-89ff9689dcf9) |

@@ -34,6 +34,7 @@ last_updated: "2026-09-28"
 - **Peak memory is measured (PERF-03).** `scripts/measure_workloads.py` reads each run's peak memory from the operating system, which P0 had left unmeasured. It also takes a real build or a pair to diff. An image is held once: a 512 MiB input peaks at 517 MiB, and one over the limit is refused at 4 MiB. A real-shaped 48 MB image with 164,000 symbols peaks at 120 MiB to analyze and 472 MiB to diff against another. The rewrite also fixes a crash of the script on a Chinese Windows, where it decoded the CLI's UTF-8 output with the console code page.
 - **`serde` 1.0.230.** The lock file moves off 1.0.229 (with `serde_core` and `serde_derive`), which was yanked after v0.10.0.
 - **`serde_json` 1.0.157.** The lock file moves off 1.0.151, which three advisories name that reached the advisory database after v0.10.0's CI run (RUSTSEC-2026-0649, -0650, -0659). FirmwareSight's own code uses neither of the features they name (`RawValue`, maps keyed by `bool`); Tauri depends on `serde_json` too, and the gate refuses any locked version with an advisory.
+- **`tao` 0.37.2.** The lock file moves off 0.37.1, the desktop's window library, for RUSTSEC-2026-0717: on Linux without a reachable X display it used a null pointer.
 
 ## 0.10.0 — 2026-12-03 (public release)
 
