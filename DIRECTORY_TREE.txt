@@ -198,7 +198,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ADR-0044-build-provenance-and-baseline-freshness.md
 │   ├── ADR-0045-multi-image-workflow.md
 │   ├── ADR-0046-dwarf-evidence-after-lto.md
-│   └── ADR-0047-accepted-growth-in-the-cli-gate.md
+│   ├── ADR-0047-accepted-growth-in-the-cli-gate.md
+│   └── ADR-0048-ram-reserved-by-the-linker-script.md
 ├── 10_AUDIT/
 │   ├── SOURCE_PROMPTS/
 │   │   ├── FirmwareSight_A0_Truthfulness_Corrective_v1.0.txt
