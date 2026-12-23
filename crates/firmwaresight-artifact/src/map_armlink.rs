@@ -291,7 +291,7 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         regions,
         placements,
         symbols: Vec::new(),
-        object_contributions: normalize_contributions(raw_contributions),
+        object_contributions: normalize_contributions(raw_contributions, |_| true),
         linker_bytes,
         emulation: None,
     })

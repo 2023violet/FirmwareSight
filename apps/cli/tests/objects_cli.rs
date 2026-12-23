@@ -119,6 +119,37 @@ fn diff_text_names_object_growth_and_additions() {
     assert!(added.contains("libdrv.a(spi.o)"), "{text}");
 }
 
+#[test]
+fn an_input_section_without_a_leading_dot_reaches_the_table() {
+    // `reserve/v1`: a 64-byte C array in `noinit`, and 256 bytes an assembly file sets aside in `asmstack`.
+    // What stays unattributed is the linker script's own reservation.
+    let output = run(&[
+        "analyze",
+        "fixtures/elf/reserve/v1/firmware.elf",
+        "--map",
+        "fixtures/elf/reserve/v1/firmware.map",
+        "--objects",
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    let fields = |name: &str| -> Vec<String> {
+        text.lines()
+            .map(|line| {
+                line.split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .find(|fields| fields.last().is_some_and(|last| last == name) && fields.len() == 6)
+            .unwrap_or_else(|| panic!("no row for {name}: {text}"))
+    };
+    assert_eq!(fields("main.o")[2..5], ["197", "bytes", "8"]);
+    assert_eq!(fields("stack.o")[2..5], ["256", "bytes", "2"]);
+    assert!(
+        text.contains("Not attributed to an object: 0 bytes Flash, 1539 bytes RAM"),
+        "{text}"
+    );
+}
+
 const ARM_BASE: &str = "fixtures/elf/d4-armlink/base/firmware.axf";
 const ARM_BASE_MAP: &str = "fixtures/elf/d4-armlink/base/firmware.map";
 const ARM_TARGET: &str = "fixtures/elf/d4-armlink/target/firmware.axf";

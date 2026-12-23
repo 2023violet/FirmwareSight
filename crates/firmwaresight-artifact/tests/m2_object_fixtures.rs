@@ -6,8 +6,13 @@ use std::path::PathBuf;
 use firmwaresight_artifact::map::{self, LinkerBytesKind, MapEvidence};
 
 fn evidence(side: &str) -> MapEvidence {
+    evidence_of("m2-objects", side)
+}
+
+fn evidence_of(set: &str, side: &str) -> MapEvidence {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/elf/m2-objects")
+        .join("../../fixtures/elf")
+        .join(set)
         .join(side)
         .join("firmware.map");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -53,8 +58,14 @@ fn every_object_and_library_member_is_found_under_a_project_relative_key() {
 
 #[test]
 fn objects_plus_linker_bytes_account_for_every_byte_of_each_output_section() {
-    for side in ["base", "target"] {
-        let evidence = evidence(side);
+    for (set, side) in [
+        ("m2-objects", "base"),
+        ("m2-objects", "target"),
+        ("reserve", "v1"),
+        ("reserve", "v2"),
+        ("reserve", "none"),
+    ] {
+        let evidence = evidence_of(set, side);
         for placement in evidence.placements.iter().filter(|p| {
             p.size > 0
                 && !p.section.starts_with(".debug")
@@ -76,7 +87,7 @@ fn objects_plus_linker_bytes_account_for_every_byte_of_each_output_section() {
             assert_eq!(
                 objects + linker,
                 placement.size,
-                "{side} {}",
+                "{set}/{side} {}",
                 placement.section
             );
         }
@@ -119,4 +130,12 @@ fn the_target_grew_where_the_source_did() {
         bytes_of(&target, "main.o", ".bss") > 0,
         "COMMON g_samples is attributed to main.o"
     );
+}
+
+#[test]
+fn input_sections_without_a_leading_dot_are_attributed() {
+    // The `reserve` program keeps a C array in `noinit` and an assembly file's space in `asmstack`.
+    let v1 = evidence_of("reserve", "v1");
+    assert_eq!(bytes_of(&v1, "main.o", ".noinit"), 64);
+    assert_eq!(bytes_of(&v1, "stack.o", ".asmstack"), 256);
 }

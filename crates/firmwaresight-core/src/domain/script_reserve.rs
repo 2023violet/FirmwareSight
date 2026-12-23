@@ -109,8 +109,9 @@ pub struct ReserveEvidence<'a> {
     pub object_rows: &'a [ObjectRow<'a>],
     pub symbols: &'a SymbolMarks,
     /// The MAP's `*fill*` rows, the linker's own statement that nothing is there. `None` for a stored build,
-    /// which does not keep them. The MAP adapter does not read an input section whose name lacks a leading dot
-    /// (`noinit`), so a missing object row alone proves nothing.
+    /// which does not keep them. A build stored by v0.10.0 or earlier has no row for an input section whose name
+    /// lacks a leading dot (`noinit`), and no adapter reads a name with a blank, so a missing object row alone
+    /// proves nothing.
     pub fill: Option<&'a [Range]>,
 }
 
@@ -328,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_section_whose_rows_the_adapter_could_not_read_is_not_reserved() {
-        // An input section named `noinit` has no row, but the linker filled nothing there either, and its
+        // An input section named `noinit` may have no row, but the linker filled nothing there either, and its
         // variable or, for assembly without a size, its mapping symbol says whose it is.
         let rows = [row(".bss", BSS)];
         for fill in [&[][..], &[(0x2000_0100, 4)][..]] {

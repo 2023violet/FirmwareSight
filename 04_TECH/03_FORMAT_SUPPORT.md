@@ -67,6 +67,8 @@ last_updated: "2026-10-09"
 > and `fwsight analyze --objects` / `fwsight diff` print them as text. The capability `Object attribution`
 > reads `available` only when such rows exist. **Portable JSON is unchanged** (`analysis:1` / `diff:1` carry no
 > per-object rows; `ADR-0033` D7), and no other MAP grammar is read.
+> *Dated 2026-12-23: input sections whose name has no leading dot (`noinit`, `asmstack`) are read too. A name that
+> contains a blank is not.*
 
 ## Capability reporting
 

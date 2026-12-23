@@ -204,6 +204,10 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
     // GNU ld wraps a name longer than its column: the name on one line, the numbers on the next.
     let mut pending_output: Option<String> = None;
     let mut pending_input: Option<String> = None;
+    // The same two facts for an output section whose name has no leading dot (`ccmram`, or an orphan
+    // `asmstack`). Only undotted input rows read it: see `row_output`.
+    let mut undotted_output: Option<String> = None;
+    let mut pending_undotted_output: Option<String> = None;
 
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
@@ -247,8 +251,16 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
             let joined = format!("{name} {}", raw.trim());
             if let Some(placement) = parse_placement_line(&joined, line)? {
                 current_output = Some(placement.section);
+                undotted_output = None;
                 continue;
             }
+        }
+        if let Some(name) = pending_undotted_output.take()
+            && raw.starts_with(' ')
+            && starts_with_two_numbers(raw)
+        {
+            undotted_output = Some(name);
+            continue;
         }
         // The second half of a wrapped input section: `<indent>0xADDR 0xSIZE object`.
         if let Some(row) = pending_input
@@ -256,13 +268,8 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
             .and_then(|name| parse_row_numbers(&name, raw))
         {
             if in_memory_map {
-                record_row(
-                    row,
-                    &current_output,
-                    line,
-                    &mut raw_contributions,
-                    &mut linker_bytes,
-                );
+                let output = row_output(&row, &current_output, &undotted_output);
+                record_row(row, output, line, &mut raw_contributions, &mut linker_bytes);
             }
             continue;
         }
@@ -270,8 +277,22 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         // Column-zero output section: `.name 0xADDR 0xSIZE [load address 0xADDR]`.
         if let Some(placement) = parse_placement_line(raw, line)? {
             current_output = Some(placement.section.clone());
+            undotted_output = None;
             placements.push(placement);
             continue;
+        }
+        if in_memory_map {
+            match undotted_output_header(raw) {
+                Some(OutputHeader::Whole(name)) => {
+                    undotted_output = Some(name.to_owned());
+                    continue;
+                }
+                Some(OutputHeader::Wrapped(name)) => {
+                    pending_undotted_output = Some(name.to_owned());
+                    continue;
+                }
+                None => {}
+            }
         }
         // A column-zero name alone is an output section whose numbers wrapped to the next line.
         if raw.starts_with('.') && raw.split_whitespace().count() == 1 {
@@ -281,7 +302,9 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         // An indented name alone is an input section whose numbers wrapped to the next line.
         if raw.starts_with([' ', '\t']) {
             let fields: Vec<&str> = raw.split_whitespace().collect();
-            if fields.len() == 1 && is_input_section_name(fields[0]) {
+            if fields.len() == 1
+                && (is_input_section_name(fields[0]) || is_wrapped_undotted_input(raw, fields[0]))
+            {
                 pending_input = Some(fields[0].to_owned());
                 continue;
             }
@@ -289,13 +312,8 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         // Indented input section on one line: ` .name 0xADDR 0xSIZE object` (also COMMON and *fill*).
         if let Some(row) = parse_input_row(raw) {
             if in_memory_map {
-                record_row(
-                    row,
-                    &current_output,
-                    line,
-                    &mut raw_contributions,
-                    &mut linker_bytes,
-                );
+                let output = row_output(&row, &current_output, &undotted_output);
+                record_row(row, output, line, &mut raw_contributions, &mut linker_bytes);
             }
             continue;
         }
@@ -304,7 +322,9 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
             symbols.push(symbol);
         }
     }
-    let object_contributions = normalize_contributions(raw_contributions);
+    let object_contributions = normalize_contributions(raw_contributions, |row| {
+        is_input_section_name(&row.input_section)
+    });
 
     if regions.is_empty() {
         return Err(ArtifactError::MapParseFailed {
@@ -437,6 +457,80 @@ fn is_input_section_name(token: &str) -> bool {
     token.starts_with('.') || token == "COMMON" || token == "*fill*"
 }
 
+/// The column GNU ld prints a section's numbers from (`SECTION_NAME_MAP_LENGTH` in ld's `ldlang.c`). A name
+/// that leaves no blank before it stands alone, and its numbers follow on the next line.
+const NUMBERS_COLUMN: usize = 16;
+
+/// Whether `name`, the first word of `raw`, may be an input section without a leading dot: `noinit` from
+/// `__attribute__((section("noinit")))`, `asmstack` from `.section asmstack`.
+///
+/// GNU ld prints an input section after exactly one space. Symbols, assignments and data statements
+/// (`LONG 0x1`) start at [`NUMBERS_COLUMN`]. The other lines with one space are the script's own: an input
+/// pattern (`*(.text*)`, `startup.o(.text .data)`), `*fill*`, `FILL mask`, `CONSTRUCTORS`. None of them has an
+/// address and a size after its first word, which the caller checks; a pattern cut at a blank is refused here.
+/// A name that contains a blank cannot be told from other text and is not read.
+fn is_undotted_input(raw: &str, name: &str) -> bool {
+    raw.strip_prefix(' ')
+        .is_some_and(|rest| rest.starts_with(name))
+        && !name.starts_with('*')
+        && (!name.contains('(') || name.contains(')'))
+}
+
+/// Whether `name`, alone on `raw`, is such an input section with its numbers on the next line. No number on
+/// this line confirms it, and the next one may be a data statement, which looks like a row's numbers. So the
+/// script's own lines are refused by what they are: a pattern ends with `)`, `CONSTRUCTORS` is too short to
+/// wrap, and `CREATE_OBJECT_SYMBOLS` is the one keyword long enough.
+fn is_wrapped_undotted_input(raw: &str, name: &str) -> bool {
+    is_undotted_input(raw, name)
+        && name.len() + 2 >= NUMBERS_COLUMN
+        && !name.ends_with(')')
+        && name != "CREATE_OBJECT_SYMBOLS"
+}
+
+/// An output section whose name has no leading dot, as its line starts.
+enum OutputHeader<'a> {
+    Whole(&'a str),
+    /// The name alone; its numbers are on the next line.
+    Wrapped(&'a str),
+}
+
+/// Such an output section only says what the undotted rows below it belong to. It is not a placement, for the
+/// reason a wrapped one is not: placements feed region and load-address evidence.
+fn undotted_output_header(raw: &str) -> Option<OutputHeader<'_>> {
+    if raw.starts_with([' ', '\t', '.']) {
+        return None;
+    }
+    let name = raw.split_whitespace().next()?;
+    // `split_whitespace` also skips blanks that are not a space or a tab; such a line is no header.
+    let rest = raw.strip_prefix(name)?;
+    if starts_with_two_numbers(rest) {
+        Some(OutputHeader::Whole(name))
+    } else if rest.trim().is_empty() && name.len() + 1 >= NUMBERS_COLUMN {
+        Some(OutputHeader::Wrapped(name))
+    } else {
+        None
+    }
+}
+
+fn starts_with_two_numbers(text: &str) -> bool {
+    let mut fields = text.split_whitespace();
+    fields.next().and_then(parse_hex).is_some() && fields.next().and_then(parse_hex).is_some()
+}
+
+/// The output section a row is recorded under. Rows this adapter has always read keep the dotted one, so that
+/// reading undotted names adds rows and changes none.
+fn row_output<'a>(
+    row: &InputRow,
+    dotted: &'a Option<String>,
+    undotted: &'a Option<String>,
+) -> &'a Option<String> {
+    if undotted.is_some() && !is_input_section_name(&row.name) {
+        undotted
+    } else {
+        dotted
+    }
+}
+
 /// `<indent>name 0xADDR 0xSIZE source...` on one line.
 fn parse_input_row(raw: &str) -> Option<InputRow> {
     if !raw.starts_with([' ', '\t']) {
@@ -444,7 +538,7 @@ fn parse_input_row(raw: &str) -> Option<InputRow> {
     }
     let mut fields = raw.split_whitespace();
     let name = fields.next()?;
-    if !is_input_section_name(name) {
+    if !is_input_section_name(name) && !is_undotted_input(raw, name) {
         return None;
     }
     let rest: Vec<&str> = fields.collect();
@@ -615,7 +709,15 @@ fn common_prefix(paths: &[&[String]]) -> usize {
 ///   others become `key#2`, `key#3`. A collision never borrows directories from the path, because the
 ///   only directories that tell two unrelated roots apart are the machine's (re-review S1).
 /// - A final guard reduces any key that still reads as a host path to its file name.
-pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjectContribution> {
+///
+/// Only rows for which `shapes_keys` holds choose the shared directory and the anchors, and their objects are
+/// named first. An object known only from other rows is named after them: it is cut by the same directory when
+/// it lies below it, keeps its whole relative path when it does not, and takes the suffix when names collide.
+/// So reading more rows never renames an object of a build stored before.
+pub(crate) fn normalize_contributions(
+    raw: Vec<RawContribution>,
+    shapes_keys: impl Fn(&RawContribution) -> bool,
+) -> Vec<MapObjectContribution> {
     /// The shallowest directory depth that may anchor a key: `C:/Users` or `/home/alice` and deeper,
     /// never a drive root, `/` or a single top-level directory.
     const MIN_ANCHOR_DEPTH: usize = 2;
@@ -634,21 +736,31 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
         })
         .collect();
 
+    let mut shaping: Vec<bool> = raw.iter().map(shapes_keys).collect();
+    if !shaping.contains(&true) {
+        shaping.fill(true);
+    }
+    let shaping_paths = || {
+        split
+            .iter()
+            .zip(&shaping)
+            .filter(|(_, shapes)| **shapes)
+            .filter_map(|(path, _)| path.as_ref())
+    };
+
     // The directory every relative, in-tree object shares.
-    let relative_dirs: Vec<&[String]> = split
-        .iter()
-        .flatten()
+    let relative_dirs: Vec<&[String]> = shaping_paths()
         .filter(|(outside, _, _)| !outside)
         .map(|(_, parts, _)| &parts[..parts.len().saturating_sub(1)])
         .collect();
-    let relative_root = common_prefix(&relative_dirs);
+    let relative_root: &[String] = relative_dirs
+        .first()
+        .map_or(&[], |dir| &dir[..common_prefix(&relative_dirs)]);
 
     // Directories that directly hold an out-of-tree object, deep enough to be a project's own. A set,
     // because a MAP names one directory once per input section: a list scanned per row made a large
     // link quadratic (50,000 rows in one directory took minutes).
-    let anchors: BTreeSet<&[String]> = split
-        .iter()
-        .flatten()
+    let anchors: BTreeSet<&[String]> = shaping_paths()
         .filter(|(outside, _, _)| *outside)
         .map(|(_, parts, root)| (&parts[..parts.len().saturating_sub(1)], *root))
         .filter(|(dir, root)| dir.len() >= root + MIN_ANCHOR_DEPTH)
@@ -686,7 +798,7 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
                 let key = if *outside {
                     anchored(parts)
                 } else {
-                    parts[relative_root.min(parts.len().saturating_sub(1))..].join("/")
+                    parts.strip_prefix(relative_root).unwrap_or(parts).join("/")
                 };
                 (None, file_name(parts), guarded(key, parts))
             }
@@ -694,35 +806,46 @@ pub(crate) fn normalize_contributions(raw: Vec<RawContribution>) -> Vec<MapObjec
         .collect();
 
     // Second pass: one key per distinct object, across relative, out-of-tree and archive rows alike.
-    // Two rows name the same object only when the linker printed the same text for it.
-    let mut owners: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
+    // Two rows name the same object only when the linker printed the same text for it. The objects of the
+    // rows that shape the keys come first, then the others, which find those keys taken.
     let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
-    for (row, (_, _, key)) in raw.iter().zip(&base_keys) {
-        if seen.insert((key.as_str(), row.object.as_str())) {
-            owners
-                .entry(key.clone())
-                .or_default()
-                .push(row.object.clone());
-        }
-    }
-
-    // The suffixed key for each later owner, skipping any key another row already has: a real file
-    // named `main.o#2` keeps its name, and the generated one moves on to `main.o#3` (re-review 2 S3).
-    let mut taken: std::collections::BTreeSet<String> = owners.keys().cloned().collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut renamed: std::collections::BTreeMap<(String, String), String> =
         std::collections::BTreeMap::new();
-    for (key, list) in &owners {
-        let mut next = 2_usize;
-        for object in list.iter().skip(1) {
-            let mut candidate = format!("{key}#{next}");
-            while taken.contains(&candidate) {
-                next += 1;
-                candidate = format!("{key}#{next}");
+    for round in [true, false] {
+        let mut owners: std::collections::BTreeMap<&str, Vec<&str>> =
+            std::collections::BTreeMap::new();
+        for ((row, (_, _, key)), _) in raw
+            .iter()
+            .zip(&base_keys)
+            .zip(&shaping)
+            .filter(|(_, shapes)| **shapes == round)
+        {
+            if seen.insert((key.as_str(), row.object.as_str())) {
+                owners.entry(key).or_default().push(&row.object);
             }
-            taken.insert(candidate.clone());
-            renamed.insert((key.clone(), object.clone()), candidate);
-            next += 1;
+        }
+        // The first owner keeps the key unless an earlier round took it.
+        let free: BTreeSet<&str> = owners
+            .keys()
+            .copied()
+            .filter(|key| !taken.contains(*key))
+            .collect();
+        // The suffixed key for each later owner, skipping any key another row already has: a real file
+        // named `main.o#2` keeps its name, and the generated one moves on to `main.o#3` (re-review 2 S3).
+        taken.extend(owners.keys().map(|key| (*key).to_owned()));
+        for (key, list) in &owners {
+            let mut next = 2_usize;
+            for object in list.iter().skip(usize::from(free.contains(key))) {
+                let mut candidate = format!("{key}#{next}");
+                while taken.contains(&candidate) {
+                    next += 1;
+                    candidate = format!("{key}#{next}");
+                }
+                taken.insert(candidate.clone());
+                renamed.insert(((*key).to_owned(), (*object).to_owned()), candidate);
+                next += 1;
+            }
         }
     }
 
@@ -1143,5 +1266,302 @@ Linker script and memory map
         for (n, key) in keys.iter().skip(20_001).enumerate() {
             assert_eq!(key, &format!("main.o#{}", n + 2));
         }
+    }
+
+    // Input sections whose names have no leading dot. The rows are GNU ld 2.44's own output.
+
+    /// `rows` in the memory map of a small image, below `.text` and `.data`.
+    fn undotted_map(rows: &str) -> String {
+        format!(
+            "Memory Configuration\n\n\
+             Name             Origin             Length             Attributes\n\
+             RAM              0x20000000         0x00008000         xrw\n\
+             ROM              0x08000000         0x00010000         xr\n\n\
+             Linker script and memory map\n\n\
+             LOAD a.o\n\n\
+             .text           0x08000000       0x20\n\
+             \x20*(.text*)\n\
+             \x20.text.main     0x08000000       0x10 a.o\n\
+             {rows}"
+        )
+    }
+
+    /// Input section, output section, address, size and object of every object row.
+    fn rows_of(text: &str) -> Vec<(String, Option<String>, u64, u64, String)> {
+        parse(text)
+            .expect("parses")
+            .object_contributions
+            .into_iter()
+            .map(|c| {
+                (
+                    c.input_section,
+                    c.output_section,
+                    c.address,
+                    c.size,
+                    c.object,
+                )
+            })
+            .collect()
+    }
+
+    fn row(
+        input: &str,
+        output: &str,
+        address: u64,
+        size: u64,
+        object: &str,
+    ) -> (String, Option<String>, u64, u64, String) {
+        (
+            input.to_owned(),
+            Some(output.to_owned()),
+            address,
+            size,
+            object.to_owned(),
+        )
+    }
+
+    #[test]
+    fn an_input_section_without_a_leading_dot_is_attributed() {
+        let map = undotted_map(
+            ".noinit         0x20000034       0x60 load address 0x08000054
+ *(noinit)
+ noinit         0x20000034       0x40 a.o
+                0x20000034                crash_log
+ *(a_long_dotless_section_name)
+ a_long_dotless_section_name
+                0x20000074       0x20 lib/libdrv.a(uart.o)
+                0x20000074                longone
+",
+        );
+        assert_eq!(
+            rows_of(&map)[1..],
+            [
+                row("noinit", ".noinit", 0x2000_0034, 0x40, "a.o"),
+                row(
+                    "a_long_dotless_section_name",
+                    ".noinit",
+                    0x2000_0074,
+                    0x20,
+                    "libdrv.a(uart.o)"
+                ),
+            ]
+        );
+        let symbols: Vec<String> = parse(&map)
+            .expect("parses")
+            .symbols
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(symbols, ["crash_log", "longone"]);
+    }
+
+    #[test]
+    fn an_output_section_without_a_leading_dot_names_its_undotted_rows() {
+        // Three orphans (one with a long name), then a named output section that also holds a dotted row.
+        let map = undotted_map(
+            ".data           0x20000000        0x4 load address 0x08000020
+ .data.g        0x20000000        0x4 a.o
+
+a_long_orphan_ram_name
+                0x20000014       0x10 load address 0x08000034
+ a_long_orphan_ram_name
+                0x20000014       0x10 a.o
+
+orphan_ram      0x20000024       0x10 load address 0x08000044
+ orphan_ram     0x20000024       0x10 a.o
+
+ccmram          0x20000094      0x110 load address 0x08000054
+ *(.bss.inccm)
+ .bss.inccm     0x20000094       0x10 a.o
+ *(asmstack)
+ asmstack       0x200000a4      0x100 s.o
+
+.bss            0x200001c4        0x8 load address 0x08000054
+ .bss.b         0x200001c4        0x4 a.o
+ tail           0x200001c8        0x4 a.o
+",
+        );
+        assert_eq!(
+            rows_of(&map)[1..],
+            [
+                row(".data.g", ".data", 0x2000_0000, 0x4, "a.o"),
+                row(
+                    "a_long_orphan_ram_name",
+                    "a_long_orphan_ram_name",
+                    0x2000_0014,
+                    0x10,
+                    "a.o"
+                ),
+                row("orphan_ram", "orphan_ram", 0x2000_0024, 0x10, "a.o"),
+                // Known gap, left as it was: a dotted row below an undotted output section keeps the dotted
+                // section above it.
+                row(".bss.inccm", ".data", 0x2000_0094, 0x10, "a.o"),
+                row("asmstack", "ccmram", 0x2000_00a4, 0x100, "s.o"),
+                row(".bss.b", ".bss", 0x2000_01c4, 0x4, "a.o"),
+                row("tail", ".bss", 0x2000_01c8, 0x4, "a.o"),
+            ]
+        );
+        let placements: Vec<String> = parse(&map)
+            .expect("parses")
+            .placements
+            .into_iter()
+            .map(|p| p.section)
+            .collect();
+        assert_eq!(
+            placements,
+            [".text", ".data", ".bss"],
+            "an undotted output section is context, not region or load-address evidence"
+        );
+    }
+
+    #[test]
+    fn the_scripts_own_lines_are_not_input_sections() {
+        // Every statement of a linker script that GNU ld prints with one space, each followed by a line of
+        // numbers that would complete a wrapped name.
+        let map = undotted_map(
+            " CREATE_OBJECT_SYMBOLS
+                0x08000002        0x4 LONG 0x12345678
+ CONSTRUCTORS
+                0x08000006        0x4 LONG 0x1
+ *(.isr_vector)
+                0x0800000a        0x4 LONG 0x2
+ startup_at32.o(.rodata)
+                0x08000010        0x1 BYTE 0x4
+ startup_at32.o(.x1 .x2)
+                0x08000011        0x2 SHORT 0x4
+ FILL mask 0x90
+                0x08000020                        . = ALIGN (0x10)
+                [!provide]                        PROVIDE (end = .)
+                0x08000020                        _etext = .
+ *fill*         0x08000013        0xd 90
+ *(EXCLUDE_FILE(*s.o) .yy)
+
+/DISCARD/
+ *(.ARM.exidx*)
+OUTPUT(f.elf elf32-littlearm)
+LOAD linker stubs
+",
+        );
+        let evidence = parse(&map).expect("parses");
+        assert_eq!(evidence.object_contributions.len(), 1, "{evidence:?}");
+        assert_eq!(evidence.linker_bytes.len(), 1);
+        assert_eq!(evidence.linker_bytes[0].size, 0xd);
+    }
+
+    #[test]
+    fn malformed_undotted_lines_add_no_row() {
+        for line in [
+            " noinit",
+            " noinit         0x20000034",
+            " noinit         0x20000034       0x40",
+            " noinit         0x20000034       0x4z a.o",
+            " noinit         0x20000034       64 a.o",
+            " noinit         20000034       0x40 a.o",
+            " noinit         0x       0x40 a.o",
+            " noinit         0x20000034       0x11112222333344445 a.o",
+            " noinit         0x20000034        0x0 a.o",
+            // Not where GNU ld prints an input section.
+            "noinit          0x20000034       0x40 a.o",
+            "  noinit        0x20000034       0x40 a.o",
+            "\tnoinit         0x20000034       0x40 a.o",
+            // A name with a blank cannot be told from other text.
+            " has space      0x20000034       0x40 a.o",
+            " a.o(.text      0x20000034       0x40 .data)",
+            " *weird         0x20000034       0x40 a.o",
+            // Blanks that are neither a space nor a tab.
+            "\u{2003}ab 0x20000034 0x40",
+            " \u{2003}noinit 0x20000034 0x40 a.o",
+            // A name too short to wrap, and wrapped names whose numbers are missing or broken.
+            " noinit\n                0x20000034       0x40 a.o",
+            " a_long_dotless_section_name",
+            " a_long_dotless_section_name\n",
+            " a_long_dotless_section_name\n\n                0x20000034       0x40 a.o",
+            " a_long_dotless_section_name\n                0x20000034       0x40",
+            " a_long_dotless_section_name\n                0x20000034       a.o",
+            " a_long_dotless_section_name\n0x20000034       0x40 a.o",
+        ] {
+            let rows = rows_of(&undotted_map(line));
+            assert_eq!(rows.len(), 1, "{line:?} gave {rows:?}");
+        }
+    }
+
+    #[test]
+    fn a_broken_undotted_output_header_does_not_name_the_rows_below_it() {
+        for header in [
+            "ccmram",
+            "ccmram          0x20000094",
+            "ccmram          0x20000094      xyz",
+            "a_long_dotless_output",
+            "a_long_dotless_output\n                0x200001a4",
+            "a_long_dotless_output\n0x200001a4 0x20",
+        ] {
+            let map = undotted_map(&format!(
+                "{header}\n asmstack       0x200000a4      0x100 s.o\n"
+            ));
+            assert_eq!(
+                rows_of(&map)[1..],
+                [row("asmstack", ".text", 0x2000_00a4, 0x100, "s.o")],
+                "{header:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn undotted_rows_before_the_memory_map_are_not_in_the_image() {
+        let map = undotted_map("").replacen(
+            "Memory Configuration",
+            "Discarded input sections\n\n noinit         0x00000000       0x40 a.o\n a_long_dotless_section_name\n                0x00000000       0x20 a.o\n\nMemory Configuration",
+            1,
+        );
+        assert_eq!(rows_of(&map).len(), 1);
+    }
+
+    /// The object keys of `rows`, each `(input section, object)`.
+    fn keys_of_rows(rows: &[(&str, &str)]) -> Vec<String> {
+        let mut text = undotted_map("").replace(" .text.main     0x08000000       0x10 a.o\n", "");
+        for (section, object) in rows {
+            text.push_str(&format!(" {section} 0x20000000 0x10 {object}\n"));
+        }
+        rows_of(&text).into_iter().map(|row| row.4).collect()
+    }
+
+    #[test]
+    fn an_object_known_only_from_undotted_rows_renames_no_other() {
+        // `build/boot/stack.o` would shorten the shared directory to `build`, and the first `main.o` in MAP
+        // order would keep the plain name. Both would rename objects a stored build already has.
+        assert_eq!(
+            keys_of_rows(&[
+                ("asmstack", "build/boot/stack.o"),
+                ("asmstack", "/opt/sdk/lib/main.o"),
+                (".text", "build/app/main.o"),
+                (".text", "build/app/drv/uart.o"),
+                (".text", "/opt/x/y/main.o"),
+                ("noinit", "build/app/drv/log.o"),
+                ("noinit", "build/app/main.o"),
+            ]),
+            [
+                "build/boot/stack.o",
+                "main.o#3",
+                "main.o",
+                "drv/uart.o",
+                "main.o#2",
+                "drv/log.o",
+                "main.o",
+            ]
+        );
+        // A directory only undotted rows name anchors nothing, and still leaves no host path.
+        assert_eq!(
+            keys_of_rows(&[
+                ("asmstack", "/home/alice/proj/stack.o"),
+                (".text", "/home/alice/proj/build/app/main.o"),
+                (".text", "/home/alice/proj/build/app/drv/uart.o"),
+            ]),
+            ["stack.o", "main.o", "drv/uart.o"]
+        );
+        // With no other row in the MAP, these choose the shared directory themselves.
+        assert_eq!(
+            keys_of_rows(&[("a", "build/app/x.o"), ("b", "build/app/drv/y.o")]),
+            ["x.o", "drv/y.o"]
+        );
     }
 }

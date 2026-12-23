@@ -88,7 +88,7 @@ fn only_the_scripts_own_section_is_reserved() {
     let ScriptReserve::Reserved { sections } = v1.script_reserve() else {
         panic!("{:?}", v1.script_reserve());
     };
-    // `.noinit` (a C array) and `.asmstack` (space from an assembly file) have no object row either.
+    // `.noinit` (a C array) and `.asmstack` (space from an assembly file) are objects' bytes.
     assert_eq!(sections.len(), 1, "{sections:?}");
     assert_eq!(sections[0].name, "._user_heap_stack");
     assert_eq!(sections[0].bytes, 0x600 + 3);

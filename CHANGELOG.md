@@ -12,6 +12,9 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Objects in sections without a leading dot are attributed (ADR-0033).** With a GNU ld MAP, a C array in `__attribute__((section("noinit")))` or assembly in `.section asmstack` had no object row, so `--objects`, the desktop's Objects and Libraries tables and the object comparison missed its bytes. Totals were right and do not change.
+  - **Builds stored earlier keep the gap.** Comparing one with a newly analyzed build can show such an object as Added or grown although it did not change, and its History trend steps once. Recording the build again does not repair it. Compare the files instead.
+  - Only images with such section names are affected. Names of other objects stay as they were.
 - **RAM the linker script reserves is a line of its own (ADR-0048).** Many GNU ld scripts end with a section that holds nothing and only checks that heap and stack still fit. It counts as runtime RAM, and the summary gave only the total. With a GNU ld MAP, `fwsight analyze` and `fwsight diff` now print how much of Runtime RAM that is:
 
   ```text

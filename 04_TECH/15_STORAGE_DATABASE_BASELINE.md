@@ -346,6 +346,10 @@ Storing the charge rather than re-deriving it is what lets Compare read stored f
 the original ELF or MAP. `object_contributions_are_immutable` refuses UPDATE like every other stored fact. The
 pre-migration backup of a v4 store is now named `…pre-migration-v4-to-v7.sqlite`.
 
+*Dated 2026-12-23: until this date the GNU ld adapter skipped input sections whose name has no leading dot (`noinit`), so
+builds stored earlier have no rows for them. There is no backfill (DR1) and nothing in the store marks such a build. A
+comparison with a later one can show those objects as Added or Changed (`evidence/D12-UNDOTTED-ROWS`).*
+
 ## R5 baseline pin log (2026-10-17, ADR-0034 D7 / D3)
 
 `SCHEMA_VERSION` moves 7 → 8 with one additive migration, `migrations/0008_baseline_pins.sql`. It creates one table and touches nothing else. A store upgraded to version 8 has no pin until a person sets one.

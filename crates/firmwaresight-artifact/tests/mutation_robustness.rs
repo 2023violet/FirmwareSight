@@ -335,6 +335,7 @@ fn damaged_maps_never_panic_any_map_adapter() {
     let mut sources: Vec<(String, String)> = [
         "fixtures/elf/p2-diff/target/firmware.map",
         "fixtures/elf/p0-dual-region/firmware.map",
+        "fixtures/elf/reserve/v1/firmware.map",
         "fixtures/elf/m2-objects/target/firmware.map",
         "fixtures/elf/lto/partial/firmware.map",
         "fixtures/elf/p5-compat/long-preamble/firmware.map",

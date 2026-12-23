@@ -27,6 +27,8 @@ last_updated: "2026-10-15"
 
 No other toolchain is parsed (NEXT-46 rule).
 
+*(Implementation note, 2026-12-23: the adapter read only rows whose section name starts with a dot, so `noinit` or `asmstack` had none. They are read now, one-line and wrapped. A name with a blank, or a wrapped name that ends with `)`, is still not read. Builds stored before keep their rows (DR1), so a comparison with one can show such an object as Added or Changed. Evidence: `evidence/D12-UNDOTTED-ROWS`.)*
+
 **D2 — Identity without host paths.** An object reference is split into an optional archive and a member, so `path/libx.a(y.o)` gives archive `libx.a` and member `y.o`. Paths are normalized in this order:
 1. Separators become `/`.
 2. The longest common directory shared by all non-archive objects of the MAP is removed.
@@ -34,6 +36,8 @@ No other toolchain is parsed (NEXT-46 rule).
 4. Archives are always reduced to their file name.
 
 The stored key is the normalized string. No absolute path is stored, rendered or exported (AGENTS.md §7, the P1-A0 rule).
+
+*(Implementation note, 2026-12-23: an object known only from rows without a leading dot takes no part in step 2 and is named after the others. Below the shared directory it is cut like them; elsewhere it keeps its whole relative path. So those rows never rename an object of a build stored before.)*
 
 **D3 — Accounting.** A contribution is charged exactly like its output section in `MemoryFootprint` (ADR-0021):
 - Flash bytes are the contribution size if the section's nonvolatile charge is known and non-zero, 0 if it is known zero, and Unknown otherwise.

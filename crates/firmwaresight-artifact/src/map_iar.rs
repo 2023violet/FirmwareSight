@@ -232,7 +232,7 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         regions,
         placements: Vec::new(),
         symbols: Vec::new(),
-        object_contributions: normalize_contributions(raw),
+        object_contributions: normalize_contributions(raw, |_| true),
         linker_bytes: Vec::new(),
         emulation: None,
     })

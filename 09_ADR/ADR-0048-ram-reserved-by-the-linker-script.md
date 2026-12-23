@@ -106,6 +106,7 @@ Core has one function from the footprint, the object rows, the symbols, the fill
    - The MAP states the opposite case itself: what a script adds with `. = . + size` is a `*fill*` row. In all 24 real builds these rows cover `._user_heap_stack` to the byte. They are now required.
    - The ELF's symbols must agree: no symbol with a size, and no mapping symbol, may belong to the section. An assembler writes a mapping symbol (`$d`) at the start of every input section with contents; a script writes none. This also catches a MAP from another build.
    - Both additions only make the rule stricter. Both sections are in the committed fixtures.
+   - *(Later on 2026-12-23: the adapter reads such rows now, see ADR-0033 D1. The rule stays as strict: builds stored before lack them.)*
 2. **The store keeps neither a section's charge nor the fill rows.** The draft said it kept the charges. A stored side is worked out like this:
    - Core computes the charges again from the stored sections and regions, with the same function an import uses.
    - The object rows and the symbols decide without the fill rows. Without any mapping symbol (`-Wl,-x`, a stripped image, an assembler that writes none) a stored side is `unknown`, while the files can still give a figure.

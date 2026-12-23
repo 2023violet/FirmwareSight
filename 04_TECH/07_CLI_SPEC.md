@@ -75,6 +75,9 @@ fwsight diff old.elf new.elf --old-map old.map --new-map new.map
   charge, the number of MAP rows behind it, and the bytes no object accounts for (padding, linker stubs,
   sections without rows). An Unknown charge prints as `unknown`, never `0`. Without a GNU ld MAP that lists
   input sections, the section says `unavailable` and names the missing input.
+- Input sections count whether or not their name starts with a dot (`.bss.log`, `noinit`). Builds stored by v0.10.0 or
+  earlier have no rows for names without one, so a comparison from the store can show such an object as Added or
+  Changed when only the reading changed. Compare the files instead; recording the build again does not add rows.
 - `--objects` is text only and conflicts with `--json` (usage error, exit `2`); the `analysis:1` document does
   not change shape.
 - `diff` text gains an "Object / library attribution" block (counts, top Flash growth, largest additions,
