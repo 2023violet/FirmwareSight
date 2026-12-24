@@ -68,7 +68,7 @@ last_updated: "2026-10-09"
 > reads `available` only when such rows exist. **Portable JSON is unchanged** (`analysis:1` / `diff:1` carry no
 > per-object rows; `ADR-0033` D7), and no other MAP grammar is read.
 > *Dated 2026-12-23: input sections whose name has no leading dot (`noinit`, `asmstack`) are read too. A name that
-> contains a blank is not.*
+> contains a blank or an unclosed `(`, or that starts with `*`, is not.*
 
 ## Capability reporting
 

@@ -14,6 +14,8 @@ last_updated: "2026-09-28"
 
 - **Objects in sections without a leading dot are attributed (ADR-0033).** With a GNU ld MAP, a C array in `__attribute__((section("noinit")))` or assembly in `.section asmstack` had no object row, so `--objects`, the desktop's Objects and Libraries tables and the object comparison missed its bytes. Totals were right and do not change.
   - **Builds stored earlier keep the gap.** Comparing one with a newly analyzed build can show such an object as Added or grown although it did not change, and its History trend steps once. Recording the build again does not repair it. Compare the files instead.
+  - **An output section without a leading dot that stores initial values** (`ccmram : { ... } >CCM AT>ROM`) has an unknown Flash charge, because its load address is not read. Every object with bytes in it now shows Flash `unknown`, where the figure used to leave those bytes out. In a comparison, of files too, such an object reads as Changed even when it did not change, and is not ranked by Flash growth. Its RAM is not affected.
+  - Under an output section whose name contains a blank, the charge of such rows is unknown in both budgets.
   - Only images with such section names are affected. Names of other objects stay as they were.
 - **RAM the linker script reserves is a line of its own (ADR-0048).** Many GNU ld scripts end with a section that holds nothing and only checks that heap and stack still fit. It counts as runtime RAM, and the summary gave only the total. With a GNU ld MAP, `fwsight analyze` and `fwsight diff` now print how much of Runtime RAM that is:
 

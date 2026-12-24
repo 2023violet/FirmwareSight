@@ -204,9 +204,10 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
     // GNU ld wraps a name longer than its column: the name on one line, the numbers on the next.
     let mut pending_output: Option<String> = None;
     let mut pending_input: Option<String> = None;
-    // The same two facts for an output section whose name has no leading dot (`ccmram`, or an orphan
-    // `asmstack`). Only undotted input rows read it: see `row_output`.
-    let mut undotted_output: Option<String> = None;
+    // What an undotted input row belongs to: the dotted section above, an output section whose name has no
+    // leading dot (`ccmram`, or an orphan `asmstack`), or one that could not be read. Rows this adapter has
+    // always read use `current_output` alone: see `row_output`.
+    let mut undotted_output = UndottedOutput::SameAsDotted;
     let mut pending_undotted_output: Option<String> = None;
 
     for (index, raw) in text.lines().enumerate() {
@@ -251,7 +252,7 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
             let joined = format!("{name} {}", raw.trim());
             if let Some(placement) = parse_placement_line(&joined, line)? {
                 current_output = Some(placement.section);
-                undotted_output = None;
+                undotted_output = UndottedOutput::SameAsDotted;
                 continue;
             }
         }
@@ -259,7 +260,7 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
             && raw.starts_with(' ')
             && starts_with_two_numbers(raw)
         {
-            undotted_output = Some(name);
+            undotted_output = UndottedOutput::Named(name);
             continue;
         }
         // The second half of a wrapped input section: `<indent>0xADDR 0xSIZE object`.
@@ -277,19 +278,25 @@ pub fn parse(text: &str) -> Result<MapEvidence, ArtifactError> {
         // Column-zero output section: `.name 0xADDR 0xSIZE [load address 0xADDR]`.
         if let Some(placement) = parse_placement_line(raw, line)? {
             current_output = Some(placement.section.clone());
-            undotted_output = None;
+            undotted_output = UndottedOutput::SameAsDotted;
             placements.push(placement);
             continue;
         }
         if in_memory_map {
             match undotted_output_header(raw) {
                 Some(OutputHeader::Whole(name)) => {
-                    undotted_output = Some(name.to_owned());
+                    undotted_output = UndottedOutput::Named(name.to_owned());
                     continue;
                 }
                 Some(OutputHeader::Wrapped(name)) => {
+                    undotted_output = UndottedOutput::Unread;
                     pending_undotted_output = Some(name.to_owned());
                     continue;
+                }
+                // GNU ld starts only a section's header and lines outside any section at column zero. One
+                // that is not read (`no init 0x...`, a name with a blank) still ends the section above it.
+                None if !raw.trim().is_empty() && !raw.starts_with([' ', '\t']) => {
+                    undotted_output = UndottedOutput::Unread;
                 }
                 None => {}
             }
@@ -517,17 +524,26 @@ fn starts_with_two_numbers(text: &str) -> bool {
     fields.next().and_then(parse_hex).is_some() && fields.next().and_then(parse_hex).is_some()
 }
 
+/// The output section of the undotted rows at this point of the memory map.
+enum UndottedOutput {
+    /// The dotted one above.
+    SameAsDotted,
+    Named(String),
+    /// Its header could not be read. The rows get no output section, so their charge is Unknown.
+    Unread,
+}
+
 /// The output section a row is recorded under. Rows this adapter has always read keep the dotted one, so that
 /// reading undotted names adds rows and changes none.
-fn row_output<'a>(
+fn row_output(
     row: &InputRow,
-    dotted: &'a Option<String>,
-    undotted: &'a Option<String>,
-) -> &'a Option<String> {
-    if undotted.is_some() && !is_input_section_name(&row.name) {
-        undotted
-    } else {
-        dotted
+    dotted: &Option<String>,
+    undotted: &UndottedOutput,
+) -> Option<String> {
+    match undotted {
+        UndottedOutput::Named(name) if !is_input_section_name(&row.name) => Some(name.clone()),
+        UndottedOutput::Unread if !is_input_section_name(&row.name) => None,
+        _ => dotted.clone(),
     }
 }
 
@@ -585,7 +601,7 @@ fn parse_row_numbers(name: &str, raw: &str) -> Option<InputRow> {
 
 fn record_row(
     row: InputRow,
-    output: &Option<String>,
+    output: Option<String>,
     line: usize,
     contributions: &mut Vec<RawContribution>,
     linker_bytes: &mut Vec<MapLinkerBytes>,
@@ -602,7 +618,7 @@ fn record_row(
     };
     if let Some(kind) = kind {
         linker_bytes.push(MapLinkerBytes {
-            output_section: output.clone(),
+            output_section: output,
             address: row.address,
             size: row.size,
             kind,
@@ -612,7 +628,7 @@ fn record_row(
     }
     contributions.push(RawContribution {
         input_section: row.name,
-        output_section: output.clone(),
+        output_section: output,
         address: row.address,
         size: row.size,
         object: row.source,
@@ -1486,8 +1502,15 @@ LOAD linker stubs
     }
 
     #[test]
-    fn a_broken_undotted_output_header_does_not_name_the_rows_below_it() {
+    fn a_header_that_cannot_be_read_leaves_the_undotted_rows_below_it_without_an_output_section() {
+        // Charged like the section above it, a row would get a known figure that is not its own.
         for header in [
+            // GNU ld's own lines for a name with a blank: short, with a dot, wrapped, and with a dot, wrapped.
+            "no init         0x20000094      0x110 load address 0x08000054",
+            ".no init        0x20000094      0x110 load address 0x08000054",
+            "no init for this ram\n                0x20000094      0x110 load address 0x08000054",
+            ".no init for this ram\n                0x20000094      0x110",
+            ".a_long_dotted_output\n                0x200001a4",
             "ccmram",
             "ccmram          0x20000094",
             "ccmram          0x20000094      xyz",
@@ -1498,11 +1521,84 @@ LOAD linker stubs
             let map = undotted_map(&format!(
                 "{header}\n asmstack       0x200000a4      0x100 s.o\n"
             ));
+            let (input, _, address, size, object) = row("asmstack", "", 0x2000_00a4, 0x100, "s.o");
             assert_eq!(
                 rows_of(&map)[1..],
-                [row("asmstack", ".text", 0x2000_00a4, 0x100, "s.o")],
+                [(input, None, address, size, object)],
                 "{header:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_header_that_cannot_be_read_changes_only_undotted_rows() {
+        let map = undotted_map(
+            "no init         0x20000094      0x114
+ .bss.inccm     0x20000094       0x10 a.o
+ asmstack       0x200000a4      0x100 s.o
+
+.bss            0x200001a8        0x8
+
+ tail           0x200001a8        0x4 a.o
+",
+        );
+        let (input, _, address, size, object) = row("asmstack", "", 0x2000_00a4, 0x100, "s.o");
+        assert_eq!(
+            rows_of(&map)[1..],
+            [
+                row(".bss.inccm", ".text", 0x2000_0094, 0x10, "a.o"),
+                (input, None, address, size, object),
+                // A blank line ends no section.
+                row("tail", ".bss", 0x2000_01a8, 0x4, "a.o"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_next_readable_header_names_the_undotted_rows_again() {
+        for (header, output) in [
+            (".noinit         0x20000094      0x110", ".noinit"),
+            (
+                ".a_long_dotted_output\n                0x20000094      0x110",
+                ".a_long_dotted_output",
+            ),
+            ("ccmram          0x20000094      0x110", "ccmram"),
+        ] {
+            for above in [
+                "no init         0x20000014       0x10",
+                "orphan_ram      0x20000014       0x10",
+            ] {
+                let map = undotted_map(&format!(
+                    "{above}\n\n{header}\n asmstack       0x200000a4      0x100 s.o\n"
+                ));
+                assert_eq!(
+                    rows_of(&map)[1..],
+                    [row("asmstack", output, 0x2000_00a4, 0x100, "s.o")],
+                    "{above:?} then {header:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn names_wrap_from_the_length_gnu_ld_wraps_them() {
+        // The number column is 16. An input section starts after one space and needs one blank behind it, so
+        // 13 characters fit and 14 do not; an output section starts at column zero, so 14 fit and 15 do not.
+        let numbers = "0x20000094       0x20";
+        for (input, wraps) in [("input_name_13", false), ("input_name_014", true)] {
+            for (output, output_wraps) in [("output_name_14", false), ("output_name_015", true)] {
+                let gap = |wraps: bool| if wraps { "\n                " } else { " " };
+                let map = undotted_map(&format!(
+                    "{output}{}{numbers}\n {input}{}{numbers} a.o\n",
+                    gap(output_wraps),
+                    gap(wraps)
+                ));
+                assert_eq!(
+                    rows_of(&map)[1..],
+                    [row(input, output, 0x2000_0094, 0x20, "a.o")],
+                    "{map}"
+                );
+            }
         }
     }
 

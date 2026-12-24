@@ -24,11 +24,11 @@ GNU ld prints an input section after exactly one space, and starts everything nu
 | `*fill*`, symbol and `PROVIDE` lines, `LONG 0x1` | as before |
 | `*(.text*)`, `startup.o(.text)`, `CREATE_OBJECT_SYMBOLS`, each followed by a data statement that looks like a row's numbers | not a row |
 | Missing or broken numbers, no object, other indentation (24 malformed shapes) | not a row |
-| A name that contains a blank; a wrapped name that ends with `)` | not read: they cannot be told from other text |
+| A name that contains a blank or an unclosed `(`, or starts with `*`; a wrapped name that ends with `)` | not read: they cannot be told from other text |
 
 Two things follow from reading more rows:
 
-- **The output section may have no leading dot either** (`ccmram`, or an orphan `asmstack`). The new rows are charged to it, not to the section above it.
+- **The output section may have no leading dot either** (`ccmram`, or an orphan `asmstack`). The new rows are charged to it, not to the section above it. If its header cannot be read, because the name contains a blank, they get no output section and their charge is unknown.
 - **Names of other objects stay.** An object seen only in the new rows does not take part in choosing the shared directory or who gets `#2`. Otherwise one new `boot/stack.o` could rename every object, and a comparison with a stored build would show them all removed and added.
 
 ## Old and new binaries
@@ -65,9 +65,30 @@ Two things follow from reading more rows:
 ## Known gaps, not changed here
 
 - **A dotted row below an output section without a leading dot** (`.bss.inccm` in `ccmram`) is still charged like the dotted output section above it, as before. Correcting it would change rows that were already there, which this task excludes. No real build here has one.
-- **The load address of an output section without a leading dot** is not read, so its Flash charge is unknown. An object with a row in such a section now has an unknown Flash figure where the table used to leave the row out.
+- **The load address of an output section without a leading dot** is not read, so its Flash charge is unknown. An object with a row in such a section now has an unknown Flash figure where the table used to leave the row out. **A comparison suffers from it, of files too:** with Flash unknown on both sides, an object counts as changed. Three objects with initialised data in `ccmram`, of which one changed, read as 3 changed and no Flash growth; before, as 1 changed and +16 bytes, with 16 stored bytes missing from the figure. Reading the load address would cure it, but it changes totals and needs its own decision.
+- **String sections that the linker merges** are counted in full for every object, because ld prints the size before merging. Dotted names always behaved this way; names without a dot now do too. The unattributed remainder then reads unknown, never negative.
 
+## Independent review
+
+A separate reviewer read `dd4c613` and tried to break it. It found no false, missing or double-counted row in 60 random links made with GNU ld 2.44, and no existing row, name or total changed. The follow-up commit answers what it did find:
+
+| Finding | Answer |
+|---|---|
+| Below an output section with a blank in its name, a row was charged like the section above: 96 bytes Flash instead of 32 | Fixed. The charge is unknown. Checked with linked images for short and wrapped names, with and without a dot |
+| The comparison effect of an unknown Flash charge was not disclosed | Written into the changelog, the CLI spec and the gaps above |
+| Three of 16 deliberate faults in the parser went unnoticed by the tests | Tests added for the exact wrapping lengths and for a dotted section after an undotted one |
+| Two kinds of unread names were missing from the documents | Added |
+
+After the correction, `ad793e0` against the corrected build:
+
+- **30 new random links with GNU ld 2.44:** every row right.
+- **6,000 generated maps, some shuffled or broken:** every row the old build read is unchanged.
+- **523 real builds and 20 fixtures:** `analyze --objects`, `analyze --json`, `diff`, `diff --json` and `gate --json` identical, but for `analyze --objects` on the three `reserve` fixtures. Every Gate run returned BLOCK, so a changing verdict was not compared; the Gate reads no object row.
+- **Parsing 1,180 map files (about 300 MB), alternating:** 1.6 s to 2.3 s before, 1.7 s to 2.2 s after.
+- **13 deliberate faults in the corrected rules:** 11 caught. The other two only let a shorter name wait for a numbers line, which GNU ld never prints for it.
+
+The correction itself was not read by a second reviewer.
 
 ## Gate
 
-`scripts/check.py`, its four groups run separately on Windows: rust 3/3 (1,673 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. After the drift group, only this line was written and the manifests regenerated. The comparison above was run with a release build of the final code. No independent review was made, the desktop window was not opened, and CI has not run.
+`scripts/check.py`, its four groups run separately on Windows: rust 3/3 (1,676 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. The 1,547 runs above were made with `dd4c613`; the correction was compared as described in the review section. The desktop window was not opened, and CI has not run.

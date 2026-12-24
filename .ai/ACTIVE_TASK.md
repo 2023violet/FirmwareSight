@@ -14,7 +14,7 @@ last_updated: "2026-12-23"
 D12_UNDOTTED_ROWS
 ```
 
-- **Started by:** the session that implemented ADR-0048, on 2026-12-23, as a separate defect fix for the gap its evidence recorded. Not confirmed by the Owner in this session.
+- **Authorized by:** the Owner on 2026-12-23, who started the proposed task and then asked for the independent review and the corrections it led to.
 - **Branch:** `claude/focused-cannon-9f8248` from `main` `ad793e0`.
 - **What it is:** the GNU ld MAP adapter reads input sections whose name has no leading dot (`noinit`, `asmstack`), as ADR-0033 D1 already says. Evidence: [evidence/D12-UNDOTTED-ROWS](../evidence/D12-UNDOTTED-ROWS/README.md).
 - **Next:** the push to `main` needs the Owner's own approval; then CI.

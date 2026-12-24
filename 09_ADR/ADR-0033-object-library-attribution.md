@@ -27,7 +27,7 @@ last_updated: "2026-10-15"
 
 No other toolchain is parsed (NEXT-46 rule).
 
-*(Implementation note, 2026-12-23: the adapter read only rows whose section name starts with a dot, so `noinit` or `asmstack` had none. They are read now, one-line and wrapped. A name with a blank, or a wrapped name that ends with `)`, is still not read. Builds stored before keep their rows (DR1), so a comparison with one can show such an object as Added or Changed. Evidence: `evidence/D12-UNDOTTED-ROWS`.)*
+*(Implementation note, 2026-12-23: the adapter read only rows whose section name starts with a dot, so `noinit` or `asmstack` had none. They are read now, one-line and wrapped. A name with a blank or an unclosed `(`, a name that starts with `*`, and a wrapped name that ends with `)` are still not read. Below an output section whose header cannot be read (its name has a blank), these rows have no output section and an Unknown charge (D3). Builds stored before keep their rows (DR1), so a comparison with one can show such an object as Added or Changed. Evidence: `evidence/D12-UNDOTTED-ROWS`.)*
 
 **D2 — Identity without host paths.** An object reference is split into an optional archive and a member, so `path/libx.a(y.o)` gives archive `libx.a` and member `y.o`. Paths are normalized in this order:
 1. Separators become `/`.

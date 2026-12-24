@@ -78,6 +78,10 @@ fwsight diff old.elf new.elf --old-map old.map --new-map new.map
 - Input sections count whether or not their name starts with a dot (`.bss.log`, `noinit`). Builds stored by v0.10.0 or
   earlier have no rows for names without one, so a comparison from the store can show such an object as Added or
   Changed when only the reading changed. Compare the files instead; recording the build again does not add rows.
+- An object with bytes in an output section whose own name has no leading dot, and that stores initial values
+  (`ccmram : { ... } >CCM AT>ROM`), has Flash `unknown`: the section's load address is not read. With unknown Flash on
+  both sides `diff` cannot tell that nothing changed, so it counts the object as Changed and leaves it out of the Flash
+  ranking. This holds for files as well as stored builds.
 - `--objects` is text only and conflicts with `--json` (usage error, exit `2`); the `analysis:1` document does
   not change shape.
 - `diff` text gains an "Object / library attribution" block (counts, top Flash growth, largest additions,
