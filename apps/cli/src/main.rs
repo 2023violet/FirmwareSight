@@ -23,6 +23,7 @@ mod frames;
 mod images;
 mod inline;
 mod layout;
+mod sources;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -690,18 +691,20 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 print!("{}", render::render_json(&dto));
             } else {
                 let inlined = inline::attribution(&analysis);
+                let source_files = sources::split(&analysis);
                 let types = layout::layouts(&analysis);
                 let function_frames = frames::frames(
                     &analysis,
                     stack_usage.as_ref().map(|usage| usage.rows.as_slice()),
                 );
                 print!(
-                    "{}{}{}{}",
+                    "{}{}{}{}{}",
                     render::render_human_with_reserve(
                         &dto,
                         &analysis.memory.region_usage,
                         &analysis.script_reserve()
                     ),
+                    firmwaresight_report::sources::render_analysis(&source_files, args.objects),
                     firmwaresight_report::inlining::render_analysis(&inlined),
                     firmwaresight_report::layout::render_analysis(&types),
                     firmwaresight_report::frames::render_analysis(
@@ -730,6 +733,9 @@ fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
                 eprintln!("diagnostics: map {}", map_state(&analysis));
                 eprintln!("diagnostics: inlining {}", inline::state(&inlined));
                 eprintln!("diagnostics: layout {}", layout::state(&types));
+                if source_files.has_partitions() || analysis.snapshot.lto_evidence().is_some() {
+                    eprintln!("diagnostics: sources {}", sources::state(&source_files));
+                }
                 match &stack_usage {
                     Some(usage) => eprintln!(
                         "diagnostics: frames {}; .su {} file(s), {} row(s), {} malformed line(s)",
@@ -874,12 +880,17 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         &target_frames,
         &result.symbol_changes,
     );
+    let source_diff = firmwaresight_core::domain::sources::compare(
+        sources::split(&base),
+        sources::split(&target),
+    );
     let dto = DiffResultDto::from_diff(&result)
         .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
         .with_script_reserve(&reserve_diff)
         .with_inlining(&inline_diff)
         .with_layout(&layout_diff)
-        .with_frames(&frame_diff);
+        .with_frames(&frame_diff)
+        .with_sources(&source_diff);
 
     if args.svg.is_some() || args.png.is_some() || args.report_html.is_some() {
         let report = VisualReport::compare(&dto, &result);
@@ -901,8 +912,9 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
         && let Some(code) = write_markdown(
             path,
             &format!(
-                "{}{}{}{}",
+                "{}{}{}{}{}",
                 markdown::comparison_with_reserve(&result, &reserve_diff),
+                firmwaresight_report::sources::markdown_diff(dto.sources.as_ref()),
                 firmwaresight_report::inlining::markdown_diff(&inline_diff),
                 firmwaresight_report::layout::markdown_diff(&layout_diff),
                 firmwaresight_report::frames::markdown_diff(&frame_diff)
@@ -955,8 +967,9 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             diff_render::render_human_with_reserve(&result, &reserve_diff)
         );
         print!(
-            "{}{}{}{}",
+            "{}{}{}{}{}",
             diff_render::render_freshness(base_freshness.as_ref(), target_freshness.as_ref()),
+            firmwaresight_report::sources::render_diff(dto.sources.as_ref()),
             firmwaresight_report::inlining::render_diff(&inline_diff),
             firmwaresight_report::layout::render_diff(&layout_diff),
             firmwaresight_report::frames::render_diff(&frame_diff)
@@ -978,6 +991,13 @@ fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             frames::state(&base_frames),
             frames::state(&target_frames)
         );
+        if source_diff.any_partitions() {
+            eprintln!(
+                "diagnostics: sources old {} · new {}",
+                sources::state(&source_diff.base),
+                sources::state(&source_diff.target)
+            );
+        }
         if args.html.is_some() {
             eprintln!("diagnostics: html written to the requested file");
         }

@@ -11,6 +11,7 @@ use crate::error::ArtifactError;
 use crate::intake::{DetectedFormat, GuardConfig, GuardedInput, InputRecord};
 use crate::map::{self, MapEvidence};
 use firmwaresight_core::domain::artifact::{Artifact, ParserId};
+use firmwaresight_core::domain::attribution;
 use firmwaresight_core::domain::capability::{Availability, Capabilities, Provision};
 use firmwaresight_core::domain::evidence::{EvidenceClass, EvidenceItem, SourceType};
 use firmwaresight_core::domain::identity::{
@@ -18,6 +19,7 @@ use firmwaresight_core::domain::identity::{
 };
 use firmwaresight_core::domain::memory::{MemoryEvidenceBasis, MemoryFootprint};
 use firmwaresight_core::domain::section::Section;
+use firmwaresight_core::domain::sources::{NO_PARTITIONS, SourceEvidence};
 use firmwaresight_core::domain::symbol::Symbol;
 
 pub const FWSIGHT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -76,6 +78,9 @@ pub struct Analysis {
     /// What the image's `.debug_frame` says about each function's frame (ADR-0046 D11-3), or why it says
     /// nothing. Outside the snapshot like `inlining`.
     pub frames: firmwaresight_core::domain::frames::FrameEvidence,
+    /// Which source file each address was written in (ADR-0049), or why that is not known. Outside the
+    /// snapshot like `inlining`, and read only when the MAP lists LTO partitions.
+    pub sources: SourceEvidence,
     /// Wall-clock stage timings for `P0_PERFORMANCE_REPORT.md`.
     ///
     /// They live here and never in the DTO: a benchmark number must not leak into the
@@ -187,6 +192,16 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
     } else {
         mark_compressed_initialization_data(&mut facts.sections, &facts.symbols);
     }
+
+    let objects = object_rows(map_evidence.as_ref());
+    let sources = if objects
+        .iter()
+        .any(|row| attribution::grouping_key(row) == attribution::LTO_PARTITIONS_KEY)
+    {
+        crate::dwarf::source_evidence(&input.bytes)
+    } else {
+        SourceEvidence::unavailable(NO_PARTITIONS)
+    };
     let parse_ms = parse_start.elapsed().as_millis();
 
     let normalize_start = std::time::Instant::now();
@@ -261,7 +276,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         .symbols(std::mem::take(&mut facts.symbols))
         .evidence(evidence)
         .capabilities(capabilities.clone())
-        .objects(object_rows(map_evidence.as_ref()))
+        .objects(objects)
         .seal()
         .map_err(|err| ArtifactError::InternalBug {
             detail: format!("{err:?}"),
@@ -279,6 +294,7 @@ pub fn analyze(request: &AnalysisRequest) -> Result<Analysis, ArtifactError> {
         inlining,
         layout: type_layout,
         frames,
+        sources,
         parse_ms,
         normalize_ms: normalize_start.elapsed().as_millis(),
     })

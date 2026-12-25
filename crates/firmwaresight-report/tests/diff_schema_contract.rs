@@ -1071,6 +1071,91 @@ fn inlining_is_optional_within_major_two_and_closed_when_present() {
 }
 
 #[test]
+fn sources_is_optional_within_major_two_and_closed_when_present() {
+    // ADR-0049 added `sources` inside major 2 (`04_TECH/26`: additive, with a contract test). Neither side with
+    // partitions omits the key; a side that cannot be split names its reason and its figures are null.
+    use firmwaresight_core::domain::sources::{
+        SourceBytes, SourceFile, SourceSplit, SourceTable, compare,
+    };
+
+    let result = rich_diff();
+    let document = |base: &SourceSplit, target: &SourceSplit| -> Value {
+        let dto =
+            DiffResultDto::from_diff(&result).with_sources(&compare(base.clone(), target.clone()));
+        let doc = serde_json::from_str(&diff_render::render_json(&dto)).expect("JSON");
+        assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+        doc
+    };
+    let bytes = |nonvolatile: Option<u64>| SourceBytes {
+        nonvolatile,
+        runtime_ram: Some(4),
+    };
+    let split = |files: &[(&str, Option<u64>)]| {
+        SourceSplit::Available(SourceTable {
+            files: files
+                .iter()
+                .map(|(name, flash)| SourceFile {
+                    name: (*name).to_owned(),
+                    bytes: bytes(*flash),
+                })
+                .collect(),
+            unattributed: bytes(Some(2)),
+            total: bytes(None),
+        })
+    };
+    let none = SourceSplit::NoPartitions {
+        reason: "the linker MAP lists no LTO partition".to_owned(),
+    };
+    let missing = SourceSplit::Unavailable {
+        reason: "the image carries no DWARF (.debug_info)".to_owned(),
+    };
+    assert!(document(&none, &none).get("sources").is_none());
+
+    let one_side = document(&missing, &split(&[("a.c", Some(8))]));
+    assert_eq!(one_side["sources"]["base"]["state"], "unavailable");
+    assert!(one_side["sources"]["base"]["total"].is_null());
+    assert_eq!(one_side["sources"]["files"], serde_json::json!([]));
+    assert_eq!(
+        document(&none, &missing)["sources"]["base"]["state"],
+        "no_partitions"
+    );
+
+    let doc = document(
+        &split(&[("a.c", Some(8)), ("gone.c", Some(3)), ("odd.c", None)]),
+        &split(&[("a.c", Some(20)), ("odd.c", Some(1))]),
+    );
+    let files = &doc["sources"]["files"];
+    assert_eq!(files[0]["name"], "a.c");
+    assert_eq!(files[0]["delta"]["nonvolatile"], 12);
+    assert_eq!(files[1]["name"], "gone.c");
+    assert!(files[1]["target"].is_null(), "not present, never 0");
+    assert_eq!(files[1]["delta"]["nonvolatile"], -3);
+    assert!(files[2]["delta"]["nonvolatile"].is_null(), "unknown");
+    assert!(doc["sources"]["target"]["total"]["nonvolatile"].is_null());
+
+    for (pointer, bad) in [
+        ("/sources/classification", serde_json::json!("observed")),
+        ("/sources/source", serde_json::json!("nm")),
+        ("/sources/base/state", serde_json::json!("partial")),
+        ("/sources/base/files", serde_json::json!(-1)),
+        ("/sources/files/0/name", serde_json::json!("")),
+        (
+            "/sources/files/0/delta/nonvolatile",
+            serde_json::json!("12"),
+        ),
+        ("/sources/files/0/base/runtimeRam", serde_json::json!(-4)),
+        ("/sources/unchangedFiles", serde_json::json!(null)),
+    ] {
+        let mut invented = doc.clone();
+        *invented.pointer_mut(pointer).expect("present") = bad;
+        assert!(!validate(&invented).is_empty(), "{pointer} is closed");
+    }
+    let mut extra = doc;
+    extra["sources"]["files"][0]["path"] = serde_json::json!("/home/x/a.c");
+    assert!(!validate(&extra).is_empty(), "rows are closed");
+}
+
+#[test]
 fn layout_is_optional_within_major_two_and_closed_when_present() {
     // ADR-0046 D11-2 added `layout` inside major 2 (`04_TECH/26`: additive, with a contract test). Neither
     // side with DWARF omits the key; one side without DWARF names its reason and compares nothing.

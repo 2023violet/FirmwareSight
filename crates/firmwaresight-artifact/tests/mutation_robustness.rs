@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use firmwaresight_artifact::pipeline::{self, AnalysisRequest};
 use firmwaresight_artifact::{dwarf, elf, map, stack_usage};
 use firmwaresight_core::domain::identity::Sha256;
+use firmwaresight_core::domain::sources;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -147,14 +148,15 @@ fn elf_mutants(bytes: &[u8], rng: &mut Rng) -> Vec<(String, Vec<u8>)> {
 }
 
 /// The ELFs cover each reader the pipeline runs: symbols and sections (every fixture), DWARF
-/// inline, layout and frame evidence (`dwarf/`, `layout/`, `frames/`), LTO partitions, armlink and
+/// inline, layout, frame and source evidence (`dwarf/`, `layout/`, `frames/`, `sources/`), LTO partitions, armlink and
 /// Clang output, the provenance note, a stripped image, and a long preamble.
-const ELF_FIXTURES: [&str; 11] = [
+const ELF_FIXTURES: [&str; 12] = [
     "fixtures/elf/p2-diff/target/firmware.elf",
     "fixtures/elf/dwarf/partial/firmware.elf",
     "fixtures/elf/dwarf/nolto/firmware.elf",
     "fixtures/elf/layout/v1-dwarf4/firmware.elf",
     "fixtures/elf/frames/v1/firmware.elf",
+    "fixtures/elf/sources/one/firmware.elf",
     "fixtures/elf/lto/partial/firmware.elf",
     "fixtures/elf/d4-armlink/target/firmware.axf",
     "fixtures/elf/p5-compat/clang-arm/firmware.elf",
@@ -177,6 +179,7 @@ fn damaged_elfs_never_panic_the_elf_or_dwarf_readers() {
                     Err(_) => refused += 1,
                 }
                 let _ = dwarf::evidence(&mutant);
+                let _ = dwarf::source_evidence(&mutant);
             });
         }
     }
@@ -431,6 +434,10 @@ fn damaged_elf_and_map_pairs_never_panic_the_pipeline() {
             "fixtures/elf/lto/partial/firmware.map",
         ),
         (
+            "fixtures/elf/sources/one/firmware.elf",
+            "fixtures/elf/sources/one/firmware.map",
+        ),
+        (
             "fixtures/elf/d4-armlink/target/firmware.axf",
             "fixtures/elf/d4-armlink/target/firmware.map",
         ),
@@ -456,7 +463,15 @@ fn damaged_elf_and_map_pairs_never_panic_the_pipeline() {
             std::fs::write(&elf_file, &bytes).expect("write the damaged ELF");
             std::fs::write(&map_file, &text).expect("write the damaged MAP");
             must_not_panic(&format!("{elf_path} + {map_path}, {damage}"), || {
-                let _ = pipeline::analyze(&AnalysisRequest::new(&elf_file).with_map(&map_file));
+                if let Ok(analysis) =
+                    pipeline::analyze(&AnalysisRequest::new(&elf_file).with_map(&map_file))
+                {
+                    let _ = sources::split(
+                        &analysis.sources,
+                        Some(analysis.snapshot.objects()),
+                        analysis.snapshot.memory(),
+                    );
+                }
             });
             runs += 1;
         }

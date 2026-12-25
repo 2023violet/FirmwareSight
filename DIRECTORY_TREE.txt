@@ -199,7 +199,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── ADR-0045-multi-image-workflow.md
 │   ├── ADR-0046-dwarf-evidence-after-lto.md
 │   ├── ADR-0047-accepted-growth-in-the-cli-gate.md
-│   └── ADR-0048-ram-reserved-by-the-linker-script.md
+│   ├── ADR-0048-ram-reserved-by-the-linker-script.md
+│   └── ADR-0049-source-files-inside-lto-partitions.md
 ├── 10_AUDIT/
 │   ├── SOURCE_PROMPTS/
 │   │   ├── FirmwareSight_A0_Truthfulness_Corrective_v1.0.txt
@@ -306,7 +307,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── images.rs
 │   │   │   ├── inline.rs
 │   │   │   ├── layout.rs
-│   │   │   └── main.rs
+│   │   │   ├── main.rs
+│   │   │   └── sources.rs
 │   │   ├── tests/
 │   │   │   ├── accepted_cli.rs
 │   │   │   ├── ci_cli.rs
@@ -327,7 +329,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── provenance_cli.rs
 │   │   │   ├── record_cli.rs
 │   │   │   ├── release_cli.rs
-│   │   │   └── reserve_cli.rs
+│   │   │   ├── reserve_cli.rs
+│   │   │   └── sources_cli.rs
 │   │   └── Cargo.toml
 │   └── desktop/
 │       ├── src-tauri/
@@ -708,6 +711,9 @@ FirmwareSight_Project_Baseline_v0.6.0/
 ├── crates/
 │   ├── firmwaresight-artifact/
 │   │   ├── src/
+│   │   │   ├── dwarf/
+│   │   │   │   └── reader/
+│   │   │   │       └── sources.rs
 │   │   │   ├── dwarf.rs
 │   │   │   ├── elf.rs
 │   │   │   ├── error.rs
@@ -749,6 +755,8 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   │   └── tests.rs
 │   │   │   │   ├── provenance/
 │   │   │   │   │   └── tests.rs
+│   │   │   │   ├── sources/
+│   │   │   │   │   └── tests.rs
 │   │   │   │   ├── artifact.rs
 │   │   │   │   ├── attribution.rs
 │   │   │   │   ├── build_snapshot.rs
@@ -769,6 +777,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   │   ├── release.rs
 │   │   │   │   ├── script_reserve.rs
 │   │   │   │   ├── section.rs
+│   │   │   │   ├── sources.rs
 │   │   │   │   ├── symbol.rs
 │   │   │   │   ├── trend.rs
 │   │   │   │   └── waterfall.rs
@@ -824,6 +833,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │   ├── reserve.rs
 │   │   │   ├── schema_check.rs
 │   │   │   ├── schemas.rs
+│   │   │   ├── sources.rs
 │   │   │   ├── summary.rs
 │   │   │   ├── text.rs
 │   │   │   └── visual.rs
@@ -921,6 +931,10 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── D12-PROVENANCE-RECIPE/
 │   │   └── README.md
 │   ├── D12-SCRIPT-RESERVE/
+│   │   └── README.md
+│   ├── D12-SOURCE-FILES/
+│   │   └── README.md
+│   ├── D12-SOURCE-SPIKE/
 │   │   └── README.md
 │   ├── D12-UNDOTTED-ROWS/
 │   │   └── README.md
@@ -1253,20 +1267,52 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │       ├── firmware.elf
 │   │   │       ├── fixture.toml
 │   │   │       └── provenance.txt
-│   │   └── reserve/
-│   │       ├── none/
+│   │   ├── reserve/
+│   │   │   ├── none/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   ├── source/
+│   │   │   │   ├── firmware.ld
+│   │   │   │   ├── main.c
+│   │   │   │   └── stack.S
+│   │   │   ├── v1/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   └── v2/
+│   │   │       ├── firmware.elf
+│   │   │       ├── firmware.map
+│   │   │       └── fixture.toml
+│   │   └── sources/
+│   │       ├── edited/
+│   │       │   ├── firmware.elf
+│   │       │   ├── firmware.map
+│   │       │   └── fixture.toml
+│   │       ├── one/
 │   │       │   ├── firmware.elf
 │   │       │   ├── firmware.map
 │   │       │   └── fixture.toml
 │   │       ├── source/
+│   │       │   ├── app/
+│   │       │   │   └── main.c
+│   │       │   ├── control/
+│   │       │   │   ├── filter.c
+│   │       │   │   └── loop.c
+│   │       │   ├── drivers/
+│   │       │   │   └── hal.c
+│   │       │   ├── include/
+│   │       │   │   ├── fixture.h
+│   │       │   │   └── ring.h
+│   │       │   ├── telemetry/
+│   │       │   │   └── frames.c
 │   │       │   ├── firmware.ld
-│   │       │   ├── main.c
-│   │       │   └── stack.S
-│   │       ├── v1/
+│   │       │   └── zero.ld
+│   │       ├── two/
 │   │       │   ├── firmware.elf
 │   │       │   ├── firmware.map
 │   │       │   └── fixture.toml
-│   │       └── v2/
+│   │       └── zero/
 │   │           ├── firmware.elf
 │   │           ├── firmware.map
 │   │           └── fixture.toml
@@ -1467,6 +1513,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_p5_compat_fixtures.py
 │   ├── gen_provenance_fixtures.py
 │   ├── gen_reserve_fixtures.py
+│   ├── gen_source_fixtures.py
 │   ├── gen_third_party_licenses.py
 │   ├── generate_baseline_artifacts.py
 │   ├── generate_design_tokens.py

@@ -38,6 +38,7 @@ pub mod render;
 pub mod reserve;
 pub mod schema_check;
 pub mod schemas;
+pub mod sources;
 pub mod summary;
 pub mod text;
 pub mod visual;

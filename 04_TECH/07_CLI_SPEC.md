@@ -282,6 +282,19 @@ fwsight gate --images [--project DIR] [--root DIR] [--baseline-root OLD] [--imag
   - `--markdown` adds the same row. `--summary-md`, `--html` and the visual exports are unchanged.
 - **`--images`** carries it per image. A base read with `--base-from-store` has it as well; a stored build is `unknown` when it was recorded before 0.9.0, which began to keep memory regions, or when its ELF has no mapping symbols (stripped, or linked with `-Wl,-x`).
 
+## Source files in LTO partitions (D12, `ADR-0049`)
+
+- **What it needs.** A GNU ld MAP that lists LTO partitions (`*.ltransN.ltrans.o`), and an ELF built with `-g`. `-g` changes no byte that ships.
+- **What it says.** The bytes of the `LTO partitions` row, split by compile unit. A byte belongs to the file it was written in, also where it was inlined into another file's function. An inline function from a header counts for the file that includes it. The class is Derived.
+- **What it is not.** Not a second view of the whole image: objects outside the partitions keep their MAP rows. Not what removing the file would save. When GCC merges identical functions, the bytes count once, for the file DWARF names.
+- **"not attributed"** is what DWARF names no file for: padding, string literals, `switch` tables, data the compiler makes itself (C++ vtables), code without DWARF. The files and this line add up to the row.
+- **Names** are the units' paths below the directory all listed files share, with `/`. The directories above it never appear. When the files share too little, or a name would show a user's directory below `Users` or `home`, only file names are left.
+- **`fwsight analyze`** prints a "Source files in LTO partitions (DWARF)" block with the ten largest files and the sum of the rest; `--objects` lists all. With partitions and no DWARF for them, the block gives the reason. A build with `-flto-partition=none` has no partitions, and nothing is printed. stderr adds `diagnostics: sources …` when the build shows LTO. `--json` and `--markdown` are unchanged.
+- **`fwsight diff`** prints the block when either side has partitions. Files are compared only when both sides are split; otherwise the side says why and no file is listed. At most 30 changes are listed, largest first, and the rest are summed. stderr adds `diagnostics: sources old … · new …`.
+  - `--json` adds an optional `sources` object, additive within diff major 2: `classification`, `source`, `base` and `target` as `{state, reason, files, unattributed, total}` with `state` one of `available`, `unavailable`, `no_partitions`; `files[]` with every changed file (`name`, `base` / `target` as `{nonvolatile, runtimeRam}` or `null` where that side names no byte for the file, `delta`); and `unchangedFiles`. With neither side having partitions, the key is absent and the document is unchanged.
+  - `--markdown` and `--html` add the same table. `--summary-md` and the visual exports are unchanged.
+- **`--images`** carries it per image. A base read with `--base-from-store` is `unavailable`: the store keeps no DWARF facts.
+
 ## Inline attribution (D11-1, `ADR-0046`)
 
 - **What it needs.** An ELF built with `-g`. `-g` adds only non-allocated sections, so the `.bin` that ships is unchanged. Without DWARF, a side is "not available" with its reason, never 0.

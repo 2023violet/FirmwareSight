@@ -1,0 +1,280 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ROM              0x08000000         0x00010000         xr
+RAM              0x20000000         0x00004000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD main.o
+LOAD loop.o
+LOAD tmp/cc9cNAcD.ltrans0.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans1.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans2.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans3.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans4.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans5.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans6.ltrans.o
+LOAD tmp/cc9cNAcD.ltrans7.ltrans.o
+LOAD tmp/ccdSZTAF.debug.temp.o
+LOAD tmp/ccANkcNe.debug.temp.o
+LOAD tmp/ccLYQ83N.debug.temp.o
+LOAD filter.o
+LOAD frames.o
+
+.text           0x08000000       0xf4
+ *(.text*)
+ .text          0x08000000        0x0 main.o
+ .text.startup.main
+                0x08000000       0x2a main.o
+                0x08000000                main
+ .text          0x0800002a        0x0 tmp/cc9cNAcD.ltrans0.ltrans.o
+ *fill*         0x0800002a        0x2 
+ .text.telemetry_name
+                0x0800002c        0x8 tmp/cc9cNAcD.ltrans0.ltrans.o
+                0x0800002c                telemetry_name
+ .text          0x08000034        0x0 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .text          0x08000034        0x0 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .text.telemetry_push
+                0x08000034       0x54 tmp/cc9cNAcD.ltrans2.ltrans.o
+                0x08000034                telemetry_push
+ .text          0x08000088        0x0 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .text.control_limit.lto_priv.0
+                0x08000088       0x28 tmp/cc9cNAcD.ltrans3.ltrans.o
+                0x08000088                telemetry_limit.lto_priv.0
+                0x08000088                control_limit.lto_priv.0
+ .text          0x080000b0        0x0 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .text          0x080000b0        0x0 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .text          0x080000b0        0x0 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .text          0x080000b0        0x0 tmp/cc9cNAcD.ltrans7.ltrans.o
+ .text.control_step
+                0x080000b0       0x44 tmp/cc9cNAcD.ltrans7.ltrans.o
+                0x080000b0                control_step
+
+.glue_7         0x080000f4        0x0
+ .glue_7        0x080000f4        0x0 linker stubs
+
+.glue_7t        0x080000f4        0x0
+ .glue_7t       0x080000f4        0x0 linker stubs
+
+.vfp11_veneer   0x080000f4        0x0
+ .vfp11_veneer  0x080000f4        0x0 linker stubs
+
+.v4_bx          0x080000f4        0x0
+ .v4_bx         0x080000f4        0x0 linker stubs
+
+.iplt           0x080000f4        0x0
+ .iplt          0x080000f4        0x0 main.o
+
+.rodata         0x080000f4       0x24
+ *(.rodata*)
+ .rodata.telemetry_name.str1.1
+                0x080000f4        0x9 tmp/cc9cNAcD.ltrans0.ltrans.o
+ *fill*         0x080000fd        0x1 
+ .rodata.filter_table.lto_priv.0
+                0x080000fe       0x14 tmp/cc9cNAcD.ltrans4.ltrans.o
+                0x080000fe                filter_table.lto_priv.0
+ *fill*         0x08000112        0x2 
+ .rodata.control_gain
+                0x08000114        0x4 tmp/cc9cNAcD.ltrans5.ltrans.o
+                0x08000114                control_gain
+
+.rel.dyn        0x08000118        0x0
+ .rel.iplt      0x08000118        0x0 main.o
+
+.data           0x20000000        0x0 load address 0x08000118
+ *(.data*)
+ .data          0x20000000        0x0 main.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .data          0x20000000        0x0 tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.igot.plt       0x20000000        0x0 load address 0x08000118
+ .igot.plt      0x20000000        0x0 main.o
+
+.bss            0x20000000       0x34 load address 0x08000118
+ *(.bss*)
+ .bss           0x20000000        0x0 main.o
+ .bss           0x20000000        0x0 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .bss           0x20000000        0x0 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .bss.frames.lto_priv.0
+                0x20000000       0x30 tmp/cc9cNAcD.ltrans1.ltrans.o
+                0x20000000                frames.lto_priv.0
+ .bss           0x20000030        0x0 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .bss           0x20000030        0x0 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .bss           0x20000030        0x0 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .bss           0x20000030        0x0 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .bss           0x20000030        0x0 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .bss.last.0.lto_priv.0
+                0x20000030        0x4 tmp/cc9cNAcD.ltrans6.ltrans.o
+                0x20000030                last.0.lto_priv.0
+ .bss           0x20000034        0x0 tmp/cc9cNAcD.ltrans7.ltrans.o
+ *(COMMON)
+OUTPUT(../firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.debug_info     0x00000000      0x5a9
+ .debug_info    0x00000000       0xe6 main.o
+ .debug_info    0x000000e6       0x36 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_info    0x0000011c       0x2a tmp/cc9cNAcD.ltrans1.ltrans.o
+ .debug_info    0x00000146       0xd7 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_info    0x0000021d       0x50 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_info    0x0000026d       0x2a tmp/cc9cNAcD.ltrans4.ltrans.o
+ .debug_info    0x00000297       0x2a tmp/cc9cNAcD.ltrans5.ltrans.o
+ .debug_info    0x000002c1       0x30 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .debug_info    0x000002f1       0xbd tmp/cc9cNAcD.ltrans7.ltrans.o
+ .debug_info    0x000003ae       0x88 tmp/ccdSZTAF.debug.temp.o
+                0x000003ae                loop.c.fde95857
+ .debug_info    0x00000436       0x8d tmp/ccANkcNe.debug.temp.o
+                0x00000436                filter.c.ee44beed
+ .debug_info    0x000004c3       0xe6 tmp/ccLYQ83N.debug.temp.o
+                0x000004c3                frames.c.b42e0b26
+
+.debug_abbrev   0x00000000      0x48d
+ .debug_abbrev  0x00000000       0xce main.o
+ .debug_abbrev  0x000000ce       0x23 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_abbrev  0x000000f1       0x19 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .debug_abbrev  0x0000010a       0x8c tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_abbrev  0x00000196       0x3b tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_abbrev  0x000001d1       0x19 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .debug_abbrev  0x000001ea       0x19 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .debug_abbrev  0x00000203       0x20 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .debug_abbrev  0x00000223       0x8c tmp/cc9cNAcD.ltrans7.ltrans.o
+ .debug_abbrev  0x000002af       0x8f tmp/ccdSZTAF.debug.temp.o
+ .debug_abbrev  0x0000033e       0x87 tmp/ccANkcNe.debug.temp.o
+ .debug_abbrev  0x000003c5       0xc8 tmp/ccLYQ83N.debug.temp.o
+
+.debug_loclists
+                0x00000000      0x216
+ .debug_loclists
+                0x00000000       0x46 main.o
+ .debug_loclists
+                0x00000046      0x11b tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_loclists
+                0x00000161       0x40 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_loclists
+                0x000001a1       0x75 tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.debug_aranges  0x00000000      0x100
+ .debug_aranges
+                0x00000000       0x20 main.o
+ .debug_aranges
+                0x00000020       0x20 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_aranges
+                0x00000040       0x18 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .debug_aranges
+                0x00000058       0x20 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_aranges
+                0x00000078       0x20 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_aranges
+                0x00000098       0x18 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .debug_aranges
+                0x000000b0       0x18 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .debug_aranges
+                0x000000c8       0x18 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .debug_aranges
+                0x000000e0       0x20 tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.debug_rnglists
+                0x00000000       0x86
+ .debug_rnglists
+                0x00000000       0x22 main.o
+ .debug_rnglists
+                0x00000022       0x13 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_rnglists
+                0x00000035       0x1f tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_rnglists
+                0x00000054       0x13 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_rnglists
+                0x00000067       0x1f tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.debug_line     0x00000000      0x57e
+ .debug_line    0x00000000       0xe4 main.o
+ .debug_line    0x000000e4       0x71 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_line    0x00000155       0x2d tmp/cc9cNAcD.ltrans1.ltrans.o
+ .debug_line    0x00000182      0x11a tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_line    0x0000029c       0x8d tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_line    0x00000329       0x2d tmp/cc9cNAcD.ltrans4.ltrans.o
+ .debug_line    0x00000356       0x2d tmp/cc9cNAcD.ltrans5.ltrans.o
+ .debug_line    0x00000383       0x2d tmp/cc9cNAcD.ltrans6.ltrans.o
+ .debug_line    0x000003b0      0x10e tmp/cc9cNAcD.ltrans7.ltrans.o
+ .debug_line    0x000004be       0x43 tmp/ccdSZTAF.debug.temp.o
+ .debug_line    0x00000501       0x3a tmp/ccANkcNe.debug.temp.o
+ .debug_line    0x0000053b       0x43 tmp/ccLYQ83N.debug.temp.o
+
+.debug_str      0x00000000      0x36c
+ .debug_str     0x00000000      0x36c main.o
+                                 0xf0 (size before relaxing)
+ .debug_str     0x0000036c      0x10f tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_str     0x0000036c      0x10f tmp/cc9cNAcD.ltrans1.ltrans.o
+ .debug_str     0x0000036c      0x133 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_str     0x0000036c      0x133 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_str     0x0000036c      0x10f tmp/cc9cNAcD.ltrans4.ltrans.o
+ .debug_str     0x0000036c      0x10f tmp/cc9cNAcD.ltrans5.ltrans.o
+ .debug_str     0x0000036c      0x10f tmp/cc9cNAcD.ltrans6.ltrans.o
+ .debug_str     0x0000036c      0x133 tmp/cc9cNAcD.ltrans7.ltrans.o
+ .debug_str     0x0000036c      0x109 tmp/ccdSZTAF.debug.temp.o
+ .debug_str     0x0000036c      0x109 tmp/ccANkcNe.debug.temp.o
+ .debug_str     0x0000036c      0x12f tmp/ccLYQ83N.debug.temp.o
+
+.comment        0x00000000       0x46
+ .comment       0x00000000       0x46 main.o
+                                 0x47 (size before relaxing)
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans1.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans2.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans4.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans5.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans6.ltrans.o
+ .comment       0x00000046       0x47 tmp/cc9cNAcD.ltrans7.ltrans.o
+ .comment       0x00000046       0x47 tmp/ccdSZTAF.debug.temp.o
+ .comment       0x00000046       0x47 tmp/ccANkcNe.debug.temp.o
+ .comment       0x00000046       0x47 tmp/ccLYQ83N.debug.temp.o
+
+.ARM.attributes
+                0x00000000       0x2e
+ .ARM.attributes
+                0x00000000       0x2e main.o
+ .ARM.attributes
+                0x0000002e       0x2c tmp/cc9cNAcD.ltrans0.ltrans.o
+ .ARM.attributes
+                0x0000005a       0x2c tmp/cc9cNAcD.ltrans1.ltrans.o
+ .ARM.attributes
+                0x00000086       0x2c tmp/cc9cNAcD.ltrans2.ltrans.o
+ .ARM.attributes
+                0x000000b2       0x2c tmp/cc9cNAcD.ltrans3.ltrans.o
+ .ARM.attributes
+                0x000000de       0x2c tmp/cc9cNAcD.ltrans4.ltrans.o
+ .ARM.attributes
+                0x0000010a       0x2c tmp/cc9cNAcD.ltrans5.ltrans.o
+ .ARM.attributes
+                0x00000136       0x2c tmp/cc9cNAcD.ltrans6.ltrans.o
+ .ARM.attributes
+                0x00000162       0x2c tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.debug_frame    0x00000000       0xc8
+ .debug_frame   0x00000000       0x2c main.o
+ .debug_frame   0x0000002c       0x20 tmp/cc9cNAcD.ltrans0.ltrans.o
+ .debug_frame   0x0000004c       0x2c tmp/cc9cNAcD.ltrans2.ltrans.o
+ .debug_frame   0x00000078       0x20 tmp/cc9cNAcD.ltrans3.ltrans.o
+ .debug_frame   0x00000098       0x30 tmp/cc9cNAcD.ltrans7.ltrans.o
+
+.debug_line_str
+                0x00000000       0xf4
+ .debug_line_str
+                0x00000000       0xf4 tmp/ccdSZTAF.debug.temp.o
+                                 0x6e (size before relaxing)
+ .debug_line_str
+                0x000000f4       0x61 tmp/ccANkcNe.debug.temp.o
+ .debug_line_str
+                0x000000f4       0x81 tmp/ccLYQ83N.debug.temp.o

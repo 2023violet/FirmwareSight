@@ -175,3 +175,12 @@ P4 之后的公开契约集合是六个，全部 major = 1：
 - 对象与两侧均 `additionalProperties: false`。`state` 为 `reserved` / `none_found` / `unknown`；后两者的 `bytes` 为 `null`，绝不写 0。
 - 契约测试：`crates/firmwaresight-report/tests/diff_schema_contract.rs` 的 `script_reserve_is_optional_within_major_two_and_closed_when_present`。
 - `analysis:1` 不变，发布包的字节不变。发布包内的 `diff.json` 从不带此字段，因此在那里缺少它不代表没有预留。
+
+## D12 落地（2026-12-24，`ADR-0049`）：`diff:2` 的 `sources`
+
+- 可选字段，major 仍为 2：只有至少一侧的 MAP 列出 LTO 分区时才出现，否则文档逐字节不变。
+- 所有对象均 `additionalProperties: false`。`state` 为 `available` / `unavailable` / `no_partitions`；后两者的 `files`、`unattributed`、`total` 为 `null`，绝不写 0。
+- 某一侧的 DWARF 没有把任何分区字节归到该文件时，该侧为 `null`（未具名），不是 0：文件可能不存在，也可能在那一侧没有用 `-g` 编译。`files[]` 列出全部有变化的文件；30 条上限只用于文本、Markdown 与 HTML。
+- `name` 是去掉公共目录后的编译单元路径。公共目录以上的部分从不出现；若会露出 `Users` 或 `home` 下的用户目录，则只保留文件名。
+- 契约测试：`crates/firmwaresight-report/tests/diff_schema_contract.rs` 的 `sources_is_optional_within_major_two_and_closed_when_present`。
+- `analysis:1` 不变。发布包内的 `diff.json` 从不带此字段，因此在那里缺少它不代表没有 LTO 分区。

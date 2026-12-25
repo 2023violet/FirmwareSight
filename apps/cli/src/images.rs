@@ -33,8 +33,8 @@ use super::{
     AnalyzeArgs, DiffArgs, EXIT_OK, EXIT_PARSE_IMPORT, EXIT_STALE_BASELINE, EXIT_USAGE, GateArgs,
     SAME_DESTINATION, build_provenance, file_name, frames, gate_exit_code, git_state, inline,
     layout, map_state, open_store, outputs_collide, record, report_config_error,
-    report_export_error, report_recorded_provenance, severity_of, store_failure, write_export,
-    write_markdown,
+    report_export_error, report_recorded_provenance, severity_of, sources, store_failure,
+    write_export, write_markdown,
 };
 
 /// The project and the entries a run covers, in config order.
@@ -270,11 +270,15 @@ pub(crate) fn run_analyze(args: AnalyzeArgs, operation_id: &str) -> ExitCode {
             freshness_pair: None,
             text: (!args.json).then(|| {
                 format!(
-                    "{}{}{}{}",
+                    "{}{}{}{}{}",
                     render::render_human_with_reserve(
                         &dto,
                         &analysis.memory.region_usage,
                         &analysis.script_reserve()
+                    ),
+                    firmwaresight_report::sources::render_analysis(
+                        &sources::split(&analysis),
+                        false
                     ),
                     firmwaresight_report::inlining::render_analysis(&inline::attribution(
                         &analysis
@@ -677,6 +681,12 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             Base::File(analysis, _) => frames::frames(analysis, None),
             Base::Stored(..) | Base::Absent { .. } => frames::stored(),
         };
+        // ADR-0049: nor what splits its LTO partitions.
+        let base_sources = match &base {
+            Base::File(analysis, _) => sources::split(analysis),
+            Base::Stored(_, stored) => sources::stored(stored.0.attribution.as_ref()),
+            Base::Absent { .. } => sources::stored(None),
+        };
         let absent = match base {
             Base::File(analysis, _) => Ok((
                 DiffSnapshotInput::from_snapshot(&analysis.snapshot),
@@ -778,12 +788,15 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             &frames::frames(&target, None),
             &result.symbol_changes,
         );
+        let source_diff =
+            firmwaresight_core::domain::sources::compare(base_sources, sources::split(&target));
         let dto = DiffResultDto::from_diff(&result)
             .with_freshness(base_freshness.as_ref(), target_freshness.as_ref())
             .with_script_reserve(&reserve_diff)
             .with_inlining(&inline_diff)
             .with_layout(&layout_diff)
-            .with_frames(&frame_diff);
+            .with_frames(&frame_diff)
+            .with_sources(&source_diff);
         let (flash, ram) = images::diff_cells(&result);
         rows.push(ImageRow {
             name: entry.name.clone(),
@@ -803,12 +816,13 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             freshness_pair: None,
             text: (!args.json).then(|| {
                 format!(
-                    "{}{}{}{}{}",
+                    "{}{}{}{}{}{}",
                     diff_render::render_human_with_reserve(&result, &reserve_diff),
                     diff_render::render_freshness(
                         base_freshness.as_ref(),
                         target_freshness.as_ref()
                     ),
+                    firmwaresight_report::sources::render_diff(dto.sources.as_ref()),
                     firmwaresight_report::inlining::render_diff(&inline_diff),
                     firmwaresight_report::layout::render_diff(&layout_diff),
                     firmwaresight_report::frames::render_diff(&frame_diff)
@@ -816,8 +830,9 @@ pub(crate) fn run_diff(args: DiffArgs, operation_id: &str) -> ExitCode {
             }),
             markdown: args.markdown.is_some().then(|| {
                 format!(
-                    "{}{}{}{}",
+                    "{}{}{}{}{}",
                     markdown::comparison_with_reserve(&result, &reserve_diff),
+                    firmwaresight_report::sources::markdown_diff(dto.sources.as_ref()),
                     firmwaresight_report::inlining::markdown_diff(&inline_diff),
                     firmwaresight_report::layout::markdown_diff(&layout_diff),
                     firmwaresight_report::frames::markdown_diff(&frame_diff)

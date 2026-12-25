@@ -1,5 +1,6 @@
-//! DWARF evidence: inline records (ADR-0046 P1, P2, P4; slice D11-1), struct and union layout (D11-2) and
-//! per-function frame sizes from `.debug_frame` (D11-3).
+//! DWARF evidence: inline records (ADR-0046 P1, P2, P4; slice D11-1), struct and union layout (D11-2),
+//! per-function frame sizes from `.debug_frame` (D11-3), and the source file each address was written in
+//! (ADR-0049), which is read only for a build whose MAP lists LTO partitions.
 //!
 //! `gimli` is used here and nowhere else, behind the `dwarf` feature. Core receives plain facts
 //! ([`InlineEvidence`], [`LayoutEvidence`], [`FrameEvidence`]): address ranges, names, offsets and sizes,
@@ -12,6 +13,7 @@
 use firmwaresight_core::domain::frames::FrameEvidence;
 use firmwaresight_core::domain::inlining::InlineEvidence;
 use firmwaresight_core::domain::layout::LayoutEvidence;
+use firmwaresight_core::domain::sources::SourceEvidence;
 
 /// The largest `.debug_info` read, after decompression.
 pub const MAX_DEBUG_INFO_BYTES: usize = 64 << 20;
@@ -41,6 +43,8 @@ pub const NO_DEBUG_INFO_LAYOUT: &str =
     "the image carries no DWARF (.debug_info); build it with -g to see struct and union layout";
 /// Why an image without `.debug_frame` has no frame sizes.
 pub const NO_DEBUG_FRAME: &str = "the image carries no call frame information (.debug_frame); build it with -g to see frame sizes";
+/// Why the LTO partitions of an image without `.debug_info` are not split.
+pub const NO_DEBUG_INFO_SOURCES: &str = "the image carries no DWARF (.debug_info); build it with -g to split LTO partitions by source file";
 /// What a build of FirmwareSight without the `dwarf` feature says.
 pub const NOT_BUILT_IN: &str = "this build of FirmwareSight was made without DWARF support";
 
@@ -70,6 +74,21 @@ pub fn evidence(bytes: &[u8]) -> DwarfEvidence {
     reader::read(bytes)
 }
 
+/// The source file each address of an ELF image was written in (ADR-0049). Read on its own, after the MAP says
+/// that the build has LTO partitions: no other build pays for it.
+#[cfg(feature = "dwarf")]
+#[must_use]
+pub fn source_evidence(bytes: &[u8]) -> SourceEvidence {
+    reader::read_sources(bytes)
+}
+
+/// The source file each address of an ELF image was written in (ADR-0049).
+#[cfg(not(feature = "dwarf"))]
+#[must_use]
+pub fn source_evidence(_bytes: &[u8]) -> SourceEvidence {
+    SourceEvidence::unavailable(NOT_BUILT_IN)
+}
+
 /// The inline evidence of an ELF image (ADR-0046 D11-1).
 #[must_use]
 pub fn inline_evidence(bytes: &[u8]) -> InlineEvidence {
@@ -97,6 +116,7 @@ mod reader {
     use firmwaresight_core::domain::layout::{
         Aggregate, LayoutEvidence, LayoutRecords, MemberRecord, TypeRecord,
     };
+    use firmwaresight_core::domain::sources::SourceEvidence;
     use gimli::{AttributeValue, EndianSlice, RunTimeEndian};
     use object::{Object, ObjectSection, SectionKind};
 
@@ -105,7 +125,10 @@ mod reader {
     use super::{
         DwarfEvidence, MAX_DEBUG_INFO_BYTES, MAX_DEPTH, MAX_DIES, MAX_ORIGIN_HOPS,
         MAX_RANGES_PER_DIE, MAX_TYPE_HOPS, NO_DEBUG_INFO, NO_DEBUG_INFO_LAYOUT,
+        NO_DEBUG_INFO_SOURCES,
     };
+
+    mod sources;
 
     type R<'a> = EndianSlice<'a, RunTimeEndian>;
 
@@ -165,7 +188,10 @@ mod reader {
         unit: &gimli::Unit<R<'a>>,
         entry: &gimli::DebuggingInformationEntry<R<'a>>,
         code: &[(u64, u64)],
+        consequence: &str,
     ) -> Result<Vec<(u64, u64)>, String> {
+        let unreadable =
+            |error: gimli::Error| format!("the DWARF could not be read ({error}); {consequence}");
         let mut out = Vec::new();
         let mut iter = dwarf.die_ranges(unit, entry).map_err(unreadable)?;
         while let Some(range) = iter.next().map_err(unreadable)? {
@@ -175,7 +201,7 @@ mod reader {
             if range.end > range.begin && in_code {
                 if out.len() == MAX_RANGES_PER_DIE {
                     return Err(format!(
-                        "a DWARF entry has more than {MAX_RANGES_PER_DIE} address ranges; functions are not split by inlining"
+                        "a DWARF entry has more than {MAX_RANGES_PER_DIE} address ranges; {consequence}"
                     ));
                 }
                 out.push((range.begin & !1, range.end & !1));
@@ -192,6 +218,62 @@ mod reader {
         Other,
     }
 
+    fn endian(file: &object::File<'_>) -> RunTimeEndian {
+        if file.is_little_endian() {
+            RunTimeEndian::Little
+        } else {
+            RunTimeEndian::Big
+        }
+    }
+
+    /// The image's code sections, as address ranges.
+    fn code(file: &object::File<'_>) -> Vec<(u64, u64)> {
+        file.sections()
+            .filter(|section| section.kind() == SectionKind::Text && section.size() > 0)
+            .map(|section| {
+                (
+                    section.address(),
+                    section.address().saturating_add(section.size()),
+                )
+            })
+            .collect()
+    }
+
+    /// The image's DWARF sections, decompressed where they are compressed.
+    fn load<'a>(file: &object::File<'a>) -> Result<gimli::DwarfSections<Cow<'a, [u8]>>, LoadError> {
+        let info = file
+            .section_by_name(".debug_info")
+            .ok_or(LoadError::NoDebugInfo)?;
+        if info.size() > MAX_DEBUG_INFO_BYTES as u64 {
+            return Err(LoadError::TooLarge(".debug_info"));
+        }
+        gimli::DwarfSections::load(|id| match file.section_by_name(id.name()) {
+            None => Ok(Cow::Borrowed(&[][..])),
+            Some(section) => {
+                let data = section
+                    .uncompressed_data()
+                    .map_err(|error| LoadError::Decompress(id.name(), error.to_string()))?;
+                if data.len() > MAX_DEBUG_INFO_BYTES {
+                    return Err(LoadError::TooLarge(id.name()));
+                }
+                Ok(data)
+            }
+        })
+    }
+
+    pub(super) fn read_sources(bytes: &[u8]) -> SourceEvidence {
+        let read = || {
+            let file = object::File::parse(bytes).map_err(|error| {
+                LoadError::Elf(error.to_string()).reason(sources::SOURCES, NO_DEBUG_INFO_SOURCES)
+            })?;
+            let sections = load(&file)
+                .map_err(|error| error.reason(sources::SOURCES, NO_DEBUG_INFO_SOURCES))?;
+            let dwarf = sections.borrow(|section| EndianSlice::new(section, endian(&file)));
+            sources::records(&dwarf, &file, &code(&file))
+        };
+        read().map_or_else(SourceEvidence::unavailable, SourceEvidence::Available)
+    }
+
     pub(super) fn read(bytes: &[u8]) -> DwarfEvidence {
         let file = match object::File::parse(bytes) {
             Ok(file) => file,
@@ -204,48 +286,15 @@ mod reader {
                 };
             }
         };
-        let endian = if file.is_little_endian() {
-            RunTimeEndian::Little
-        } else {
-            RunTimeEndian::Big
-        };
-        let load = |id: gimli::SectionId| -> Result<Cow<'_, [u8]>, LoadError> {
-            match file.section_by_name(id.name()) {
-                None => Ok(Cow::Borrowed(&[][..])),
-                Some(section) => {
-                    let data = section
-                        .uncompressed_data()
-                        .map_err(|error| LoadError::Decompress(id.name(), error.to_string()))?;
-                    if data.len() > MAX_DEBUG_INFO_BYTES {
-                        return Err(LoadError::TooLarge(id.name()));
-                    }
-                    Ok(data)
-                }
-            }
-        };
-        let code: Vec<(u64, u64)> = file
-            .sections()
-            .filter(|section| section.kind() == SectionKind::Text && section.size() > 0)
-            .map(|section| {
-                (
-                    section.address(),
-                    section.address().saturating_add(section.size()),
-                )
-            })
-            .collect();
+        let endian = endian(&file);
+        let code = code(&file);
         let frames = cfi::evidence(&file, endian, &code);
         let failed = |error: LoadError| DwarfEvidence {
             inlining: InlineEvidence::unavailable(error.reason(INLINE, NO_DEBUG_INFO)),
             layout: LayoutEvidence::unavailable(error.reason(LAYOUT, NO_DEBUG_INFO_LAYOUT)),
             frames: frames.clone(),
         };
-        let Some(info) = file.section_by_name(".debug_info") else {
-            return failed(LoadError::NoDebugInfo);
-        };
-        if info.size() > MAX_DEBUG_INFO_BYTES as u64 {
-            return failed(LoadError::TooLarge(".debug_info"));
-        }
-        let sections = match gimli::DwarfSections::load(load) {
+        let sections = match load(&file) {
             Ok(sections) => sections,
             Err(error) => return failed(error),
         };
@@ -345,7 +394,7 @@ mod reader {
                 }
                 let tag = entry.tag();
                 let kind = if tag == gimli::DW_TAG_subprogram {
-                    let code = ranges(dwarf, &unit, entry, code)?;
+                    let code = ranges(dwarf, &unit, entry, code, INLINE)?;
                     let concrete = !code.is_empty();
                     records.subprograms.extend(code);
                     Open::Subprogram(concrete)
@@ -359,7 +408,7 @@ mod reader {
                         .map(|(_, kind)| *kind)
                         .find(|kind| *kind != Open::Other);
                     if enclosing == Some(Open::Subprogram(true)) {
-                        let code = ranges(dwarf, &unit, entry, code)?;
+                        let code = ranges(dwarf, &unit, entry, code, INLINE)?;
                         let origin = entry
                             .offset()
                             .to_debug_info_offset(&unit.header)

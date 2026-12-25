@@ -1,10 +1,12 @@
 //! The DWARF inline reader (ADR-0046 D11-1) on the committed `-g` builds in `fixtures/elf/dwarf`, and on the
-//! same sources built without `-g` in `fixtures/elf/lto`.
+//! same sources built without `-g` in `fixtures/elf/lto`; and the source-file reader (ADR-0049) on
+//! `fixtures/elf/sources`.
 
 use std::path::{Path, PathBuf};
 
 use firmwaresight_artifact::dwarf;
 use firmwaresight_core::domain::inlining::InlineEvidence;
+use firmwaresight_core::domain::sources::SourceEvidence;
 
 fn fixture(relative: &str) -> Vec<u8> {
     let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -83,4 +85,91 @@ fn a_build_without_the_feature_says_so() {
         matches!(&evidence, InlineEvidence::Unavailable { reason } if reason.contains("without DWARF support")),
         "{evidence:?}"
     );
+}
+
+#[cfg(feature = "dwarf")]
+#[test]
+fn every_piece_of_an_lto_build_names_the_unit_it_was_written_in() {
+    let bytes = fixture("sources/one/firmware.elf");
+    let SourceEvidence::Available(records) = dwarf::source_evidence(&bytes) else {
+        panic!("the fixture is built with -g");
+    };
+    assert_eq!(
+        dwarf::source_evidence(&bytes),
+        SourceEvidence::Available(records.clone())
+    );
+    // The partitions' own units name no file, and every definition is found through its links.
+    let names: Vec<&str> = records
+        .units
+        .iter()
+        .map(|unit| unit.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "/work/one/source/app/main.c",
+            "../../source/control/loop.c",
+            "/work/one/source/control/filter.c",
+            "/work/one/source/telemetry/frames.c",
+        ]
+    );
+    assert!(records.pieces.iter().all(|piece| piece.unit.is_some()));
+    let of = |file: &str, level: u32| -> Vec<u64> {
+        records
+            .pieces
+            .iter()
+            .filter(|piece| {
+                piece.level == level && piece.unit.is_some_and(|unit| names[unit].ends_with(file))
+            })
+            .map(|piece| piece.end - piece.begin)
+            .collect()
+    };
+    assert!(
+        !of("filter.c", 1).is_empty(),
+        "filter_apply is inlined into control_step"
+    );
+    assert_eq!(of("filter.c", 0), [20], "and leaves only its table");
+    assert!(!of("frames.c", 1).is_empty(), "ring_mix, from ring.h");
+    assert!(of("frames.c", 0).contains(&48), "the static buffer");
+}
+
+#[cfg(feature = "dwarf")]
+#[test]
+fn source_evidence_without_dwarf_or_without_an_elf_is_a_reason() {
+    assert_eq!(
+        dwarf::source_evidence(&fixture("lto/full/firmware.elf")),
+        SourceEvidence::unavailable(dwarf::NO_DEBUG_INFO_SOURCES)
+    );
+    assert!(matches!(
+        dwarf::source_evidence(b"not an ELF image"),
+        SourceEvidence::Unavailable { .. }
+    ));
+}
+
+#[cfg(feature = "dwarf")]
+#[test]
+fn code_the_linker_discarded_claims_nothing_where_memory_starts_at_0() {
+    // `hal_unused` was discarded and its DWARF left at address 0. Its inline sites do not start at 0: DWARF 5
+    // states them relative to it, which puts them inside the live code.
+    let SourceEvidence::Available(records) =
+        dwarf::source_evidence(&fixture("sources/zero/firmware.elf"))
+    else {
+        panic!("the fixture is built with -g");
+    };
+    let of = |file: &str| -> Vec<(u32, u64)> {
+        records
+            .pieces
+            .iter()
+            .filter(|piece| {
+                piece
+                    .unit
+                    .is_some_and(|unit| records.units[unit].name.ends_with(file))
+            })
+            .map(|piece| (piece.level, piece.end - piece.begin))
+            .collect()
+    };
+    let hal = of("hal.c");
+    assert_eq!(hal.len(), 2, "hal_ready and hal_port are left: {hal:?}");
+    assert!(hal.iter().all(|(level, _)| *level == 0), "{hal:?}");
+    assert!(!of("filter.c").is_empty());
 }

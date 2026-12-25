@@ -59,6 +59,13 @@ The five biggest Flash movers over the three FalconFOC builds (dry, locked, powe
 
 In a history that crosses the switch to LTO, the source objects drop to 0 and `LTO partitions` rises from 0. That is what the MAPs say; the trend does not group them.
 
+## Merge with ADR-0049
+
+Both commits were made from `5915673` and merged with `main` `7ed79a1`, which splits the LTO partitions by source file.
+
+- **One correction.** An early-debug object goes under the folded `LTO partitions` key, and the split asked that key whether a build has partitions. A build with `-g` and `-flto-partition=none` has such objects and no partition, so the merged code would have shown it as split into no files. The split now asks for a partition by name, with a test.
+- **`main`'s binary against the merged one,** 226 `analyze` and `diff` runs over the fixtures and ten builds outside the repository, comparing stdout, stderr, Markdown, HTML and the summary: the 162 without early-debug objects are identical. In the other 64, no `debug.temp` name is left and the source-file block is the same.
+
 ## Gate
 
-`scripts/check.py`, its four groups run separately on Windows over both commits together: rust 3/3 (1,685 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. The desktop window was not opened, and CI has not run.
+After the merge, `scripts/check.py`, its four groups run separately on Windows: rust 3/3 (1,719 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. The desktop window was not opened, and CI has not run.
