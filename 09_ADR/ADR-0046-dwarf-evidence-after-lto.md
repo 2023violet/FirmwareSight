@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.9.0"
 status: "BASELINE"
 owner: "Engineering"
-last_updated: "2026-12-03"
+last_updated: "2026-12-24"
 ---
 
 # ADR-0046: DWARF evidence after link-time optimization
@@ -102,6 +102,7 @@ What the implementation of inline attribution settled, against P1–P4 and the o
   - A function symbol whose start lies in no DWARF function is **unattributed**, counted with its bytes, never "all its own code" (P2).
   - An inline record without ranges, and one whose origin cannot be named, are counted apart. Neither is shown as a 0-byte site.
   - Only ranges inside the image's code sections count. The linker leaves the DWARF of a function it discarded pointing at address 0, which on a part whose flash starts at 0 would look like real code.
+  - *(Added 2026-12-24.)* **Where code starts at address 0, a function that begins at 0 counts as discarded, with every site inlined into it.** The rule above is not enough there: the discarded function lies inside a code section, and DWARF 5 states its sites relative to that 0, so they lie at small nonzero addresses inside live code. The committed image `fixtures/elf/sources/zero` read "70 of 294 function bytes" for a true 52. ADR-0049 has the same rule (its clarification 4). The cost: DWARF does not tell a live function at 0 from a discarded one, so a live one is unattributed, not split. An image without code at address 0 reads as before.
   - Every byte is counted once. A function described by two units (LTO's early debug and its partition, say) gives the same site twice; it is read once.
   - An origin is named by its `DW_AT_name`, through `abstract_origin` and `specification`. Two different functions with one name, two `static init` in two files say, are summed under that name. Qualified names wait for a user who needs them.
   - Ranges and symbols are compared with bit 0 cleared, as Thumb requires. On an instruction set with odd addresses that could shift one byte; FirmwareSight's targets have none.

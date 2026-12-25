@@ -233,3 +233,21 @@ fn symbols_in_debug_sections_leave_the_comparison_so_g_reads_as_without_it() {
     let plain = text(&run(&["diff", PLAIN_NOLTO, PLAIN_PARTIAL]).stdout);
     assert!(!plain.contains("debug sections"), "{plain}");
 }
+
+#[test]
+fn a_discarded_function_is_not_counted_as_inlined_where_memory_starts_at_0() {
+    const ONE: &str = "fixtures/elf/sources/one/firmware.elf";
+    const ZERO: &str = "fixtures/elf/sources/zero/firmware.elf";
+    let analyzed = text(&run(&["analyze", ZERO]).stdout);
+    assert!(
+        analyzed.contains("52 of 294 function bytes"),
+        "28 B of filter_apply and 24 B of ring_mix: {analyzed}"
+    );
+    assert!(!analyzed.contains("hal_mask"), "{analyzed}");
+
+    let document = run(&["diff", ONE, ZERO, "--json"]);
+    validate(&json(&document));
+    let compared = text(&document.stdout);
+    assert!(compared.contains("ring_mix"), "{compared}");
+    assert!(!compared.contains("hal_mask"), "{compared}");
+}

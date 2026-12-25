@@ -181,8 +181,8 @@ mod reader {
     }
 
     /// A DIE's address ranges that lie in the image's code. The linker leaves the DWARF of a function it
-    /// discarded in place, pointing at address 0 (or another tombstone); on a part whose flash starts at 0
-    /// that would look like real code, so a range outside every code section is dropped.
+    /// discarded in place, pointing at address 0 (or another tombstone), so a range outside every code
+    /// section is dropped. Where code starts at 0, [`function_ranges`] drops the rest.
     fn ranges<'a>(
         dwarf: &gimli::Dwarf<R<'a>>,
         unit: &gimli::Unit<R<'a>>,
@@ -210,9 +210,29 @@ mod reader {
         Ok(out)
     }
 
+    /// A function's address ranges, or none when the linker discarded it.
+    ///
+    /// The linker leaves the DWARF of a function it discarded in place, moved to address 0. On a part whose
+    /// memory starts there it would claim the vector table and live code, so a function with a range that
+    /// begins at 0 has no code. Its inline sites have to go with it: DWARF 5 states them relative to that 0,
+    /// so they do not start at 0 themselves.
+    fn function_ranges<'a>(
+        dwarf: &gimli::Dwarf<R<'a>>,
+        unit: &gimli::Unit<R<'a>>,
+        entry: &gimli::DebuggingInformationEntry<R<'a>>,
+        code: &[(u64, u64)],
+        consequence: &str,
+    ) -> Result<Vec<(u64, u64)>, String> {
+        let mut out = ranges(dwarf, unit, entry, code, consequence)?;
+        if out.iter().any(|(begin, _)| *begin == 0) {
+            out.clear();
+        }
+        Ok(out)
+    }
+
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Open {
-        /// A function with code (`true`) or an abstract or declared one (`false`).
+        /// A function with code (`true`), or an abstract, declared or discarded one (`false`).
         Subprogram(bool),
         Inline,
         Other,
@@ -394,14 +414,14 @@ mod reader {
                 }
                 let tag = entry.tag();
                 let kind = if tag == gimli::DW_TAG_subprogram {
-                    let code = ranges(dwarf, &unit, entry, code, INLINE)?;
+                    let code = function_ranges(dwarf, &unit, entry, code, INLINE)?;
                     let concrete = !code.is_empty();
                     records.subprograms.extend(code);
                     Open::Subprogram(concrete)
                 } else if tag == gimli::DW_TAG_inlined_subroutine {
                     // The nearest enclosing function or inline site decides: inside a concrete function
                     // this is an outermost site; inside another site it is nested and already counted;
-                    // inside an abstract function it describes no code of this image.
+                    // inside an abstract or discarded function it describes no code of this image.
                     let enclosing = open
                         .iter()
                         .rev()

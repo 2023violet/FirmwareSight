@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use firmwaresight_core::domain::sources::{SourcePiece, SourceRecords, SourceUnit};
 use object::{Object, ObjectSymbol, SymbolKind};
 
-use super::{AttributeValue, MAX_DEPTH, MAX_DIES, MAX_ORIGIN_HOPS, Open, R, global_ref, ranges};
+use super::{
+    AttributeValue, MAX_DEPTH, MAX_DIES, MAX_ORIGIN_HOPS, Open, R, function_ranges, global_ref,
+    ranges,
+};
 
 pub(super) const SOURCES: &str = "LTO partitions are not split by source file";
 
@@ -128,13 +131,7 @@ pub(super) fn records(
                 links.insert(at, global_ref(&unit, value).unwrap_or(NOWHERE));
             }
             if function {
-                let mut code = ranges(dwarf, &unit, entry, code, SOURCES)?;
-                // The linker leaves the DWARF of a function it discarded in place, moved to address 0. On a
-                // part whose memory starts there it would claim the vector table. Its inline sites have to
-                // go with it: DWARF 5 states them relative to that 0, so they do not start at 0 themselves.
-                if code.iter().any(|(begin, _)| *begin == 0) {
-                    code.clear();
-                }
+                let code = function_ranges(dwarf, &unit, entry, code, SOURCES)?;
                 open.push((depth, Open::Subprogram(!code.is_empty()), 0));
                 found.extend(code.into_iter().map(|(begin, end)| Found {
                     begin,
@@ -143,7 +140,7 @@ pub(super) fn records(
                     at,
                 }));
             } else if inlined {
-                // Inside an abstract function a site describes no code of this image.
+                // Inside an abstract or discarded function a site describes no code of this image.
                 let Some(level) = open
                     .last()
                     .filter(|(_, kind, _)| *kind != Open::Subprogram(false))
@@ -161,7 +158,7 @@ pub(super) fn records(
                     });
                 }
             } else if let Some(address) = fixed_address(dwarf, &unit, entry)
-                // A discarded variable, as above.
+                // A discarded variable is moved to 0, as a function is.
                 && address != 0
                 && let Some(size) = sizes.get(&address)
             {

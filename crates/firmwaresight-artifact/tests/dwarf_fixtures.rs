@@ -173,3 +173,28 @@ fn code_the_linker_discarded_claims_nothing_where_memory_starts_at_0() {
     assert!(hal.iter().all(|(level, _)| *level == 0), "{hal:?}");
     assert!(!of("filter.c").is_empty());
 }
+
+#[cfg(feature = "dwarf")]
+#[test]
+fn a_discarded_function_inlines_nothing_into_live_code_where_memory_starts_at_0() {
+    // `hal_unused` holds the only calls of `hal_mask`. The linker discarded it and left its DWARF at address 0,
+    // so its inline sites lie inside `telemetry_name` and `telemetry_push`.
+    let InlineEvidence::Available(records) =
+        dwarf::inline_evidence(&fixture("sources/zero/firmware.elf"))
+    else {
+        panic!("the fixture is built with -g");
+    };
+    let mut origins: Vec<&str> = records
+        .sites
+        .iter()
+        .map(|site| site.origin.as_str())
+        .collect();
+    origins.sort_unstable();
+    origins.dedup();
+    assert_eq!(origins, ["filter_apply", "ring_mix"]);
+    assert!(
+        records.subprograms.iter().all(|(begin, _)| *begin != 0),
+        "{:?}",
+        records.subprograms
+    );
+}
