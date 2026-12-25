@@ -155,6 +155,7 @@ What the implementation of per-function frame sizes settled, against P2–P4 and
   - Function symbols at one address are one function: weak aliases, typically the vendor's interrupt handlers. A non-weak symbol names it first, then the first by name.
   - A function that no FDE starts at has an unknown frame, never 0 (P2): assembly without CFI, or a library built without it.
   - An FDE at no function symbol is counted. An FDE outside every code section, left by a function the linker discarded, is counted apart, as for inlining.
+  - *(Added 2026-12-24.)* **Where code starts at address 0, an FDE that starts at 0 is not used, and is counted apart.** The linker leaves a discarded function's FDE there, inside the code section. A function at 0 took the larger of the two frames: one with a frame of 0 B read 128 B. An FDE does not say whether its function was discarded, so the frame of a function at 0 is unknown, even where nothing was discarded; its `.su` row, if given, is then its only size. An image without code at address 0 reads as before.
   - Two FDEs at one start give the larger frame: two units describing one function.
 - **`.su`, where present (P3).**
   - `analyze --su PATH` reads GCC's `-fstack-usage` rows. It is repeatable, and takes a file or a directory walked for `*.su` without following links.

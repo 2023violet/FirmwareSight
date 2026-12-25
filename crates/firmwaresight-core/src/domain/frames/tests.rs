@@ -33,6 +33,7 @@ fn evidence(fdes: Vec<FdeRecord>) -> FrameEvidence {
     FrameEvidence::Available(FrameRecords {
         fdes,
         outside_code: 0,
+        at_zero: 0,
     })
 }
 

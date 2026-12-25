@@ -1315,6 +1315,7 @@ fn frames_are_optional_within_major_two_and_closed_when_present() {
             &FrameEvidence::Available(FrameRecords {
                 fdes,
                 outside_code: 0,
+                at_zero: 0,
             }),
             &symbols,
             None,

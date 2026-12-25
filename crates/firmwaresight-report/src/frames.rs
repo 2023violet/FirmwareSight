@@ -307,6 +307,7 @@ pub fn render_analysis(frames: &Frames, asked: bool) -> String {
         functions,
         unmatched_fdes,
         outside_code,
+        at_zero,
         su,
     } = frames
     else {
@@ -350,6 +351,11 @@ pub fn render_analysis(frames: &Frames, asked: bool) -> String {
     if *outside_code > 0 {
         first.push_str(&format!(
             " {outside_code} entry(ies) lie outside the image's code sections (code the linker discarded, typically)."
+        ));
+    }
+    if *at_zero > 0 {
+        first.push_str(&format!(
+            " {at_zero} entry(ies) at address 0 not used: the linker leaves a discarded function's entry there, so the frame of a function at address 0 is unknown."
         ));
     }
     out.push_str(&text::wrap(&first, "  ", "  "));
@@ -436,6 +442,7 @@ mod tests {
             ],
             unmatched_fdes: 0,
             outside_code: 2,
+            at_zero: 0,
             su: Some(SuCheck {
                 rows: 3,
                 compared: 2,

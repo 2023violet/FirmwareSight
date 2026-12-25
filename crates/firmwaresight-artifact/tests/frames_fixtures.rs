@@ -131,3 +131,28 @@ fn a_build_without_g_has_no_frames_and_says_why() {
     #[cfg(not(feature = "dwarf"))]
     assert_eq!(reason, dwarf::NOT_BUILT_IN);
 }
+
+#[cfg(feature = "dwarf")]
+#[test]
+fn a_discarded_function_gives_no_frame_to_a_function_at_address_0() {
+    use firmwaresight_core::domain::identity::Fact;
+
+    // `hal_unused` reserves 16 B. The linker discarded it and left its entry at address 0, inside `.text`.
+    let elf = root().join("sources/zero/firmware.elf");
+    let analysis =
+        firmwaresight_artifact::analyze(&firmwaresight_artifact::AnalysisRequest::new(elf))
+            .expect("the fixture analyzes");
+    let mut symbols = analysis.snapshot.symbols().to_vec();
+    let mut reset = symbols
+        .iter()
+        .find(|symbol| symbol.name.value().is_some_and(|name| name == "hal_ready"))
+        .expect("hal_ready is in the image")
+        .clone();
+    reset.name = Fact::known("reset".to_owned());
+    reset.address = Fact::known(1);
+    symbols.push(reset);
+
+    let frames = frames(&analysis.frames, &symbols, None);
+    assert_eq!(frame(&frames, "reset"), Frame::NoFde);
+    assert_eq!(frame(&frames, "control_step"), Frame::Bytes(24));
+}

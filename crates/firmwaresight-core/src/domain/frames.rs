@@ -49,6 +49,9 @@ pub struct FrameRecords {
     pub fdes: Vec<FdeRecord>,
     /// FDEs left pointing outside every code section: the linker discarded their function.
     pub outside_code: u64,
+    /// FDEs that start at address 0 inside a code section. The linker leaves a discarded function's FDE
+    /// there, so none of them is taken for the frame of a function at 0.
+    pub at_zero: u64,
 }
 
 /// A build's frame evidence, or why there is none.
@@ -104,7 +107,8 @@ pub enum Frame {
     Bytes(u64),
     /// The CFA is given as an expression, or the FDE has no row.
     Unknown,
-    /// No FDE starts where the function starts: assembly without CFI, or a library built without it.
+    /// No FDE starts where the function starts: assembly without CFI, or a library built without it. Also a
+    /// function at address 0, where an FDE may be a discarded function's.
     NoFde,
 }
 
@@ -180,8 +184,10 @@ pub enum Frames {
         functions: Vec<FunctionFrame>,
         /// FDEs that start at no function symbol: code without a symbol, or a symbol without a type.
         unmatched_fdes: u64,
-        /// FDEs whose function the linker discarded.
+        /// FDEs outside every code section: the linker discarded their function.
         outside_code: u64,
+        /// FDEs at address 0 inside a code section, not used: see [`FrameRecords::at_zero`].
+        at_zero: u64,
         /// `None` when no `.su` was given.
         su: Option<SuCheck>,
     },
@@ -289,6 +295,7 @@ pub fn frames(evidence: &FrameEvidence, symbols: &[Symbol], su: Option<&[SuRow]>
         functions,
         unmatched_fdes,
         outside_code: records.outside_code,
+        at_zero: records.at_zero,
         su,
     }
 }

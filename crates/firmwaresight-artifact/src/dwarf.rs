@@ -936,8 +936,8 @@ mod reader {
             let bases = BaseAddresses::default();
             let mut context = Box::new(UnwindContext::new());
             let mut entries = section.entries(&bases);
-            let (mut fdes, mut outside_code, mut read, mut work) =
-                (Vec::new(), 0u64, 0usize, 0usize);
+            let (mut fdes, mut outside_code, mut at_zero, mut read, mut work) =
+                (Vec::new(), 0u64, 0u64, 0usize, 0usize);
             while let Some(entry) = entries.next().map_err(unreadable)? {
                 let CieOrFde::Fde(partial) = entry else {
                     continue;
@@ -967,6 +967,12 @@ mod reader {
                 let in_code = code.iter().any(|&(lo, hi)| lo <= start && end <= hi);
                 if end <= start || !in_code {
                     outside_code += 1;
+                    continue;
+                }
+                // Where code starts at 0, a discarded function's FDE lies inside it, as for inlining. It
+                // would give its frame to a function there.
+                if start == 0 {
+                    at_zero += 1;
                     continue;
                 }
                 let mut table = fde
@@ -1006,7 +1012,11 @@ mod reader {
                     frame_pointer,
                 });
             }
-            Ok(FrameRecords { fdes, outside_code })
+            Ok(FrameRecords {
+                fdes,
+                outside_code,
+                at_zero,
+            })
         }
     }
 }

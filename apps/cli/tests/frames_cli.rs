@@ -263,3 +263,18 @@ fn the_same_comparison_twice_is_the_same_document() {
     let second = run(&["diff", V1, V2, "--json"]).stdout;
     assert_eq!(first, second);
 }
+
+#[test]
+fn the_entry_of_a_discarded_function_at_address_0_is_counted_apart() {
+    let output = run(&["analyze", "fixtures/elf/sources/zero/firmware.elf"]);
+    let stdout = text(&output.stdout)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        stdout.contains("6 function(s), 6 with a frame size. 1 entry(ies) at address 0 not used:"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("start at no function symbol"), "{stdout}");
+    assert!(!stdout.contains("outside the image's code"), "{stdout}");
+}
