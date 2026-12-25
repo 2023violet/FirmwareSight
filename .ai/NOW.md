@@ -5,12 +5,12 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "CURRENT_INDEX"
 owner: "Engineering"
-last_updated: "2026-12-23"
+last_updated: "2026-12-24"
 ---
 
 # FirmwareSight Now
 
-This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The latest `main` below was verified on 2026-12-23; older SHAs are as recorded when each batch closed.
+This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The latest `main` below was verified on 2026-12-24; older SHAs are as recorded when each batch closed.
 
 ## Code and CI
 
@@ -31,8 +31,9 @@ This file is overwritten, never appended. History lives in [archive/](archive/20
 - **D12 step 2 (on `main` at `f897d5f`, not released):** `fwsight gate` counts a growth review accepted in `firmwaresight-accepted.toml` (ADR-0047). `tao` moved to 0.37.2 for RUSTSEC-2026-0717 (`8540527`).
 - **D12 step 3 (on `main` at `ad793e0`, not released):** `analyze` and `diff` show the RAM a GNU ld script reserves as a line of its own (ADR-0048).
 - **Since v0.10.0 (on `main`, not released), also performance** with identical output: MAP parsing, frame comparison and object lookups no longer scale quadratically (PERF-01, PERF-02), CI tool cache and damaged-input tests (PERF-03), and `diff` of large images with a third less memory (PERF-04). See the [changelog](../CHANGELOG.md).
-- **In review (branch `claude/focused-cannon-9f8248`, not on `main`):** object rows for input sections without a leading dot ([evidence/D12-UNDOTTED-ROWS](../evidence/D12-UNDOTTED-ROWS/README.md)). Builds stored earlier keep the gap.
-- **Latest `main`:** `ad793e0`. CI run `51392945382`: 10 of 11 jobs passed, `Package macOS` among them; `macOS Core Smoke` was cancelled, so the macOS tests are not verified for this commit. The last fully green run is `51287297081` on `0191ca9`. Read Git for anything later.
+- **D12 undotted rows (on `main` at `5915673`, not released):** object rows for input sections without a leading dot ([evidence/D12-UNDOTTED-ROWS](../evidence/D12-UNDOTTED-ROWS/README.md)). Builds stored earlier keep the gap.
+- **D12 step 4 (branch `docs/adr-0049`, not on `main`):** research and a draft only, [ADR-0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md) (PROPOSED).
+- **Latest `main`:** `5915673`. CI run `51486996432`: 11 of 11 jobs passed, both macOS jobs included. Read Git for anything later.
 
 ## Gates
 
@@ -58,7 +59,7 @@ GCC + GNU ld and Clang + GNU ld are verified cohorts. Keil (armlink) and IAR (IL
 
 ## Protected local state
 
-The Owner's `main` checkout follows the remote: on 2026-12-23 it was at `0191ca9` with a clean tree. Move it only by fast-forward, and only with the Owner's approval. The desktop's own store is the Owner's data; no task opens or changes it.
+The Owner's `main` checkout follows the remote: on 2026-12-24 it was at `5915673` with a clean tree. Move it only by fast-forward, and only with the Owner's approval. The desktop's own store is the Owner's data; no task opens or changes it.
 
 ## Active task
 

@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "CURRENT"
 owner: "Engineering"
-last_updated: "2026-12-23"
+last_updated: "2026-12-24"
 ---
 
 # Decisions Index
@@ -58,6 +58,7 @@ Durable decisions live in ADRs. This page indexes them and lists the standing Ow
 | [0046](../09_ADR/ADR-0046-dwarf-evidence-after-lto.md) | DWARF evidence after LTO: `gimli` behind the `dwarf` feature, outside Core; inline attribution, then struct/union layout, then per-function frame size; BASELINE 2026-12-02, no slice authorized (D11) |
 | [0047](../09_ADR/ADR-0047-accepted-growth-in-the-cli-gate.md) | Accepted growth in the CLI Gate: `firmwaresight-accepted.toml`, bound to exact numbers; the finding stays REVIEW, the exit code follows the acceptance (BASELINE 2026-12-23) |
 | [0048](../09_ADR/ADR-0048-ram-reserved-by-the-linker-script.md) | RAM reserved by the linker script: a Derived line under Runtime RAM in `analyze` and `diff`, from a GNU ld MAP; no total, budget or Gate result moves (BASELINE 2026-12-23) |
+| [0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md) | Source files inside LTO partitions: the folded partition row split by the file the code was written in, from DWARF; no total moves (PROPOSED 2026-12-24) |
 
 ## Owner decisions 2026-10-16: R-series redesign
 
