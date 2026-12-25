@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::attribution::{
     AttributionSummary, Charge, LTO_PARTITIONS_KEY, ObjectContribution, charged, grouping_key,
+    is_lto_partition,
 };
 use crate::domain::memory::MemoryFootprint;
 
@@ -173,9 +174,11 @@ pub fn split(
             reason: NO_MAP.to_owned(),
         };
     };
+    // Not by the grouping key: an early-debug object goes under it too, and with `-flto-partition=none` a
+    // build has those and no partition.
     if !rows
         .iter()
-        .any(|row| grouping_key(row) == LTO_PARTITIONS_KEY)
+        .any(|row| row.archive.is_none() && is_lto_partition(&row.member))
     {
         return SourceSplit::NoPartitions {
             reason: NO_PARTITIONS.to_owned(),

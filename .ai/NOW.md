@@ -5,12 +5,12 @@ product: "FirmwareSight"
 version: "0.6.0"
 status: "CURRENT_INDEX"
 owner: "Engineering"
-last_updated: "2026-12-24"
+last_updated: "2026-12-25"
 ---
 
 # FirmwareSight Now
 
-This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The latest `main` below was verified on 2026-12-24; older SHAs are as recorded when each batch closed.
+This file is overwritten, never appended. History lives in [archive/](archive/2026-10-14/INDEX.md). Read Git and Actions for the live HEAD before making any claim. The latest `main` below was verified on 2026-12-25; older SHAs are as recorded when each batch closed.
 
 ## Code and CI
 
@@ -32,8 +32,10 @@ This file is overwritten, never appended. History lives in [archive/](archive/20
 - **D12 step 3 (on `main` at `ad793e0`, not released):** `analyze` and `diff` show the RAM a GNU ld script reserves as a line of its own (ADR-0048).
 - **Since v0.10.0 (on `main`, not released), also performance** with identical output: MAP parsing, frame comparison and object lookups no longer scale quadratically (PERF-01, PERF-02), CI tool cache and damaged-input tests (PERF-03), and `diff` of large images with a third less memory (PERF-04). See the [changelog](../CHANGELOG.md).
 - **D12 undotted rows (on `main` at `5915673`, not released):** object rows for input sections without a leading dot ([evidence/D12-UNDOTTED-ROWS](../evidence/D12-UNDOTTED-ROWS/README.md)). Builds stored earlier keep the gap.
-- **D12 step 4 (branch `docs/adr-0049`, not on `main`):** `analyze` and `diff` split the LTO partition row by source file, for images built with `-g` ([ADR-0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md)).
-- **Latest `main`:** `5915673`. CI run `51486996432`: 11 of 11 jobs passed, both macOS jobs included. Read Git for anything later.
+- **D12 step 4 (on `main` at `7ed79a1`, not released):** `analyze` and `diff` split the LTO partition row by source file, for images built with `-g` ([ADR-0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md)).
+- **D12 LTO names (on `main` at `2803f37`, not released):** early-debug objects of a `-g` LTO build are no object rows, and History's Trends show LTO partitions as one object ([evidence/D12-LTO-DEBUG-TEMP](../evidence/D12-LTO-DEBUG-TEMP/README.md)).
+- **D11 discarded functions at address 0 (branch `claude/keen-agnesi-71efb5`, not on `main`):** where code starts at address 0, the inlining figures and frame sizes no longer take in a function the linker discarded ([evidence/D11-DISCARDED-AT-ZERO](../evidence/D11-DISCARDED-AT-ZERO/README.md)).
+- **Latest `main`:** `2803f37`. CI run `51751186304`: 11 of 11 jobs passed, both macOS jobs included. Read Git for anything later.
 
 ## Gates
 
@@ -59,7 +61,7 @@ GCC + GNU ld and Clang + GNU ld are verified cohorts. Keil (armlink) and IAR (IL
 
 ## Protected local state
 
-The Owner's `main` checkout follows the remote: on 2026-12-24 it was at `5915673` with a clean tree. Move it only by fast-forward, and only with the Owner's approval. The desktop's own store is the Owner's data; no task opens or changes it.
+The Owner's `main` checkout follows the remote: on 2026-12-24 it was at `7ed79a1` with a clean tree. Move it only by fast-forward, and only with the Owner's approval. The desktop's own store is the Owner's data; no task opens or changes it.
 
 ## Active task
 

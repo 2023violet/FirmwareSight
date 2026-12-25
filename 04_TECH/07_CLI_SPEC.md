@@ -132,6 +132,7 @@ fwsight analyze build/app.elf --map build/app.map --record --store ./history.sql
 - New in major 2: `symbolComparison`, `lto` (per-side evidence and the bytes that moved between functions), `symbolChanges[].pairing` / `bindingChange` / `baseName` / `targetName` / `cloneOf` / `baseFragments` / `targetFragments`, and `base.memory.regions` / `target.memory.regions` (section sum, span and gaps; `null` with a reason for a stored build).
 - The text report adds a "Regions: section sum and span" block where a region has gaps, a "Link-time optimization" block when either build carries LTO evidence, and a line on bookkeeping symbols and pairing. `--summary-md` adds one note when LTO is involved.
 - `fwsight analyze` prints each region's span and gaps, and a "Link-time optimization" block. `analyze --json` gains an `lto` object, omitted when there is no evidence.
+- The early-debug objects GCC adds to a `-flto -g` link (`ccXXXXXX.debug.temp.o`) are not object rows, not compared, and not in `objectsOutside`. One with Flash or RAM bytes would be folded into `LTO partitions` (ADR-0043 D4).
 - Bundle verification reads `diff.json` under major 1 or 2.
 
 ## Baseline freshness (D10b, `ADR-0044`)

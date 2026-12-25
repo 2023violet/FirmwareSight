@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::params_from_iter;
 use rusqlite::types::ToSql;
 
+use firmwaresight_core::domain::attribution::{Charge, object_row_key};
 use firmwaresight_core::domain::diff::display_file_name;
 use firmwaresight_core::domain::memory::RegionKind;
 use firmwaresight_core::domain::trend::{
@@ -268,8 +269,9 @@ impl Database {
         Ok(sets)
     }
 
-    /// Per build, per object: the summed charge of each budget. A sum over a row with no charge is
-    /// Unknown, never a smaller number.
+    /// Per build, per object: the summed charge of each budget, by key. A sum over a row with no charge is
+    /// Unknown, never a smaller number. Core names the object row, so the LTO partitions, whose stored keys
+    /// change on every link, are one object here as in the Objects table (ADR-0043 D4).
     fn trend_objects(
         &self,
         ids: &[String],
@@ -278,7 +280,7 @@ impl Database {
         let mut stmt = self
             .connection()
             .prepare(&format!(
-                "SELECT build_id, object_key,
+                "SELECT build_id, object_key, MAX(archive), MAX(member),
                         SUM(nonvolatile_bytes), COUNT(*) - COUNT(nonvolatile_bytes),
                         SUM(runtime_ram_bytes), COUNT(*) - COUNT(runtime_ram_bytes)
                    FROM object_contributions WHERE build_id IN ({scope})
@@ -297,20 +299,46 @@ impl Database {
                 };
                 Ok((
                     row.get::<_, String>(0)?,
-                    TrendObject {
-                        object: row.get(1)?,
-                        nonvolatile: sum(row.get(2)?, row.get(3)?),
-                        runtime_ram: sum(row.get(4)?, row.get(5)?),
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, String>(3)?,
+                    Charge {
+                        nonvolatile: sum(row.get(4)?, row.get(5)?),
+                        runtime_ram: sum(row.get(6)?, row.get(7)?),
                     },
                 ))
             })
             .map_err(read_err)?;
-        let mut out: HashMap<String, Vec<TrendObject>> = HashMap::new();
+        let mut builds: HashMap<String, BTreeMap<String, Charge>> = HashMap::new();
         for row in rows {
-            let (build_id, object) = row.map_err(read_err)?;
-            out.entry(build_id).or_default().push(object);
+            let (build_id, object, archive, member, cost) = row.map_err(read_err)?;
+            // The build has object rows even when this one names no object.
+            let objects = builds.entry(build_id).or_default();
+            let Some(key) = object_row_key(&object, archive.as_deref(), &member, cost) else {
+                continue;
+            };
+            let total = objects.entry(key.to_owned()).or_insert(Charge {
+                nonvolatile: Some(0),
+                runtime_ram: Some(0),
+            });
+            let add = |a: Option<u64>, b: Option<u64>| a.zip(b).map(|(a, b)| a.saturating_add(b));
+            total.nonvolatile = add(total.nonvolatile, cost.nonvolatile);
+            total.runtime_ram = add(total.runtime_ram, cost.runtime_ram);
         }
-        Ok(out)
+        Ok(builds
+            .into_iter()
+            .map(|(build_id, objects)| {
+                let objects = objects
+                    .into_iter()
+                    .map(|(object, cost)| TrendObject {
+                        object,
+                        nonvolatile: cost.nonvolatile,
+                        runtime_ram: cost.runtime_ram,
+                    })
+                    .collect();
+                (build_id, objects)
+            })
+            .collect())
     }
 
     fn trend_gates(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {

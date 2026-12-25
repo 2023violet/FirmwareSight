@@ -64,7 +64,7 @@ The images behind these findings were run again on the fixed build and give the 
 
 ## Found on the way
 
-- The "Inlining (DWARF)" figure of ADR-0046 has the same flaw with discarded functions where memory starts at 0. It printed "48 of 232 function bytes" for an image whose true figure is 0. It is older than this change and left as it is.
+- The "Inlining (DWARF)" figure of ADR-0046 has the same flaw with discarded functions where memory starts at 0. It printed "48 of 232 function bytes" for an image whose true figure is 0. It is older than this change and left as it is. *(Fixed afterwards: [D11-DISCARDED-AT-ZERO](../D11-DISCARDED-AT-ZERO/README.md).)*
 
 ## Gate
 

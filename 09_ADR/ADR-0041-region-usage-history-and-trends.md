@@ -57,7 +57,7 @@ last_updated: "2026-11-09"
 `firmwaresight_core::domain::trend` is pure and synchronous:
 - **Budget series:** each point's value with the delta from the previous point whose value is known. An Unknown point has no value and no delta; it is never interpolated or drawn as 0.
 - **Region series:** the union of region names in first-seen order. Each point is Recorded (capacity, used, remaining), Absent (the build recorded regions but not this one), No region table, or Not recorded. The latest headroom is read from the newest Recorded point.
-- **Object movers:** the objects whose bytes moved most (largest max − min) across the builds that have object rows. An object missing from such a build is 0 there, because the MAP lists every object the linker placed. A build without object rows contributes no value (a gap), never 0.
+- **Object movers:** the objects whose bytes moved most (largest max − min) across the builds that have object rows. An object missing from such a build is 0 there, because the MAP lists every object the linker placed. A build without object rows contributes no value (a gap), never 0. LTO partitions are one object, as in the Objects table (ADR-0043 D4, implemented 2026-12-24).
 
 The UI lays this out and draws it. It computes no delta, headroom or ranking (AGENTS.md §3).
 

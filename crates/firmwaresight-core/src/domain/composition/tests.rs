@@ -287,6 +287,29 @@ fn a_window_folds_the_tail_into_one_more_node_with_its_sum() {
 }
 
 #[test]
+fn an_early_debug_object_with_bytes_joins_the_partitions_in_the_tree() {
+    // ADR-0043 D4: the linker's random name never reaches a chart, and its bytes are not lost.
+    let base = 0x0800_0000_u64;
+    let text = contribution(1, ".text", Fact::known(24), Fact::known(0), (base, 24));
+    let regions = vec![region("FLASH", RegionKind::Nonvolatile, 1024, &[&text])];
+    let fp = footprint(vec![text], regions, 24, 0);
+    let rows = [
+        row("cce6tg5L.ltrans0.ltrans.o", None, ".text", base, 16),
+        row("ccfElW4t.debug.temp.o", None, ".text", base + 16, 8),
+        row("ccfElW4t.debug.temp.o", None, ".comment", 0, 71),
+    ];
+    let tree = build(Side::Nonvolatile, &fp, &rows, &[]);
+    let section = tree
+        .find("root/r:FLASH/s:elf.section_header[1]")
+        .expect("found by id");
+    assert_eq!(
+        bytes(section),
+        [("LTO partitions".to_owned(), Some(24))],
+        "one node holds both, and nothing is left over"
+    );
+}
+
+#[test]
 fn a_large_section_groups_every_object_and_symbol_without_quadratic_work() {
     // 20,000 one-function objects and one object holding 20,000 symbols, as an LTO partition does. The
     // grouping scanned a list of keys per row, and the symbol pass a list of the symbols already

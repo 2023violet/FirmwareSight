@@ -515,3 +515,22 @@ fn the_verbatim_forms_and_the_case_of_a_windows_path_name_the_same_directory() {
         ["app/main.c", "lib/a.c", "lib/b.c"]
     );
 }
+
+#[test]
+fn early_debug_objects_alone_are_no_partitions() {
+    // `-flto-partition=none` with -g: one `lto.o` and the early-debug objects, which share the folded key.
+    let rows = [
+        row("cctZjkaR.lto.o", 0x100, 0x20, FLASH).0,
+        row("cctZjkaR.debug.temp.o", 0, 0x47, FLASH).0,
+    ];
+    assert_eq!(
+        split(
+            &SourceEvidence::Available(SourceRecords::default()),
+            Some(&rows),
+            None
+        ),
+        SourceSplit::NoPartitions {
+            reason: NO_PARTITIONS.to_owned()
+        }
+    );
+}

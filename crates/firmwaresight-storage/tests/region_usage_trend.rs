@@ -264,3 +264,81 @@ fn two_writers_on_one_store_record_the_same_build_once() {
         2
     );
 }
+
+/// ADR-0043 D4 in the trend: GNU ld names LTO partitions (`ccXXXXXX.ltransN.ltrans.o`) at random on every link, so
+/// unfolded each one reads as an object that appears in one build and is gone in the next.
+#[test]
+fn lto_partitions_are_one_object_across_the_trend() {
+    let file = TempDb::new("lto");
+    let mut db = Database::open(&file.0).expect("opens");
+    for variant in ["lto/nolto", "lto/partial", "lto-debug/v1", "lto-debug/v2"] {
+        db.import_snapshot(
+            PROJECT,
+            "P",
+            &snapshot(
+                &format!("{variant}/firmware.elf"),
+                Some(&format!("{variant}/firmware.map")),
+            ),
+        )
+        .expect("imports");
+    }
+
+    let assert_agrees = |db: &Database| {
+        let trend = db.history_trend(&scope(), 100).expect("reads");
+        for point in &trend.points {
+            // The trend names and sums a build's objects exactly as its Objects table does.
+            let mut table: Vec<_> = db
+                .object_attribution(&point.snapshot_id)
+                .expect("reads")
+                .expect("the build has object rows")
+                .summary
+                .objects
+                .into_iter()
+                .map(|o| (o.key, o.nonvolatile, o.runtime_ram))
+                .collect();
+            table.sort();
+            let listed: Vec<_> = point
+                .objects
+                .iter()
+                .flatten()
+                .map(|o| (o.object.clone(), o.nonvolatile, o.runtime_ram))
+                .collect();
+            assert_eq!(listed, table);
+        }
+        trend
+    };
+
+    let trend = assert_agrees(&db);
+    let builds: Vec<_> = trend.points.iter().map(|p| p.trend_build()).collect();
+    let movers = Trend::compute(&builds, 100).movers_nonvolatile;
+    let partitions = movers
+        .iter()
+        .find(|m| m.object == "LTO partitions")
+        .expect("the partitions are one series");
+    assert_eq!(partitions.values[0], Some(0), "the build without LTO");
+    assert_eq!(partitions.values[2..], [Some(344), Some(352)]);
+    let mut names: Vec<&str> = movers.iter().map(|m| m.object.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["LTO partitions", "control.o", "telemetry.o"]);
+
+    // One partition with an Unknown charge makes the one row Unknown, never smaller.
+    let build = &trend.points[3].build_id;
+    db.connection()
+        .execute(
+            "INSERT INTO object_contributions
+                 (build_id, ordinal, object_key, archive, member, input_section, output_section,
+                  address, size, map_line, nonvolatile_bytes, runtime_ram_bytes)
+             VALUES (?1, 100000, 'ccAAAAAA.ltrans99.ltrans.o', NULL, 'ccAAAAAA.ltrans99.ltrans.o',
+                     '.text', NULL, 0, 4, 1, NULL, 0)",
+            [build],
+        )
+        .expect("inserts");
+    let trend = assert_agrees(&db);
+    let row = trend.points[3]
+        .objects
+        .iter()
+        .flatten()
+        .find(|o| o.object == "LTO partitions")
+        .expect("folded");
+    assert_eq!((row.nonvolatile, row.runtime_ram), (None, Some(192)));
+}

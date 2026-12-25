@@ -155,3 +155,83 @@ fn the_ram_span_counts_the_alignment_gap_the_section_sum_leaves_out() {
     assert_eq!(ram["gaps"][0]["address"], "0x20000004");
     assert_eq!(ram["gaps"][0]["bytes"], 4);
 }
+
+fn run(args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_fwsight"))
+        .args(args)
+        .current_dir(repo_root())
+        .output()
+        .expect("fwsight runs");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("UTF-8")
+}
+
+const V1: [&str; 2] = [
+    "fixtures/elf/lto-debug/v1/firmware.elf",
+    "fixtures/elf/lto-debug/v1/firmware.map",
+];
+const V2: [&str; 2] = [
+    "fixtures/elf/lto-debug/v2/firmware.elf",
+    "fixtures/elf/lto-debug/v2/firmware.map",
+];
+
+/// ADR-0043 D4: with `-g`, GCC adds one early-debug object per LTO source file, named at random
+/// (`ccXXXXXX.debug.temp.o`). Two links of one program must not read as objects removed and added.
+#[test]
+fn early_debug_objects_of_a_g_build_reach_no_output() {
+    let analyzed = run(&["analyze", V1[0], "--map", V1[1], "--objects"]);
+    assert!(analyzed.contains("  Objects (2)\n"), "{analyzed}");
+    assert!(
+        analyzed.contains("9 ltrans partition(s) in the MAP, 1 object(s) outside LTO"),
+        "{analyzed}"
+    );
+
+    let scratch = std::env::temp_dir().join(format!("fwsight-lto-debug-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).expect("a scratch folder");
+    let file = |name: &str| scratch.join(name).display().to_string();
+    let (html, markdown, summary, report, svg) = (
+        file("r.html"),
+        file("r.md"),
+        file("s.md"),
+        file("p.html"),
+        file("r.svg"),
+    );
+    let pair = ["diff", V1[0], V2[0], "--old-map", V1[1], "--new-map", V2[1]];
+    let with = |extra: &[&str]| run(&[&pair[..], extra].concat());
+    let text = with(&[
+        "--html",
+        &html,
+        "--markdown",
+        &markdown,
+        "--summary-md",
+        &summary,
+        "--report-html",
+        &report,
+        "--svg",
+        &svg,
+    ]);
+    // anchor.o is unchanged; the only change is inside the partitions.
+    assert!(
+        text.contains("Objects    1 changed, 0 added, 0 removed, 1 unchanged"),
+        "{text}"
+    );
+    let json = with(&["--json"]);
+    let document: Value = serde_json::from_str(&json).expect("one JSON document");
+    for side in ["base", "target"] {
+        assert_eq!(document["lto"][side]["partitions"], 9, "{side}");
+        assert_eq!(document["lto"][side]["objectsOutside"], 1, "{side}");
+    }
+
+    let mut outputs = vec![analyzed, text, json];
+    for path in [&html, &markdown, &summary, &report, &svg] {
+        outputs.push(std::fs::read_to_string(path).expect("the report was written"));
+    }
+    std::fs::remove_dir_all(&scratch).expect("the scratch folder is this test's own");
+    for output in outputs {
+        assert!(!output.contains("debug.temp"), "{output}");
+    }
+}

@@ -882,6 +882,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │       │   ├── gate_history.rs
 │       │   ├── history_reads.rs
 │       │   ├── integrity_and_backup.rs
+│       │   ├── lto_early_debug.rs
 │       │   ├── map_companion_persistence.rs
 │       │   ├── object_contributions.rs
 │       │   ├── region_usage_trend.rs
@@ -921,9 +922,13 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   └── README.md
 │   ├── D11-3-FRAMES/
 │   │   └── README.md
+│   ├── D11-DISCARDED-AT-ZERO/
+│   │   └── README.md
 │   ├── D11-SPIKE/
 │   │   └── README.md
 │   ├── D12-ACCEPTED-GROWTH/
+│   │   └── README.md
+│   ├── D12-LTO-DEBUG-TEMP/
 │   │   └── README.md
 │   ├── D12-PROVENANCE-RECIPE/
 │   │   └── README.md
@@ -1138,6 +1143,15 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   │   │       ├── firmware.ld
 │   │   │       ├── fixture.h
 │   │   │       └── telemetry.c
+│   │   ├── lto-debug/
+│   │   │   ├── v1/
+│   │   │   │   ├── firmware.elf
+│   │   │   │   ├── firmware.map
+│   │   │   │   └── fixture.toml
+│   │   │   └── v2/
+│   │   │       ├── firmware.elf
+│   │   │       ├── firmware.map
+│   │   │       └── fixture.toml
 │   │   ├── m2-objects/
 │   │   │   ├── base/
 │   │   │   │   ├── source/
@@ -1492,6 +1506,7 @@ FirmwareSight_Project_Baseline_v0.6.0/
 │   ├── gen_frames_fixtures.py
 │   ├── gen_interop_fixtures.py
 │   ├── gen_layout_fixtures.py
+│   ├── gen_lto_debug_fixtures.py
 │   ├── gen_lto_fixtures.py
 │   ├── gen_m2_object_fixtures.py
 │   ├── gen_p0_fixtures.py

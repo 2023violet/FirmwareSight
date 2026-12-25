@@ -13,7 +13,8 @@
     "scripts/gen_layout_fixtures.py",
     "scripts/gen_frames_fixtures.py",
     "scripts/gen_reserve_fixtures.py",
-    "scripts/gen_source_fixtures.py"
+    "scripts/gen_source_fixtures.py",
+    "scripts/gen_lto_debug_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -315,6 +316,42 @@
       "path": "fixtures/elf/layout/v2/fixture.toml",
       "sha256": "168d25d9afcfa738e571542afbc907afde55910b769aca731e740d4076d7757c",
       "fixture": "layout-v2",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v1/firmware.elf",
+      "sha256": "d6ffed1cef2bf6617fba065f627f1990f7939a8fbebbe8117d2e0a8ffd207b2b",
+      "fixture": "lto-debug-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v1/firmware.map",
+      "sha256": "2886520502f4a7d7c1604d613ebe19ba11a81d7f760a66eba4eea47b9af88202",
+      "fixture": "lto-debug-v1",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v1/fixture.toml",
+      "sha256": "38a7c350bcc0fdd2c0c811ada0e372cf81044c5f80cf923c4586cb152664696c",
+      "fixture": "lto-debug-v1",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v2/firmware.elf",
+      "sha256": "0e5e86775a8ee06d862f3d64f1fc7d37229ae78a1b835a852682adc31a46e262",
+      "fixture": "lto-debug-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v2/firmware.map",
+      "sha256": "467c08c47b2292bd9ca88468fac084d3b5eb4a9742fc288fc2dd136b7077a186",
+      "fixture": "lto-debug-v2",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/lto-debug/v2/fixture.toml",
+      "sha256": "19ebf470c52f5ed50e3eaaac44f22eeb9c0594f194615d837ebd81dc46fc7aa9",
+      "fixture": "lto-debug-v2",
       "purpose": "fixture-support"
     },
     {

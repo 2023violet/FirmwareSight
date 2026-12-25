@@ -4,7 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use firmwaresight_desktop::ipc::{CompareRequestDto, ObjectChangeQueryDto, SymbolChangeQueryDto};
+use firmwaresight_desktop::ipc::{
+    CompareRequestDto, HistoryTrendRequestDto, ObjectChangeQueryDto, ObjectRequestDto,
+    SymbolChangeQueryDto,
+};
 use firmwaresight_desktop::{Session, service::FixtureCatalog};
 
 fn repo_root() -> PathBuf {
@@ -47,7 +50,7 @@ fn store(
     session: &Session,
     variant: &str,
 ) -> (String, firmwaresight_desktop::ipc::AnalysisSummaryDto) {
-    let root = repo_root().join("fixtures/elf/lto").join(variant);
+    let root = repo_root().join("fixtures/elf").join(variant);
     let selection = session
         .stage_artifact(root.join("firmware.elf"), "op-stage")
         .expect("the fixture stages");
@@ -65,8 +68,8 @@ fn a_stored_lto_pair_reaches_the_page_with_pairing_evidence_and_the_partition_gr
     let db = TempDb::new("pair");
     let session =
         Session::open(FixtureCatalog::from_environment(), &db.0).expect("a session opens");
-    let (base, _) = store(&session, "nolto");
-    let (target, analysis) = store(&session, "partial");
+    let (base, _) = store(&session, "lto/nolto");
+    let (target, analysis) = store(&session, "lto/partial");
 
     // Analyze: the RAM region's span counts the 4-byte alignment gap the section sum leaves out.
     let ram = analysis
@@ -196,4 +199,67 @@ fn a_stored_g_pair_leaves_its_debug_section_symbols_out() {
     );
     assert_eq!(summary.symbol_comparison.excluded_base.debug, 0);
     assert_eq!(summary.symbol_comparison.excluded_target.debug, 48);
+}
+
+/// ADR-0043 D4 from storage: a `-g` LTO build's early-debug objects (`ccXXXXXX.debug.temp.o`) are neither rows of
+/// the Objects table nor changes, and are not counted as outside LTO.
+#[test]
+fn a_stored_g_lto_pair_shows_no_early_debug_object() {
+    let db = TempDb::new("early-debug");
+    let session =
+        Session::open(FixtureCatalog::from_environment(), &db.0).expect("a session opens");
+    let (base, _) = store(&session, "lto-debug/v1");
+    let (target, _) = store(&session, "lto-debug/v2");
+
+    let objects = session
+        .query_objects(
+            &ObjectRequestDto {
+                snapshot_id: base.clone(),
+                ..ObjectRequestDto::default()
+            },
+            "op-objects",
+        )
+        .expect("the object page answers");
+    let keys: Vec<&str> = objects.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(keys.len(), 2, "{keys:?}");
+    assert!(keys.contains(&"LTO partitions") && keys.contains(&"anchor.o"));
+
+    let summary = session
+        .compare_snapshots(
+            &CompareRequestDto {
+                base_snapshot_id: base,
+                target_snapshot_id: target,
+            },
+            "op-compare",
+        )
+        .expect("the stored pair compares");
+    for side in [&summary.lto.base, &summary.lto.target] {
+        let evidence = side.as_ref().expect("both builds carry evidence");
+        assert_eq!(
+            (evidence.partitions, evidence.objects_outside),
+            (9, Some(1))
+        );
+    }
+    let changes = session
+        .query_object_changes(
+            &ObjectChangeQueryDto {
+                diff_id: summary.diff_id,
+                ..ObjectChangeQueryDto::default()
+            },
+            "op-changes",
+        )
+        .expect("the change page answers");
+    let keys: Vec<&str> = changes.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(keys, ["LTO partitions"]);
+
+    // History: the same one row, not one mover per random partition name.
+    let trend = session
+        .history_trend(&HistoryTrendRequestDto { limit: None }, "op-trend")
+        .expect("the trend reads");
+    let movers: Vec<_> = trend
+        .movers_flash
+        .iter()
+        .map(|mover| (mover.object.as_str(), mover.delta))
+        .collect();
+    assert_eq!(movers, [("LTO partitions", Some(8))]);
 }

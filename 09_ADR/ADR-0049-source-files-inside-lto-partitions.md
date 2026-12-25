@@ -117,7 +117,7 @@ When neither side has partitions, nothing is printed and the JSON key is absent,
 10. **DWARF about other code only is no split.** When no partition byte can be assigned to a file, for example because the files were compiled without `-g` and only linked with it, the side is unavailable and says so.
 11. **"Not named" instead of "not present".** D5 said that a file on one side only is "not present" on the other. A file compiled without `-g` there has bytes and no DWARF, so the outputs say "not named", which holds in both cases.
 12. **More in the remainder:** data the compiler makes itself, such as C++ vtables and guard variables.
-13. **`-flto-partition=none` has no partitions.** The MAP then names one object, `ccXXXXXX.lto.o`, which ADR-0043 D4 does not recognize. Such a build is treated as one without partitions.
+13. **`-flto-partition=none` has no partitions.** The MAP then names one object, `ccXXXXXX.lto.o`, which ADR-0043 D4 does not recognize. Such a build is treated as one without partitions, also when `-g` adds early-debug objects to its MAP.
 14. **The sentence that partition bytes are not attributed to source objects stays.** It is about the MAP. The new block says where its own answer comes from.
 
 ## Implementation (one slice)
@@ -131,7 +131,7 @@ Done when:
 5. Outputs of builds without LTO partitions are byte-identical to before; the time added to `analyze` is measured.
 6. `scripts/check.py`, a real-sample A/B and an independent review pass.
 
-The random `ccXXXXXX.debug.temp.o` names that `-g` LTO links leave in the object comparison are a separate defect ([evidence](../evidence/D12-SOURCE-SPIKE/README.md), "Found on the way"). It should be fixed first, because this feature asks users for exactly those builds.
+The random `ccXXXXXX.debug.temp.o` names that `-g` LTO links leave in the object comparison are a separate defect ([evidence](../evidence/D12-SOURCE-SPIKE/README.md), "Found on the way"). It should be fixed first, because this feature asks users for exactly those builds. *(Fixed on 2026-12-24, ADR-0043 D4.)*
 
 ## Alternatives rejected
 

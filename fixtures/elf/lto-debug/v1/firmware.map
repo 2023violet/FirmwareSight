@@ -1,0 +1,300 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ROM              0x08000000         0x00010000         xr
+RAM              0x20000000         0x00004000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD anchor.o
+LOAD control.o
+LOAD tmp\cce6tg5L.ltrans0.ltrans.o
+LOAD tmp\cce6tg5L.ltrans1.ltrans.o
+LOAD tmp\cce6tg5L.ltrans2.ltrans.o
+LOAD tmp\cce6tg5L.ltrans3.ltrans.o
+LOAD tmp\cce6tg5L.ltrans4.ltrans.o
+LOAD tmp\cce6tg5L.ltrans5.ltrans.o
+LOAD tmp\cce6tg5L.ltrans6.ltrans.o
+LOAD tmp\cce6tg5L.ltrans7.ltrans.o
+LOAD tmp\cce6tg5L.ltrans8.ltrans.o
+LOAD tmp\ccfElW4t.debug.temp.o
+LOAD tmp\cc0h9Bvz.debug.temp.o
+LOAD telemetry.o
+
+.text           0x08000000      0x15c
+ *(.text*)
+ .text          0x08000000        0x0 anchor.o
+ .text.startup.main
+                0x08000000       0x44 anchor.o
+                0x08000000                main
+ .text          0x08000044        0x0 tmp\cce6tg5L.ltrans0.ltrans.o
+ .text.gain_of.isra.0
+                0x08000044       0x18 tmp\cce6tg5L.ltrans0.ltrans.o
+                0x08000044                gain_of.isra.0
+ .text          0x0800005c        0x0 tmp\cce6tg5L.ltrans1.ltrans.o
+ .text.shaped.constprop.0
+                0x0800005c        0x8 tmp\cce6tg5L.ltrans1.ltrans.o
+                0x0800005c                shaped.constprop.0
+ .text          0x08000064        0x0 tmp\cce6tg5L.ltrans2.ltrans.o
+ .text          0x08000064        0x0 tmp\cce6tg5L.ltrans3.ltrans.o
+ .text.telemetry_flush
+                0x08000064       0x48 tmp\cce6tg5L.ltrans3.ltrans.o
+                0x08000064                telemetry_flush
+ .text          0x080000ac        0x0 tmp\cce6tg5L.ltrans4.ltrans.o
+ .text.scale    0x080000ac        0x8 tmp\cce6tg5L.ltrans4.ltrans.o
+                0x080000ac                scale
+ .text          0x080000b4        0x0 tmp\cce6tg5L.ltrans5.ltrans.o
+ .text.control_step
+                0x080000b4       0x30 tmp\cce6tg5L.ltrans5.ltrans.o
+                0x080000b4                control_step
+ .text          0x080000e4        0x0 tmp\cce6tg5L.ltrans6.ltrans.o
+ .text.trip_resolve.part.0.lto_priv.0
+                0x080000e4       0x64 tmp\cce6tg5L.ltrans6.ltrans.o
+                0x080000e4                trip_resolve.part.0.lto_priv.0
+ .text          0x08000148        0x0 tmp\cce6tg5L.ltrans7.ltrans.o
+ .text          0x08000148        0x0 tmp\cce6tg5L.ltrans8.ltrans.o
+ .text.scale.lto_priv.0
+                0x08000148       0x14 tmp\cce6tg5L.ltrans8.ltrans.o
+                0x08000148                scale.lto_priv.0
+
+.glue_7         0x0800015c        0x0
+ .glue_7        0x0800015c        0x0 linker stubs
+
+.glue_7t        0x0800015c        0x0
+ .glue_7t       0x0800015c        0x0 linker stubs
+
+.vfp11_veneer   0x0800015c        0x0
+ .vfp11_veneer  0x0800015c        0x0 linker stubs
+
+.v4_bx          0x0800015c        0x0
+ .v4_bx         0x0800015c        0x0 linker stubs
+
+.iplt           0x0800015c        0x0
+ .iplt          0x0800015c        0x0 anchor.o
+
+.rodata         0x0800015c       0x4c
+ *(.rodata*)
+ .rodata        0x0800015c        0xc anchor.o
+ .rodata.filter_table
+                0x08000168       0x40 tmp\cce6tg5L.ltrans7.ltrans.o
+                0x08000168                filter_table
+
+.rel.dyn        0x080001a8        0x0
+ .rel.iplt      0x080001a8        0x0 anchor.o
+
+.data           0x20000000        0x4 load address 0x080001a8
+ *(.data*)
+ .data          0x20000000        0x0 anchor.o
+ .data.boot_flags
+                0x20000000        0x4 anchor.o
+                0x20000000                boot_flags
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans0.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans1.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans2.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans3.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans4.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans5.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans6.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans7.ltrans.o
+ .data          0x20000004        0x0 tmp\cce6tg5L.ltrans8.ltrans.o
+
+.igot.plt       0x20000004        0x0 load address 0x080001ac
+ .igot.plt      0x20000004        0x0 anchor.o
+
+.bss            0x20000008       0xc0 load address 0x080001b0
+ *(.bss*)
+ .bss           0x20000008        0x0 anchor.o
+ .bss           0x20000008        0x0 tmp\cce6tg5L.ltrans0.ltrans.o
+ .bss           0x20000008        0x0 tmp\cce6tg5L.ltrans1.ltrans.o
+ .bss           0x20000008        0x0 tmp\cce6tg5L.ltrans2.ltrans.o
+ .bss.frames.lto_priv.0
+                0x20000008       0xc0 tmp\cce6tg5L.ltrans2.ltrans.o
+                0x20000008                frames.lto_priv.0
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans3.ltrans.o
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans4.ltrans.o
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans5.ltrans.o
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans6.ltrans.o
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans7.ltrans.o
+ .bss           0x200000c8        0x0 tmp\cce6tg5L.ltrans8.ltrans.o
+ *(COMMON)
+OUTPUT(../firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.debug_info     0x00000000      0x71c
+ .debug_info    0x00000000      0x14a anchor.o
+ .debug_info    0x0000014a       0x55 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_info    0x0000019f       0x58 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_info    0x000001f7       0x28 tmp\cce6tg5L.ltrans2.ltrans.o
+ .debug_info    0x0000021f       0xe7 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_info    0x00000306       0x4e tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_info    0x00000354       0xc7 tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_info    0x0000041b       0x6a tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_info    0x00000485       0x28 tmp\cce6tg5L.ltrans7.ltrans.o
+ .debug_info    0x000004ad       0x4e tmp\cce6tg5L.ltrans8.ltrans.o
+ .debug_info    0x000004fb      0x14b tmp\ccfElW4t.debug.temp.o
+                0x000004fb                control.c.454275d6
+ .debug_info    0x00000646       0xd6 tmp\cc0h9Bvz.debug.temp.o
+                0x00000646                telemetry.c.e99a6a9b
+
+.debug_abbrev   0x00000000      0x571
+ .debug_abbrev  0x00000000       0xf0 anchor.o
+ .debug_abbrev  0x000000f0       0x41 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_abbrev  0x00000131       0x46 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_abbrev  0x00000177       0x19 tmp\cce6tg5L.ltrans2.ltrans.o
+ .debug_abbrev  0x00000190       0xa5 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_abbrev  0x00000235       0x3b tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_abbrev  0x00000270       0x8e tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_abbrev  0x000002fe       0x46 tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_abbrev  0x00000344       0x19 tmp\cce6tg5L.ltrans7.ltrans.o
+ .debug_abbrev  0x0000035d       0x3b tmp\cce6tg5L.ltrans8.ltrans.o
+ .debug_abbrev  0x00000398       0xee tmp\ccfElW4t.debug.temp.o
+ .debug_abbrev  0x00000486       0xeb tmp\cc0h9Bvz.debug.temp.o
+
+.debug_loclists
+                0x00000000      0x1cc
+ .debug_loclists
+                0x00000000       0x46 anchor.o
+ .debug_loclists
+                0x00000046       0x1c tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_loclists
+                0x00000062       0x29 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_loclists
+                0x0000008b       0x44 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_loclists
+                0x000000cf       0x29 tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_loclists
+                0x000000f8       0x4c tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_loclists
+                0x00000144       0x5f tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_loclists
+                0x000001a3       0x29 tmp\cce6tg5L.ltrans8.ltrans.o
+
+.debug_aranges  0x00000000      0x130
+ .debug_aranges
+                0x00000000       0x20 anchor.o
+ .debug_aranges
+                0x00000020       0x20 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_aranges
+                0x00000040       0x20 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_aranges
+                0x00000060       0x18 tmp\cce6tg5L.ltrans2.ltrans.o
+ .debug_aranges
+                0x00000078       0x20 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_aranges
+                0x00000098       0x20 tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_aranges
+                0x000000b8       0x20 tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_aranges
+                0x000000d8       0x20 tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_aranges
+                0x000000f8       0x18 tmp\cce6tg5L.ltrans7.ltrans.o
+ .debug_aranges
+                0x00000110       0x20 tmp\cce6tg5L.ltrans8.ltrans.o
+
+.debug_rnglists
+                0x00000000       0xbf
+ .debug_rnglists
+                0x00000000       0x1f anchor.o
+ .debug_rnglists
+                0x0000001f       0x13 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_rnglists
+                0x00000032       0x13 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_rnglists
+                0x00000045       0x1f tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_rnglists
+                0x00000064       0x13 tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_rnglists
+                0x00000077       0x13 tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_rnglists
+                0x0000008a       0x22 tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_rnglists
+                0x000000ac       0x13 tmp\cce6tg5L.ltrans8.ltrans.o
+
+.debug_line     0x00000000      0x5c2
+ .debug_line    0x00000000       0xcb anchor.o
+ .debug_line    0x000000cb       0x6d tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_line    0x00000138       0x67 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_line    0x0000019f       0x2d tmp\cce6tg5L.ltrans2.ltrans.o
+ .debug_line    0x000001cc       0xd8 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_line    0x000002a4       0x6d tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_line    0x00000311       0xb7 tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_line    0x000003c8       0xe0 tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_line    0x000004a8       0x2d tmp\cce6tg5L.ltrans7.ltrans.o
+ .debug_line    0x000004d5       0x6f tmp\cce6tg5L.ltrans8.ltrans.o
+ .debug_line    0x00000544       0x3f tmp\ccfElW4t.debug.temp.o
+ .debug_line    0x00000583       0x3f tmp\cc0h9Bvz.debug.temp.o
+
+.debug_str      0x00000000      0x366
+ .debug_str     0x00000000      0x366 anchor.o
+                                 0xfa (size before relaxing)
+ .debug_str     0x00000366      0x107 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_str     0x00000366      0x12f tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_str     0x00000366       0xf8 tmp\cce6tg5L.ltrans2.ltrans.o
+ .debug_str     0x00000366      0x138 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_str     0x00000366      0x11c tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_str     0x00000366      0x114 tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_str     0x00000366      0x117 tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_str     0x00000366       0xf8 tmp\cce6tg5L.ltrans7.ltrans.o
+ .debug_str     0x00000366      0x11c tmp\cce6tg5L.ltrans8.ltrans.o
+ .debug_str     0x00000366      0x127 tmp\ccfElW4t.debug.temp.o
+ .debug_str     0x00000366      0x122 tmp\cc0h9Bvz.debug.temp.o
+
+.comment        0x00000000       0x46
+ .comment       0x00000000       0x46 anchor.o
+                                 0x47 (size before relaxing)
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans0.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans1.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans2.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans3.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans4.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans5.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans6.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans7.ltrans.o
+ .comment       0x00000046       0x47 tmp\cce6tg5L.ltrans8.ltrans.o
+ .comment       0x00000046       0x47 tmp\ccfElW4t.debug.temp.o
+ .comment       0x00000046       0x47 tmp\cc0h9Bvz.debug.temp.o
+
+.ARM.attributes
+                0x00000000       0x2e
+ .ARM.attributes
+                0x00000000       0x2e anchor.o
+ .ARM.attributes
+                0x0000002e       0x2c tmp\cce6tg5L.ltrans0.ltrans.o
+ .ARM.attributes
+                0x0000005a       0x2c tmp\cce6tg5L.ltrans1.ltrans.o
+ .ARM.attributes
+                0x00000086       0x2c tmp\cce6tg5L.ltrans2.ltrans.o
+ .ARM.attributes
+                0x000000b2       0x2c tmp\cce6tg5L.ltrans3.ltrans.o
+ .ARM.attributes
+                0x000000de       0x2c tmp\cce6tg5L.ltrans4.ltrans.o
+ .ARM.attributes
+                0x0000010a       0x2c tmp\cce6tg5L.ltrans5.ltrans.o
+ .ARM.attributes
+                0x00000136       0x2c tmp\cce6tg5L.ltrans6.ltrans.o
+ .ARM.attributes
+                0x00000162       0x2c tmp\cce6tg5L.ltrans7.ltrans.o
+ .ARM.attributes
+                0x0000018e       0x2c tmp\cce6tg5L.ltrans8.ltrans.o
+
+.debug_frame    0x00000000      0x138
+ .debug_frame   0x00000000       0x30 anchor.o
+ .debug_frame   0x00000030       0x20 tmp\cce6tg5L.ltrans0.ltrans.o
+ .debug_frame   0x00000050       0x20 tmp\cce6tg5L.ltrans1.ltrans.o
+ .debug_frame   0x00000070       0x30 tmp\cce6tg5L.ltrans3.ltrans.o
+ .debug_frame   0x000000a0       0x20 tmp\cce6tg5L.ltrans4.ltrans.o
+ .debug_frame   0x000000c0       0x2c tmp\cce6tg5L.ltrans5.ltrans.o
+ .debug_frame   0x000000ec       0x2c tmp\cce6tg5L.ltrans6.ltrans.o
+ .debug_frame   0x00000118       0x20 tmp\cce6tg5L.ltrans8.ltrans.o
+
+.debug_line_str
+                0x00000000       0x5e
+ .debug_line_str
+                0x00000000       0x5e tmp\ccfElW4t.debug.temp.o
+                                 0x48 (size before relaxing)
+ .debug_line_str
+                0x0000005e       0x4c tmp\cc0h9Bvz.debug.temp.o
