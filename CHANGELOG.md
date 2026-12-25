@@ -12,6 +12,10 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Temporary debug objects of a `-g` LTO build are no longer listed as objects (ADR-0043 D4).** With `-flto` and `-g`, GCC adds one object per LTO source file, named at random on every link (`cctZjkaR.debug.temp.o`) and holding only debug information. Two builds of nearly the same source therefore read as `47 added, 47 removed` objects, `--objects` and the desktop's Objects table listed the files at 0 bytes, and the LTO evidence counted them as objects outside LTO.
+  - They are now left out of the object rows, the comparison and that count, in every output. If one ever has Flash or RAM bytes, they are counted in `LTO partitions`.
+  - Builds stored earlier are read the same way. Nothing needs to be recorded again.
+  - No total changes. A build without such files keeps every output byte for byte.
 - **Objects in sections without a leading dot are attributed (ADR-0033).** With a GNU ld MAP, a C array in `__attribute__((section("noinit")))` or assembly in `.section asmstack` had no object row, so `--objects`, the desktop's Objects and Libraries tables and the object comparison missed its bytes. Totals were right and do not change.
   - **Builds stored earlier keep the gap.** Comparing one with a newly analyzed build can show such an object as Added or grown although it did not change, and its History trend steps once. Recording the build again does not repair it. Compare the files instead.
   - **An output section without a leading dot that stores initial values** (`ccmram : { ... } >CCM AT>ROM`) has an unknown Flash charge, because its load address is not read. Every object with bytes in it now shows Flash `unknown`, where the figure used to leave those bytes out. In a comparison, of files too, such an object reads as Changed even when it did not change, and is not ranked by Flash growth. Its RAM is not affected.

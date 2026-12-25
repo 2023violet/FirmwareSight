@@ -5,7 +5,7 @@ product: "FirmwareSight"
 version: "0.9.0"
 status: "BASELINE"
 owner: "Engineering"
-last_updated: "2026-12-02"
+last_updated: "2026-12-24"
 ---
 
 # ADR-0043: LTO-aware symbol and object comparison
@@ -75,6 +75,13 @@ Each round sees only what the rounds before it left unpaired. A round pairs a ke
   - They are no longer reported as removed or added objects. An archive whose members were folded is not reported as a removed or added library either; it is named as a library that went into the partitions.
 - Composition and the growth waterfall read the same Core rows.
 - The portable diff document carries no object rows (ADR-0033 D7), so the fold is visible in the text, the desktop and the summary; the document's `lto` block says the partitions exist.
+
+**Implementation note (2026-12-24): early-debug objects.** With `-flto` and `-g`, GCC also gives the linker one early-debug object per LTO input, a temporary file named at random: `ccXXXXXX.debug.temp.o`. It holds `.comment` and `.debug_*` content and nothing the device loads. The rule above did not name these files, so they reached the object rows, the comparison and the count of objects outside LTO.
+
+- They are neither application objects nor partitions. A MAP row of one that costs no Flash and no RAM is left out of the object rows, and the file is counted neither as a partition nor as outside LTO.
+- A row that has bytes, or whose charge is Unknown, is folded into `LTO partitions`. No byte is hidden.
+- The name must be `cc`, six letters or digits, and `.debug.temp.o`. With `-save-temps` GCC names the file after the LTO input instead (`control.o.debug.temp.o`, `libapp.a@0xa2.debug.temp.o`); those are recognized too. A library member is never one.
+- The rule applies when rows are summed, not when they are stored: the store keeps the rows as the MAP lists them, and builds stored earlier are read under the same rule.
 
 ### D5. Two RAM figures
 

@@ -13,14 +13,19 @@ use super::memory::MemoryFootprint;
 
 /// The one key every GNU ld LTO partition object is folded under (ADR-0043 D4). Partition files are named
 /// by the compiler driver at random (`ccXXXXXX.ltrans0.ltrans.o`) and change on every link, so no partition
-/// name may reach a key, a comparison or a chart.
+/// name may reach a key, a comparison or a chart. An early-debug object ([`is_lto_early_debug`]) that holds
+/// bytes goes under it too.
 pub const LTO_PARTITIONS_KEY: &str = "LTO partitions";
+
+fn file_name(object: &str) -> &str {
+    object.rsplit(['/', '\\']).next().unwrap_or(object)
+}
 
 /// Whether an object file name is a GNU ld LTO partition: `<prefix>.ltransN.ltrans.o` (GCC 5 and later) or
 /// `<prefix>.ltransN.o`, with `N` decimal. A directory part is ignored.
 #[must_use]
 pub fn is_lto_partition(object: &str) -> bool {
-    let name = object.rsplit(['/', '\\']).next().unwrap_or(object);
+    let name = file_name(object);
     let Some(stem) = name
         .strip_suffix(".ltrans.o")
         .or_else(|| name.strip_suffix(".o"))
@@ -35,11 +40,34 @@ pub fn is_lto_partition(object: &str) -> bool {
         && (prefix.is_empty() || prefix.ends_with('.'))
 }
 
-/// The key a MAP row is grouped under: its object key, or [`LTO_PARTITIONS_KEY`] for a partition row. A
-/// library member is never a partition.
+/// Whether an object file name is one of the early-debug objects GCC adds to a `-flto -g` link, one per LTO
+/// input. They hold `.comment` and `.debug_*` content, and nothing the device loads. The name is a temporary
+/// file's, `ccXXXXXX.debug.temp.o` with six letters or digits; with `-save-temps` it is the LTO input's name
+/// instead: `control.o.debug.temp.o`, or `libapp.a@0xa2.debug.temp.o` for an archive member at that offset.
+/// A directory part is ignored.
+#[must_use]
+pub fn is_lto_early_debug(object: &str) -> bool {
+    let Some(stem) = file_name(object).strip_suffix(".debug.temp.o") else {
+        return false;
+    };
+    let temporary = stem
+        .strip_prefix("cc")
+        .is_some_and(|id| id.len() == 6 && id.bytes().all(|b| b.is_ascii_alphanumeric()));
+    let input_object = [".o", ".obj"]
+        .iter()
+        .any(|suffix| stem.strip_suffix(suffix).is_some_and(|s| !s.is_empty()));
+    let archive_member = stem.rsplit_once("@0x").is_some_and(|(archive, offset)| {
+        !archive.is_empty() && !offset.is_empty() && offset.bytes().all(|b| b.is_ascii_hexdigit())
+    });
+    temporary || input_object || archive_member
+}
+
+/// The key a MAP row is grouped under: its object key, or [`LTO_PARTITIONS_KEY`] for a row of a partition or
+/// of an early-debug object. A library member is never either. [`aggregate`] leaves out the early-debug rows
+/// that cost nothing, so only one with bytes reaches the key.
 #[must_use]
 pub fn grouping_key(row: &ObjectContribution) -> &str {
-    if row.archive.is_none() && is_lto_partition(&row.member) {
+    if row.archive.is_none() && (is_lto_partition(&row.member) || is_lto_early_debug(&row.member)) {
         LTO_PARTITIONS_KEY
     } else {
         &row.object
@@ -92,7 +120,7 @@ pub struct AttributionSummary {
     pub unattributed_nonvolatile: Option<u64>,
     pub unattributed_runtime_ram: Option<u64>,
     /// How many distinct LTO partition objects were folded into the [`LTO_PARTITIONS_KEY`] row (ADR-0043
-    /// D4); 0 when the build has none.
+    /// D4); 0 when the build has none. Early-debug objects are not partitions and are not counted.
     pub lto_partitions: usize,
 }
 
@@ -255,10 +283,16 @@ pub fn aggregate(
 
     let mut partitions: Vec<&str> = Vec::new();
     for (row, cost) in rows {
+        let early_debug = row.archive.is_none() && is_lto_early_debug(&row.member);
+        if early_debug && cost.nonvolatile == Some(0) && cost.runtime_ram == Some(0) {
+            // Neither an application object nor code in a partition (ADR-0043 D4). A row with bytes, or
+            // with an Unknown charge, which may be bytes, is folded below instead.
+            continue;
+        }
         attributed.nonvolatile = add(attributed.nonvolatile, cost.nonvolatile);
         attributed.runtime_ram = add(attributed.runtime_ram, cost.runtime_ram);
         let key = grouping_key(row);
-        if key == LTO_PARTITIONS_KEY && !partitions.contains(&row.object.as_str()) {
+        if key == LTO_PARTITIONS_KEY && !early_debug && !partitions.contains(&row.object.as_str()) {
             partitions.push(&row.object);
         }
         accumulate(
@@ -560,6 +594,97 @@ mod tests {
         assert_eq!(summary.libraries[0].key, "libgcc.a");
         let plain = summarize(&rows[3..], &sample());
         assert_eq!(plain.lto_partitions, 0);
+    }
+
+    #[test]
+    fn early_debug_names_are_recognized_and_nothing_else() {
+        for name in [
+            "cctZjkaR.debug.temp.o",
+            "tmp\\ccfElW4t.debug.temp.o",
+            "C:/Temp/cc0h9Bvz.debug.temp.o",
+            // -save-temps names it after the input: an object, or an archive and the member's offset.
+            "control.o.debug.temp.o",
+            "app/control.c.obj.debug.temp.o",
+            "libapp.a@0xa2.debug.temp.o",
+        ] {
+            assert!(is_lto_early_debug(name), "{name}");
+            assert!(!is_lto_partition(name), "{name}");
+        }
+        for name in [
+            "debug.temp.o",
+            ".debug.temp.o",
+            "cc.debug.temp.o",
+            "cctZjka.debug.temp.o",
+            "cctZjkaRx.debug.temp.o",
+            "cctZj-aR.debug.temp.o",
+            "xxtZjkaR.debug.temp.o",
+            "sensor.debug.temp.o",
+            ".o.debug.temp.o",
+            "libapp.a@0x.debug.temp.o",
+            "libapp.a@0xzz.debug.temp.o",
+            "@0xa2.debug.temp.o",
+            "cctZjkaR.debug.temp.obj",
+            "cctZjkaR.debug.o",
+            "cctZjkaR.o",
+            "cctZjkaR.ltrans0.ltrans.o",
+        ] {
+            assert!(!is_lto_early_debug(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn early_debug_objects_are_no_row_and_no_partition() {
+        let rows = vec![
+            row("tmp/ccAB.ltrans0.ltrans.o", None, ".text", 0x40),
+            row("anchor.o", None, ".text", 0x10),
+            row("tmp/cctZjkaR.debug.temp.o", None, ".debug_info", 0x99),
+            row("tmp/cctZjkaR.debug.temp.o", None, ".comment", 0x47),
+            row("tmp/ccO4rkCM.debug.temp.o", None, ".comment", 0x47),
+        ];
+        let summary = summarize(&rows, &sample());
+        assert_eq!(summary, summarize(&rows[..2], &sample()));
+        assert_eq!(summary.objects.len(), 2);
+        assert_eq!(summary.lto_partitions, 1);
+    }
+
+    #[test]
+    fn an_early_debug_object_with_bytes_is_folded_and_never_hidden() {
+        let mut rows = vec![
+            row("tmp/ccAB.ltrans0.ltrans.o", None, ".text", 0x40),
+            row("tmp/cctZjkaR.debug.temp.o", None, ".text", 0x08),
+            row("tmp/cctZjkaR.debug.temp.o", None, ".bss", 0x04),
+            row("tmp/cctZjkaR.debug.temp.o", None, ".comment", 0x47),
+        ];
+        let summary = summarize(&rows, &sample());
+        assert_eq!(summary.objects.len(), 1);
+        let folded = &summary.objects[0];
+        assert_eq!(folded.key, LTO_PARTITIONS_KEY);
+        assert_eq!(
+            (folded.nonvolatile, folded.runtime_ram, folded.rows),
+            (Some(0x48), Some(0x04), 3)
+        );
+        assert_eq!(summary.lto_partitions, 1, "it is not an ltrans partition");
+        assert_eq!(summary.unattributed_nonvolatile, Some(0x110 - 0x48));
+
+        // A charge nobody can state may be bytes: the row is kept, and the total is Unknown.
+        rows[3].output_section = None;
+        let unknown = summarize(&rows, &sample());
+        assert_eq!(unknown.objects.len(), 1);
+        assert_eq!(unknown.objects[0].nonvolatile, None);
+    }
+
+    #[test]
+    fn a_library_member_named_like_an_early_debug_object_stays_itself() {
+        let mut member = row(
+            "libx.a(cctZjkaR.debug.temp.o)",
+            Some("libx.a"),
+            ".comment",
+            0x47,
+        );
+        member.member = "cctZjkaR.debug.temp.o".to_owned();
+        let summary = summarize(&[member], &sample());
+        assert_eq!(summary.objects[0].key, "libx.a(cctZjkaR.debug.temp.o)");
+        assert_eq!(summary.libraries.len(), 1);
     }
 
     #[test]
