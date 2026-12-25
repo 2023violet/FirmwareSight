@@ -83,6 +83,8 @@ Each round sees only what the rounds before it left unpaired. A round pairs a ke
 - The name must be `cc`, six letters or digits, and `.debug.temp.o`. With `-save-temps` GCC names the file after the LTO input instead (`control.o.debug.temp.o`, `libapp.a@0xa2.debug.temp.o`); those are recognized too. A library member is never one.
 - The rule applies when rows are summed, not when they are stored: the store keeps the rows as the MAP lists them, and builds stored earlier are read under the same rule.
 
+**Implementation note (2026-12-24): History.** The trend of ADR-0041 summed objects by their stored key, so each partition's random name read as an object that appears in one build and is gone in the next. It now takes its object rows from the same Core rule (`object_row_key`), and the partitions are one series. In a history that crosses the switch to LTO, the source objects drop to 0 and `LTO partitions` rises from 0; the trend does not fold them into a group as a two-build comparison does.
+
 ### D5. Two RAM figures
 
 - Each memory region gains:

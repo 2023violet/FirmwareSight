@@ -36,10 +36,29 @@ Three FalconFOC builds with `-g` LTO (Arm GNU Toolchain 14.3.Rel1, GCC 14.3.1), 
 
 In that comparison only the operation id and the timing line were removed from stderr.
 
-## Found on the way, not changed
+## History's Trends
 
-**History's Trends still list LTO partitions under their random names.** The store sums objects for a trend by their stored key and does not apply D4's folding. With three LTO builds in one store, every partition reads as an object that appears once and disappears. This happens without `-g` too, and is older than this change. The early-debug files are not among them, because an object that never moves is not listed. Correcting it changes History for every LTO project, which this task excludes.
+Found on the way and corrected in a second commit. The trend summed objects by their stored key and did not fold LTO partitions, with or without `-g`. It is older than the change above. It now asks Core for the name of each object row, the rule the Objects table uses.
+
+The five biggest Flash movers over the three FalconFOC builds (dry, locked, power, in that order):
+
+| Before | After |
+|---|---|
+| `ccL9iARx.ltrans0.ltrans.o`: 0, 0, 108,359 B | `LTO partitions`: 107,655, 107,879, 108,359 B |
+| `ccPCLhL5.ltrans0.ltrans.o`: 0, 107,879, 0 B | |
+| `cczGMIdJ.ltrans0.ltrans.o`: 107,655, 0, 0 B | |
+| `src/main.c.obj`: 5,507, 4,879, 5,199 B | the same |
+| `libfalconfoc-board1.a(foc_board.c.obj)`: 4,757, 4,601, 4,621 B | the same |
+
+| Check | Result |
+|---|---|
+| The trend's object rows against the Objects table of the same stored build, three LTO fixtures and one without | equal, also with an unknown charge added (`region_usage_trend.rs`) |
+| Desktop IPC, Flash movers of the fixture pair | one line, `LTO partitions` +8 B (`lto_compare_ipc.rs`) |
+| Old query against the new read on the 18 stored fixture builds without LTO | 18 of 18 equal |
+| The 428 `analyze` and `diff` runs above, repeated with this code | 428 of 428 identical |
+
+In a history that crosses the switch to LTO, the source objects drop to 0 and `LTO partitions` rises from 0. That is what the MAPs say; the trend does not group them.
 
 ## Gate
 
-`scripts/check.py`, its four groups run separately on Windows: rust 3/3 (1,684 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. The first rust run failed the two checks that count the committed ELF fixtures; the counts now include the new pair. The desktop window was not opened, and CI has not run.
+`scripts/check.py`, its four groups run separately on Windows over both commits together: rust 3/3 (1,685 tests passed, 2 ignored), frontend 6/6, deny 1/1, drift 9/9. The desktop window was not opened, and CI has not run.

@@ -63,15 +63,35 @@ pub fn is_lto_early_debug(object: &str) -> bool {
 }
 
 /// The key a MAP row is grouped under: its object key, or [`LTO_PARTITIONS_KEY`] for a row of a partition or
-/// of an early-debug object. A library member is never either. [`aggregate`] leaves out the early-debug rows
-/// that cost nothing, so only one with bytes reaches the key.
+/// of an early-debug object. A library member is never either.
 #[must_use]
 pub fn grouping_key(row: &ObjectContribution) -> &str {
-    if row.archive.is_none() && (is_lto_partition(&row.member) || is_lto_early_debug(&row.member)) {
+    key_of(&row.object, row.archive.as_deref(), &row.member)
+}
+
+fn key_of<'a>(object: &'a str, archive: Option<&str>, member: &str) -> &'a str {
+    if archive.is_none() && (is_lto_partition(member) || is_lto_early_debug(member)) {
         LTO_PARTITIONS_KEY
     } else {
-        &row.object
+        object
     }
+}
+
+/// The object row that `cost` is added to, for one MAP row or for all rows of one object: its grouping key.
+/// `None` for an early-debug object that costs nothing, which is neither an application object nor code in a
+/// partition (ADR-0043 D4). One with bytes, or with an Unknown charge, which may be bytes, has a key.
+#[must_use]
+pub fn object_row_key<'a>(
+    object: &'a str,
+    archive: Option<&str>,
+    member: &str,
+    cost: Charge,
+) -> Option<&'a str> {
+    let free = cost.nonvolatile == Some(0) && cost.runtime_ram == Some(0);
+    if free && archive.is_none() && is_lto_early_debug(member) {
+        return None;
+    }
+    Some(key_of(object, archive, member))
 }
 
 /// One input-section row attributed to an object (ADR-0033 D1, D2). `object` is the normalized key,
@@ -283,16 +303,16 @@ pub fn aggregate(
 
     let mut partitions: Vec<&str> = Vec::new();
     for (row, cost) in rows {
-        let early_debug = row.archive.is_none() && is_lto_early_debug(&row.member);
-        if early_debug && cost.nonvolatile == Some(0) && cost.runtime_ram == Some(0) {
-            // Neither an application object nor code in a partition (ADR-0043 D4). A row with bytes, or
-            // with an Unknown charge, which may be bytes, is folded below instead.
+        let Some(key) = object_row_key(&row.object, row.archive.as_deref(), &row.member, *cost)
+        else {
             continue;
-        }
+        };
         attributed.nonvolatile = add(attributed.nonvolatile, cost.nonvolatile);
         attributed.runtime_ram = add(attributed.runtime_ram, cost.runtime_ram);
-        let key = grouping_key(row);
-        if key == LTO_PARTITIONS_KEY && !early_debug && !partitions.contains(&row.object.as_str()) {
+        if key == LTO_PARTITIONS_KEY
+            && is_lto_partition(&row.member)
+            && !partitions.contains(&row.object.as_str())
+        {
             partitions.push(&row.object);
         }
         accumulate(

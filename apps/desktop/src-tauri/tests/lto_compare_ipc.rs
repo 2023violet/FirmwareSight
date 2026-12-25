@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use firmwaresight_desktop::ipc::{
-    CompareRequestDto, ObjectChangeQueryDto, ObjectRequestDto, SymbolChangeQueryDto,
+    CompareRequestDto, HistoryTrendRequestDto, ObjectChangeQueryDto, ObjectRequestDto,
+    SymbolChangeQueryDto,
 };
 use firmwaresight_desktop::{Session, service::FixtureCatalog};
 
@@ -250,4 +251,15 @@ fn a_stored_g_lto_pair_shows_no_early_debug_object() {
         .expect("the change page answers");
     let keys: Vec<&str> = changes.rows.iter().map(|row| row.key.as_str()).collect();
     assert_eq!(keys, ["LTO partitions"]);
+
+    // History: the same one row, not one mover per random partition name.
+    let trend = session
+        .history_trend(&HistoryTrendRequestDto { limit: None }, "op-trend")
+        .expect("the trend reads");
+    let movers: Vec<_> = trend
+        .movers_flash
+        .iter()
+        .map(|mover| (mover.object.as_str(), mover.delta))
+        .collect();
+    assert_eq!(movers, [("LTO partitions", Some(8))]);
 }
