@@ -12,7 +12,8 @@
     "scripts/gen_dwarf_fixtures.py",
     "scripts/gen_layout_fixtures.py",
     "scripts/gen_frames_fixtures.py",
-    "scripts/gen_reserve_fixtures.py"
+    "scripts/gen_reserve_fixtures.py",
+    "scripts/gen_source_fixtures.py"
   ],
   "note": "Tests verify these hashes before trusting any golden. Each value is the SHA-256 of the committed blob, so it must also equal the bytes a fresh checkout yields on any platform; .gitattributes is what makes that true.",
   "files": [
@@ -950,6 +951,132 @@
       "path": "fixtures/elf/reserve/v2/fixture.toml",
       "sha256": "2fc29a675db4e403c7db0c743b6f26143fb63af5a7ac2c0f53213a5b8789473c",
       "fixture": "reserve-v2",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/edited/firmware.elf",
+      "sha256": "6c8649dcdaca5c7a485060b5a7e184b384e1c11b60eacd8d28772a2fbb300b4a",
+      "fixture": "sources-edited",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/edited/firmware.map",
+      "sha256": "76009c399405296307973a5039761d5342439cabcfe3b418c43451e1fc36ee9f",
+      "fixture": "sources-edited",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/edited/fixture.toml",
+      "sha256": "385b04bd9bb4dfbdb3f4f02755fea9e32677b024584d8bdcb8a9edb1ee4f3dca",
+      "fixture": "sources-edited",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/one/firmware.elf",
+      "sha256": "8d30bbe39c2993ecaf3b6ed7ffaab96f2c3b8736f8e1a9f19f6743b16c7ffc3c",
+      "fixture": "sources-one",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/one/firmware.map",
+      "sha256": "ca492b94535fc6c24f1bfb16199dff29d412c873f148a70acc1d7481f7d0126f",
+      "fixture": "sources-one",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/one/fixture.toml",
+      "sha256": "f8f7076a95d0d9907f82bb154722bdf3ce43cf0e32850f294d7f2232a669943b",
+      "fixture": "sources-one",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/app/main.c",
+      "sha256": "3ff88179bb46a8acc9fbbd36cec3645a051f8c5809f6ffb154ab76ed0829cd6f",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/control/filter.c",
+      "sha256": "850632a5a29f04c29918b7cade0e98a19d2f7beda98503781958832e4964b50b",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/control/loop.c",
+      "sha256": "ba56e7324b0eb9e9be21cc9c998ef5092b7dc62421874080922eeed6f53c93da",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/drivers/hal.c",
+      "sha256": "abd46600f9014a0ff4fc2de39d667409960d813cc9a4e9708f4787b9c1142a9f",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/firmware.ld",
+      "sha256": "d29310358056abf4f5572ed201da97c32ee68d6f02c522c623562bd75a8225f9",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/include/fixture.h",
+      "sha256": "5c6ed01814a5f6be8827930a37ec54ac43e52c3d407a551d7473164a5a024ec7",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/include/ring.h",
+      "sha256": "655f5828f806905588a2f8a8b849ecaedba5dea60a0283f1706ce13638c4a591",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/telemetry/frames.c",
+      "sha256": "00f23018d9c293fb2ff70806955e1577fc29099ddbf98813401cf95be57ee581",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/source/zero.ld",
+      "sha256": "f8c2f0a63f7027eaeba3488ee4df851e5c218837189deac9861882fccf11ccf0",
+      "fixture": "sources-source",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/two/firmware.elf",
+      "sha256": "c5ce42612cd09a61425d38ff85d593668426190bbeaf51c16093fb0762427a9f",
+      "fixture": "sources-two",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/two/firmware.map",
+      "sha256": "cc3f9dfc8e58316269694b6c6b6a51e8d6e6d5a5d45c04cac5bb54b5e1661182",
+      "fixture": "sources-two",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/two/fixture.toml",
+      "sha256": "4f7d1349588269fcaa1ccf36b2c34d1123231af2a6d75f5bc698152a0a93420d",
+      "fixture": "sources-two",
+      "purpose": "fixture-support"
+    },
+    {
+      "path": "fixtures/elf/sources/zero/firmware.elf",
+      "sha256": "8a94991a124ed89f40d985eef4eb7bfa3f2450ce0a9f3584b7de2b2100cbdeee",
+      "fixture": "sources-zero",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/zero/firmware.map",
+      "sha256": "409670850d36b1071e9a2ca05ec3a634af91f721ea219450220eb05c63703618",
+      "fixture": "sources-zero",
+      "purpose": "fixture-artifact"
+    },
+    {
+      "path": "fixtures/elf/sources/zero/fixture.toml",
+      "sha256": "14aaab679478c46ae1491f4075a0028194757a8e960a9af6b5f9895d1cf2708f",
+      "fixture": "sources-zero",
       "purpose": "fixture-support"
     },
     {

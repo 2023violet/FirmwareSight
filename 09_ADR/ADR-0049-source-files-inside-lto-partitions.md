@@ -3,7 +3,7 @@ title: "ADR-0049: Source files inside LTO partitions"
 doc_id: "FS-ADR-0049"
 product: "FirmwareSight"
 version: "0.10.0"
-status: "PROPOSED"
+status: "BASELINE"
 owner: "Engineering"
 last_updated: "2026-12-24"
 ---
@@ -12,7 +12,7 @@ last_updated: "2026-12-24"
 
 ## Status
 
-**PROPOSED** (2026-12-24). The Owner started step 4 of the plan in chat ("Start step 4"): research and a draft, no code. The measurements are in [evidence/D12-SOURCE-SPIKE](../evidence/D12-SOURCE-SPIKE/README.md). Approving this ADR and authorizing its implementation are two decisions; they can be given together.
+**BASELINE** (2026-12-24). The Owner started step 4 of the plan in chat ("Start step 4"), read the draft, and approved it and its implementation the same day: "Implement as drafted". Each question is answered as recommended. The push is not part of it. The measurements behind the draft are in [evidence/D12-SOURCE-SPIKE](../evidence/D12-SOURCE-SPIKE/README.md), those of the implementation in [evidence/D12-SOURCE-FILES](../evidence/D12-SOURCE-FILES/README.md).
 
 ## Context
 
@@ -94,13 +94,33 @@ When neither side has partitions, nothing is printed and the JSON key is absent,
 - Core receives ranges with a unit name, and computes the split. It walks sorted ranges, never single bytes.
 - Verified for GCC with GNU ld. Clang's LTO objects are not recognized as partitions today, and armlink and IAR are out of scope until a user brings a sample.
 
-## Questions for the Owner
+## Questions for the Owner (all answered as recommended)
 
 1. **By origin, or by function?** Recommended: **by origin** only. The "Inlining (DWARF)" block already shows where code ended up. Two columns that differ by 10 KB for one file would need explaining every time.
 2. **Code from a header: the including file, or the header?** Recommended: **the including file**, so the figures compare with a build without LTO. Headers hold 4–7 % of the code in the measured images.
 3. **LTO partitions only, or the whole image?** Recommended: **partitions only**. For everything else the MAP already gives an observed answer, and a second table over the same bytes could differ from it.
 
-## Implementation (one slice, not authorized)
+## Implementation clarifications (2026-12-24)
+
+1. **How much of a common directory may be removed.** D4 removes the longest directory all files share. On its own that could keep a person's name: files under `C:/Users/ann` and `C:/sdk` share only `C:/`. So an absolute path keeps directories only when the shared one lies at least two levels below its root, the depth ADR-0033 D2 uses. Otherwise every absolute name is cut to its file name.
+   - Homes can lie deeper: `/mnt/c/Users`, `/var/home`, a network share. If any name would still show the directory below a `Users`, `home` or `Documents and Settings` that lies at most two levels below the root, all absolute names are cut to file names.
+   - ADR-0033 also asks that the shared directory hold an object itself. That does not fit sources: a project's root usually holds none.
+   - What stays visible is the part of the tree in which the files differ. If a team keeps its sources under `/data/work/ann` and `/data/work/bob`, those two names are such a part, and nothing in a path says that they are people.
+2. **Different files can end up with one name.** After such a cut, two files called `main.c` are one row, as D4 says for equal names.
+3. **The names depend on the files.** When a build gains its first file outside the shared directory, every name gets longer, and a comparison lists the files as gone and new. The object rows behave the same way (ADR-0033 D2). The sums stay right.
+4. **Nothing at address 0 is claimed.** The linker leaves the DWARF of code it discarded in place, moved to address 0. On a part whose memory starts there, that code would claim live bytes. A function that starts at 0 therefore counts as discarded, with all code inlined into it: DWARF 5 states those addresses relative to the function, so they do not start at 0 themselves. A vector table written in C and compiled with LTO is "not attributed" on such a part.
+5. **Overlays.** A partition row that shares its addresses with another row is not split, because an address names two places there.
+6. **What a variable occupies** is the size of its symbol: DWARF states its address. In an image without symbols, variables are "not attributed".
+7. **It is a pass of its own** over the DWARF that D11 reads, under the same limits. It runs only when the MAP lists partitions, so no other build pays for it.
+8. **A side without a split** says which case it is: no partitions (the MAP lists none, or there is no MAP), or partitions that cannot be split. `analyze` prints the reason in the block when the MAP lists partitions. Without a MAP it only says so on stderr, and only when the symbols show LTO.
+9. **`diff --json` lists every changed file.** The limit of 30 is for the rendered reports, which add up the rest.
+10. **DWARF about other code only is no split.** When no partition byte can be assigned to a file, for example because the files were compiled without `-g` and only linked with it, the side is unavailable and says so.
+11. **"Not named" instead of "not present".** D5 said that a file on one side only is "not present" on the other. A file compiled without `-g` there has bytes and no DWARF, so the outputs say "not named", which holds in both cases.
+12. **More in the remainder:** data the compiler makes itself, such as C++ vtables and guard variables.
+13. **`-flto-partition=none` has no partitions.** The MAP then names one object, `ccXXXXXX.lto.o`, which ADR-0043 D4 does not recognize. Such a build is treated as one without partitions.
+14. **The sentence that partition bytes are not attributed to source objects stays.** It is about the MAP. The new block says where its own answer comes from.
+
+## Implementation (one slice)
 
 Done when:
 

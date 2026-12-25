@@ -84,6 +84,9 @@
     "frames": {
       "$ref": "#/$defs/frames"
     },
+    "sources": {
+      "$ref": "#/$defs/sources"
+    },
     "extensions": {
       "type": "object",
       "additionalProperties": true,
@@ -1560,6 +1563,188 @@
             "null"
           ],
           "minimum": 0
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "source",
+        "base",
+        "target",
+        "files",
+        "unchangedFiles"
+      ],
+      "description": "The bytes of the GNU ld LTO partitions compared by source file, from DWARF (ADR-0049). Optional within major 2: written by `fwsight diff` when at least one side has LTO partitions. A release bundle's diff.json never carries it, so its absence there says nothing. The bytes are the `LTO partitions` row of the object table, not in addition to it. A byte belongs to the compile unit it was written in, also where it was inlined into another file's function; the figure is not what removing the file would save.",
+      "properties": {
+        "classification": {
+          "enum": [
+            "derived"
+          ]
+        },
+        "source": {
+          "enum": [
+            "dwarf"
+          ]
+        },
+        "base": {
+          "$ref": "#/$defs/sourceSide"
+        },
+        "target": {
+          "$ref": "#/$defs/sourceSide"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceChange"
+          },
+          "description": "Every file whose bytes changed, largest change first. Empty unless both sides are `available`. Together with the change of `unattributed` they add up to the change of `total`."
+        },
+        "unchangedFiles": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "sourceSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "files",
+        "unattributed",
+        "total"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "available",
+            "unavailable",
+            "no_partitions"
+          ],
+          "description": "`unavailable`: the build has partitions and they cannot be split. `no_partitions`: none is known, because its MAP lists none or it has no MAP."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Present unless the state is `available`."
+        },
+        "files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "How many files hold a partition byte; null unless the state is `available`, as are the two figures below."
+        },
+        "unattributed": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "sourceBytes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nonvolatile",
+        "runtimeRam"
+      ],
+      "description": "Bytes charged to each budget; null is unknown, never 0.",
+      "properties": {
+        "nonvolatile": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "runtimeRam": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "sourceDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nonvolatile",
+        "runtimeRam"
+      ],
+      "properties": {
+        "nonvolatile": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "runtimeRam": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "sourceChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "base",
+        "target",
+        "delta"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The compile unit's path below the directory all files of the partitions share, or its file name when they share too little or the rest would show a user's directory. The directories above never enter this document. A side is null when its DWARF names no partition byte for the file, which is not 0: the file may be absent there, or compiled without -g."
+        },
+        "base": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delta": {
+          "$ref": "#/$defs/sourceDelta"
         }
       }
     },

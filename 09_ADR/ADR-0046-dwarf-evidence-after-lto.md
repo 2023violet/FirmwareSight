@@ -76,6 +76,8 @@ Each slice needs its own approval and its own ADR amendment or clarification.
 
 ### P4. Bounds
 
+*(Amended by ADR-0049 D4 on 2026-12-24: a compile unit's path may appear in output once the machine's directories are cut from it. A path of the machine still may not.)*
+
 - DWARF is read from the same size-guarded artifact as today. Section sizes, DIE counts, nesting depth and range-list lengths get explicit limits. Exceeding one makes the facts unavailable with a warning; it never fails the import.
 - The parse runs in the CLI and off the desktop's UI thread, like the rest of the analysis.
 - Reports keep names and numbers only: no source paths from `DW_AT_comp_dir` or `DW_AT_decl_file` leave the machine unless a later decision says otherwise.

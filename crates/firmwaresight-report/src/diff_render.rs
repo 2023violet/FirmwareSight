@@ -330,6 +330,7 @@ pub fn render_html(dto: &DiffResultDto) -> String {
     render_sections(dto, &mut out);
     render_symbols(dto, &mut out);
     render_objects(&dto.object_changes, &mut out);
+    out.push_str(&crate::sources::html_diff(dto.sources.as_ref()));
 
     out.push_str(
         "<h2>Limits</h2>\n<ul class=\"limits\">\n\

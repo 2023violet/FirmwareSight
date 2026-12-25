@@ -32,7 +32,7 @@ This file is overwritten, never appended. History lives in [archive/](archive/20
 - **D12 step 3 (on `main` at `ad793e0`, not released):** `analyze` and `diff` show the RAM a GNU ld script reserves as a line of its own (ADR-0048).
 - **Since v0.10.0 (on `main`, not released), also performance** with identical output: MAP parsing, frame comparison and object lookups no longer scale quadratically (PERF-01, PERF-02), CI tool cache and damaged-input tests (PERF-03), and `diff` of large images with a third less memory (PERF-04). See the [changelog](../CHANGELOG.md).
 - **D12 undotted rows (on `main` at `5915673`, not released):** object rows for input sections without a leading dot ([evidence/D12-UNDOTTED-ROWS](../evidence/D12-UNDOTTED-ROWS/README.md)). Builds stored earlier keep the gap.
-- **D12 step 4 (branch `docs/adr-0049`, not on `main`):** research and a draft only, [ADR-0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md) (PROPOSED).
+- **D12 step 4 (branch `docs/adr-0049`, not on `main`):** `analyze` and `diff` split the LTO partition row by source file, for images built with `-g` ([ADR-0049](../09_ADR/ADR-0049-source-files-inside-lto-partitions.md)).
 - **Latest `main`:** `5915673`. CI run `51486996432`: 11 of 11 jobs passed, both macOS jobs included. Read Git for anything later.
 
 ## Gates

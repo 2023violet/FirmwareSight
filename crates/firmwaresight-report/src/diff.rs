@@ -70,6 +70,10 @@ pub struct DiffResultDto {
     /// information. Additive within major 2.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frames: Option<crate::frames::FramesDto>,
+    /// The bytes of LTO partitions by source file, from DWARF (ADR-0049): present only when a side has
+    /// partitions and the caller read them. Additive within major 2.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sources: Option<crate::sources::SourcesDto>,
 }
 
 /// The freshness of each side a commit was expected for.
@@ -719,6 +723,7 @@ impl DiffResultDto {
             inlining: None,
             layout: None,
             frames: None,
+            sources: None,
         }
     }
 
@@ -756,6 +761,17 @@ impl DiffResultDto {
     #[must_use]
     pub fn with_frames(mut self, frames: &firmwaresight_core::domain::frames::FrameDiff) -> Self {
         self.frames = crate::frames::FramesDto::from_diff(frames);
+        self
+    }
+
+    /// The same document with its LTO partitions compared by source file (ADR-0049). Unchanged when neither
+    /// side has partitions.
+    #[must_use]
+    pub fn with_sources(
+        mut self,
+        sources: &firmwaresight_core::domain::sources::SourceDiff,
+    ) -> Self {
+        self.sources = crate::sources::SourcesDto::from_diff(sources);
         self
     }
 

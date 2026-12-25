@@ -333,6 +333,7 @@ fn diff() -> DiffResultDto {
         inlining: None,
         layout: None,
         frames: None,
+        sources: None,
     }
 }
 

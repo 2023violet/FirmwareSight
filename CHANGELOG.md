@@ -12,6 +12,20 @@ last_updated: "2026-09-28"
 
 ## Unreleased
 
+- **Source files inside LTO partitions (ADR-0049).** With LTO the linker MAP names partitions, not files, so most of an image was one row, `LTO partitions`. For an ELF built with `-g` and a GNU ld MAP, `fwsight analyze` and `fwsight diff` now split that row by source file:
+
+  ```text
+  Source files in LTO partitions (DWARF) [derived]
+               Flash             RAM  File
+         16372 bytes         0 bytes  runtime/src/foc_runtime.c
+         15296 bytes         0 bytes  firmware/at32f415/src/foc_board_calibrate.c
+  ```
+
+  - **A byte counts for the file it was written in,** also where it was inlined into another file's function. Code from a header counts for the file that includes it.
+  - The files and a "not attributed" line add up to the partition row. The figures are not what removing a file would save.
+  - `analyze` lists the ten largest files, and all of them with `--objects`. `diff` lists the 30 largest changes in text, `--markdown` and `--html`.
+  - `diff --json` has them all as `sources`, optional within `diff:2`. `--images` has it too. A base from the store keeps no DWARF facts and says so. The desktop, `analyze --json` and `--summary-md` do not have it.
+  - No total, budget, object row or Gate result changes. Without LTO partitions, every output keeps its bytes.
 - **Objects in sections without a leading dot are attributed (ADR-0033).** With a GNU ld MAP, a C array in `__attribute__((section("noinit")))` or assembly in `.section asmstack` had no object row, so `--objects`, the desktop's Objects and Libraries tables and the object comparison missed its bytes. Totals were right and do not change.
   - **Builds stored earlier keep the gap.** Comparing one with a newly analyzed build can show such an object as Added or grown although it did not change, and its History trend steps once. Recording the build again does not repair it. Compare the files instead.
   - **An output section without a leading dot that stores initial values** (`ccmram : { ... } >CCM AT>ROM`) has an unknown Flash charge, because its load address is not read. Every object with bytes in it now shows Flash `unknown`, where the figure used to leave those bytes out. In a comparison, of files too, such an object reads as Changed even when it did not change, and is not ranked by Flash growth. Its RAM is not affected.
